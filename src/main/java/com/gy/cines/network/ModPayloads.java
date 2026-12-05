@@ -1,9 +1,11 @@
 
 package com.gy.cines.network;
 
+import com.gy.cines.network.payload.DataRequestPayload;
 import com.gy.cines.network.payload.DataUpdatePayload;
 import com.gy.cines.network.payload.FullSyncPayload;
 import com.gy.cines.network.handler.ClientPayloadHandler;
+import com.gy.cines.network.handler.ServerRequestHandler;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -17,6 +19,7 @@ public class ModPayloads {
     public static void register(RegisterPayloadHandlersEvent event) {
         var registrar = event.registrar("1");
 
+        // 服务端 -> 客户端
         registrar.playToClient(
                 FullSyncPayload.TYPE,
                 FullSyncPayload.STREAM_CODEC,
@@ -26,6 +29,13 @@ public class ModPayloads {
                 DataUpdatePayload.TYPE,
                 DataUpdatePayload.STREAM_CODEC,
                 ClientPayloadHandler::handleDataUpdate
+        );
+
+        // 客户端 -> 服务端
+        registrar.playToServer(
+                DataRequestPayload.TYPE,
+                DataRequestPayload.STREAM_CODEC,
+                ServerRequestHandler::handle
         );
     }
 }

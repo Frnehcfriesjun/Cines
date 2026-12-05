@@ -1,0 +1,10 @@
+{
+  "cines.edit.rejected.permission": "You do not have permission to edit Cines data",
+  "cines.edit.rejected.too_frequent": "Too many requests, slow down",
+  "cines.edit.rejected.out_of_range": "Position is outside the world bounds",
+  "cines.edit.rejected.width": "Invalid line width",
+  "cines.edit.rejected.label": "Invalid POI label",
+  "cines.edit.rejected.limit": "Data limit for this dimension reached",
+  "cines.edit.rejected.exists": "Object with this ID already exists",
+  "cines.edit.rejected.missing": "Object not found"
+}

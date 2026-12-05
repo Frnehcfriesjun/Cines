@@ -1,0 +1,72 @@
+package com.gy.cines.client;
+
+import com.gy.cines.data.LineSegment;
+import com.gy.cines.data.Poi;
+import com.gy.cines.network.payload.DataRequestPayload;
+import net.minecraft.client.Minecraft;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * 客户端修改数据的唯一入口。
+ *
+ * 这个类只负责 “把请求发给服务端”，不直接改本地缓存。
+ * 本地缓存（ClientDataCache）只能通过服务端同步下来的
+ * FullSyncPayload / DataUpdatePayload 更新，
+ * 因此单人游戏和多人游戏走的是完全一样的流程。
+ *
+ * 以后做 GUI 时，直接在按钮的回调里调用这里的方法即可，例如：
+ *
+ *   CinesClientRequests.addLine(line);
+ *   CinesClientRequests.removePoi(poi.id());
+ *
+ * 注意：这个类只在客户端存在（client 包），服务端不会加载它。
+ */
+public final class CinesClientRequests {
+
+    private CinesClientRequests() {
+    }
+
+    // -------------------- 线段 --------------------
+
+    /** @return 是否已经成功发出（未连接服务器时返回 false） */
+    public static boolean addLine(LineSegment line) {
+        return send(DataRequestPayload.addLine(Objects.requireNonNull(line)));
+    }
+
+    public static boolean updateLine(LineSegment line) {
+        return send(DataRequestPayload.updateLine(Objects.requireNonNull(line)));
+    }
+
+    public static boolean removeLine(UUID id) {
+        return send(DataRequestPayload.removeLine(Objects.requireNonNull(id)));
+    }
+
+    // -------------------- POI --------------------
+
+    public static boolean addPoi(Poi poi) {
+        return send(DataRequestPayload.addPoi(Objects.requireNonNull(poi)));
+    }
+
+    public static boolean updatePoi(Poi poi) {
+        return send(DataRequestPayload.updatePoi(Objects.requireNonNull(poi)));
+    }
+
+    public static boolean removePoi(UUID id) {
+        return send(DataRequestPayload.removePoi(Objects.requireNonNull(id)));
+    }
+
+    // -------------------- 内部 --------------------
+
+    private static boolean send(DataRequestPayload payload) {
+        // 还没进入世界（主菜单）时 connection 为 null，直接发会抛异常
+        if (Minecraft.getInstance().getConnection() == null) {
+            return false;
+        }
+
+        PacketDistributor.sendToServer(payload);
+        return true;
+    }
+}

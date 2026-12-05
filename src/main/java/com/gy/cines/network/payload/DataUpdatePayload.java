@@ -42,22 +42,23 @@ public record DataUpdatePayload(
                     "cines", "data_update"
             ));
 
-    private static final StreamCodec<ByteBuf, DataType> DATA_TYPE_CODEC =
+    // 公开给 DataRequestPayload 复用，保证两个方向的编解码方式完全一致
+    public static final StreamCodec<ByteBuf, DataType> DATA_TYPE_CODEC =
             ByteBufCodecs.VAR_INT.map(
                     index -> DataType.values()[index],
                     DataType::ordinal
             );
 
-    private static final StreamCodec<ByteBuf, Operation> OPERATION_CODEC =
+    public static final StreamCodec<ByteBuf, Operation> OPERATION_CODEC =
             ByteBufCodecs.VAR_INT.map(
                     index -> Operation.values()[index],
                     Operation::ordinal
             );
 
-    private static final StreamCodec<ByteBuf, Optional<LineSegment>> OPTIONAL_LINE_CODEC =
+    public static final StreamCodec<ByteBuf, Optional<LineSegment>> OPTIONAL_LINE_CODEC =
             ByteBufCodecs.optional(FullSyncPayload.LINE_CODEC);
 
-    private static final StreamCodec<ByteBuf, Optional<Poi>> OPTIONAL_POI_CODEC =
+    public static final StreamCodec<ByteBuf, Optional<Poi>> OPTIONAL_POI_CODEC =
             ByteBufCodecs.optional(FullSyncPayload.POI_CODEC);
 
     public static final StreamCodec<RegistryFriendlyByteBuf, DataUpdatePayload> STREAM_CODEC =

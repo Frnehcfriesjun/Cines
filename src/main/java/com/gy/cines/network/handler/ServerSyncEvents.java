@@ -33,4 +33,15 @@ public class ServerSyncEvents {
             ServerSyncHandler.syncPlayer(player);
         }
     }
+
+    /**
+     * 玩家退出时清掉服务端保存的频率限制记录。
+     * 不加这一步也不会有功能问题，只是 UUID 会一直留在内存里。
+     */
+    @SubscribeEvent
+    public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            ServerRequestHandler.forgetPlayer(player.getUUID());
+        }
+    }
 }

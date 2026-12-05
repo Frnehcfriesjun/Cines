@@ -1,0 +1,10 @@
+{
+  "cines.edit.rejected.permission": "你没有修改 Cines 数据的权限",
+  "cines.edit.rejected.too_frequent": "请求太频繁，请稍后再试",
+  "cines.edit.rejected.out_of_range": "坐标超出世界范围",
+  "cines.edit.rejected.width": "线段宽度不合法",
+  "cines.edit.rejected.label": "POI 名称不合法",
+  "cines.edit.rejected.limit": "该维度的数据数量已达上限",
+  "cines.edit.rejected.exists": "该 ID 的对象已存在",
+  "cines.edit.rejected.missing": "找不到该对象"
+}
