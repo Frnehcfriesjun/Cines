@@ -2,6 +2,7 @@ package com.gy.cines.client.render;
 
 import com.gy.cines.Cines;
 import com.gy.cines.data.LineSegment;
+import com.gy.cines.data.Poi;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -56,8 +57,22 @@ public final class CinesWorldRenderer {
     /** 竖直方向抬高一点，避免和地面闪烁（z-fighting） */
     private static final double SURFACE_OFFSET = 0.03D;
 
-    /** 超过这个距离的道路不渲染（方块） */
+    /** 超过这个距离的道路 / POI 不渲染（方块） */
     private static final double MAX_RENDER_DISTANCE = 256.0D;
+
+    // ----- POI 标记的尺寸（方块） -----
+
+    /** POI 地面圆盘半径 */
+    private static final double POI_DISC_RADIUS = 0.35D;
+
+    /** POI 立杆高度（从地面到顶部小圆盘） */
+    private static final double POI_HEIGHT = 1.5D;
+
+    /** POI 立杆半宽 */
+    private static final double POI_POLE_HALF_WIDTH = 0.06D;
+
+    /** POI 顶部小圆盘半径 */
+    private static final double POI_TOP_RADIUS = 0.25D;
 
     private CinesWorldRenderer() {
     }
@@ -81,8 +96,9 @@ public final class CinesWorldRenderer {
         }
 
         List<LineSegment> lines = ClientDataCache.getLines();
+        List<Poi> pois = ClientDataCache.getPois();
 
-        if (lines.isEmpty()) {
+        if (lines.isEmpty() && pois.isEmpty()) {
             return;
         }
 
@@ -107,6 +123,12 @@ public final class CinesWorldRenderer {
             renderSegment(consumer, matrix, line, color);
             renderDot(consumer, matrix, line.start(), line.width(), color);
             renderDot(consumer, matrix, line.end(), line.width(), color);
+        }
+
+        for (Poi poi : pois) {
+            if (isWithinRenderDistance(camera, poi.position(), POI_HEIGHT)) {
+                renderPoi(consumer, matrix, poi);
+            }
         }
 
         poseStack.popPose();
@@ -226,6 +248,50 @@ public final class CinesWorldRenderer {
         );
     }
 
+    // -------------------- POI 标记 --------------------
+
+    /**
+     * 一个 POI 画成：地面圆盘 + 两根交叉的竖直立杆 + 顶部小圆盘。
+     *
+     * 立杆画成两个互相垂直的四边形（十字），这样从任何角度看都有东西可看；
+     * 只画一个面的话，从侧面看会变成一条看不见的细线。
+     */
+    private static void renderPoi(
+            VertexConsumer consumer,
+            Matrix4f matrix,
+            Poi poi
+    ) {
+        int color = poi.color();
+        Vec3 base = poi.position().add(0.0D, SURFACE_OFFSET, 0.0D);
+        Vec3 top = base.add(0.0D, POI_HEIGHT, 0.0D);
+
+        addDisc(consumer, matrix, base, POI_DISC_RADIUS, color);
+
+        double halfWidth = POI_POLE_HALF_WIDTH;
+
+        // 沿 X 方向的立杆
+        addQuad(
+                consumer, matrix,
+                base.add(-halfWidth, 0.0D, 0.0D),
+                base.add(halfWidth, 0.0D, 0.0D),
+                top.add(halfWidth, 0.0D, 0.0D),
+                top.add(-halfWidth, 0.0D, 0.0D),
+                color
+        );
+
+        // 沿 Z 方向的立杆
+        addQuad(
+                consumer, matrix,
+                base.add(0.0D, 0.0D, -halfWidth),
+                base.add(0.0D, 0.0D, halfWidth),
+                top.add(0.0D, 0.0D, halfWidth),
+                top.add(0.0D, 0.0D, -halfWidth),
+                color
+        );
+
+        addDisc(consumer, matrix, top, POI_TOP_RADIUS, color);
+    }
+
     // -------------------- 顶点工具 --------------------
 
     private static void addQuad(
@@ -262,8 +328,11 @@ public final class CinesWorldRenderer {
     private static boolean isVisible(Vec3 camera, LineSegment line) {
         // 用 “中点到相机的距离 - 线长的一半” 粗略判断，长线不会被误剔除
         Vec3 middle = line.start().add(line.end()).scale(0.5D);
-        double distance = middle.distanceTo(camera) - line.start().distanceTo(line.end()) / 2.0D;
 
-        return distance <= MAX_RENDER_DISTANCE;
+        return isWithinRenderDistance(camera, middle, line.start().distanceTo(line.end()) / 2.0D);
+    }
+
+    private static boolean isWithinRenderDistance(Vec3 camera, Vec3 center, double radius) {
+        return center.distanceTo(camera) - radius <= MAX_RENDER_DISTANCE;
     }
 }

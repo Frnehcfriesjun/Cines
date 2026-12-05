@@ -1,4 +1,4 @@
-package com.gy.cines.client;
+package com.gy.cines.util;
 
 import com.gy.cines.data.LineSegment;
 import net.minecraft.util.Mth;
@@ -7,12 +7,14 @@ import net.minecraft.world.phys.Vec3;
 import java.util.List;
 
 /**
- * 客户端道路拾取：判断玩家的视线（一条射线）离某条道路有多近。
+ * 道路拾取：判断一条视线（射线）离哪条道路最近。
  *
- * 道路在渲染上是一条有宽度的线，所以拾取时把它看成一根 “圆柱”：
- * 视线和道路中心线的最近距离 <= 宽度的一半 + 一点容差，就算点中了。
+ * 客户端用它决定 “左键点了哪条路”，
+ * 服务端用它决定 “这次左键要不要拦下来保护方块”，
+ * 两边用同一份代码，判断结果才会一致。
  *
- * 这是纯数学，不涉及任何渲染和网络，所以可以单独测试。
+ * 道路在渲染上有宽度，所以拾取时把它看成一根 “圆柱”：
+ * 视线和道路中心线的最近距离 <= 宽度的一半 + 容差，就算点中了。
  */
 public final class RoadPicker {
 
@@ -23,10 +25,10 @@ public final class RoadPicker {
     }
 
     /**
-     * @param origin    视线起点（通常是玩家眼睛位置）
-     * @param direction 视线方向（不需要归一化）
+     * @param origin      视线起点（通常是玩家眼睛位置）
+     * @param direction   视线方向（不需要归一化）
      * @param maxDistance 最远拾取距离
-     * @param lines     候选道路
+     * @param lines       候选道路
      * @return 最近的一条被点中的道路，没有则返回 null
      */
     public static LineSegment pick(

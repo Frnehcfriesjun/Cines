@@ -5,6 +5,7 @@ import com.gy.cines.client.gui.RoadPropertyScreen;
 import com.gy.cines.client.render.ClientDataCache;
 import com.gy.cines.data.LineSegment;
 import com.gy.cines.item.ModItems;
+import com.gy.cines.util.RoadPicker;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.api.distmarker.Dist;
@@ -45,7 +46,7 @@ public final class ClientRoadInteractions {
             return;
         }
 
-        if (!localPlayer.getMainHandItem().is(ModItems.ROAD_MANAGER.get())) {
+        if (!event.getItemStack().is(ModItems.ROAD_MANAGER.get())) {
             return;
         }
 
