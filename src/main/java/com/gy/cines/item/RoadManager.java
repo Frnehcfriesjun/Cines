@@ -4,6 +4,7 @@ import com.gy.cines.data.LineSegment;
 import com.gy.cines.server.data.CinesDataManager;
 import com.gy.cines.server.data.DataValidator;
 import com.gy.cines.server.data.RoadEditSessions;
+import com.gy.cines.server.data.RoadEditSettings;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -33,10 +34,13 @@ import java.util.UUID;
  */
 public class RoadManager extends Item {
 
-    /** 新建道路的默认宽度（方块） */
+    /**
+     * 新建道路的默认宽度（方块）。
+     * 玩家在设置界面改过之后会存在 RoadEditSettings 里，这里只是初始值。
+     */
     public static final float DEFAULT_WIDTH = 3.0F;
 
-    /** 新建道路的默认颜色（ARGB，浅灰） */
+    /** 新建道路的默认颜色（ARGB，浅灰）。同上，只是初始值。 */
     public static final int DEFAULT_COLOR = 0xFFB0B0B0;
 
     /** 修改数据需要的权限等级，和其它入口保持一致 */
@@ -93,11 +97,12 @@ public class RoadManager extends Item {
             return InteractionResult.FAIL;
         }
 
+        // 宽度和颜色取这个玩家自己的设置（没设置过就是默认值）
         LineSegment line = new LineSegment(
                 start,
                 point,
-                DEFAULT_WIDTH,
-                DEFAULT_COLOR,
+                RoadEditSettings.getWidth(player),
+                RoadEditSettings.getColor(player),
                 UUID.randomUUID()
         );
 

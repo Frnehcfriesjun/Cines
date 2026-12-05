@@ -3,7 +3,9 @@ package com.gy.cines.client;
 import com.gy.cines.data.LineSegment;
 import com.gy.cines.data.Poi;
 import com.gy.cines.network.payload.DataRequestPayload;
+import com.gy.cines.network.payload.EditDefaultsPayload;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.Objects;
@@ -58,9 +60,16 @@ public final class CinesClientRequests {
         return send(DataRequestPayload.removePoi(Objects.requireNonNull(id)));
     }
 
+    // -------------------- 编辑器设置 --------------------
+
+    /** 保存 “新建道路的默认宽度 / 颜色” */
+    public static boolean saveDefaultEdit(float width, int color) {
+        return send(new EditDefaultsPayload(width, color));
+    }
+
     // -------------------- 内部 --------------------
 
-    private static boolean send(DataRequestPayload payload) {
+    private static boolean send(CustomPacketPayload payload) {
         // 还没进入世界（主菜单）时 connection 为 null，直接发会抛异常
         if (Minecraft.getInstance().getConnection() == null) {
             return false;

@@ -1,0 +1,63 @@
+package com.gy.cines.client;
+
+import com.gy.cines.Cines;
+import com.gy.cines.client.gui.EditSettingsScreen;
+import com.gy.cines.item.ModItems;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import org.lwjgl.glfw.GLFW;
+
+/**
+ * 客户端按键。
+ *
+ * 只在 “手持道路管理器” 时才有反应：
+ * 举着编辑器按 G，打开默认宽度 / 颜色的设置界面。
+ *
+ * 按键可以在原版 “选项 -> 控制” 里改，分类是 Cines。
+ */
+@EventBusSubscriber(
+        modid = Cines.MODID,
+        value = Dist.CLIENT
+)
+public final class ClientKeyMappings {
+
+    public static final KeyMapping OPEN_SETTINGS = new KeyMapping(
+            "key.cines.open_settings",
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_G,
+            "key.categories.cines"
+    );
+
+    private ClientKeyMappings() {
+    }
+
+    @SubscribeEvent
+    public static void onRegisterKeys(RegisterKeyMappingsEvent event) {
+        event.register(OPEN_SETTINGS);
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(ClientTickEvent.Post event) {
+        // consumeClick：一次按下只会被处理一次，按住不会连续触发
+        while (OPEN_SETTINGS.consumeClick()) {
+            Minecraft minecraft = Minecraft.getInstance();
+
+            if (minecraft.player == null) {
+                continue;
+            }
+
+            // 只有举着编辑器才打开，避免这个按键在世界里误触
+            if (!minecraft.player.getMainHandItem().is(ModItems.ROAD_MANAGER.get())) {
+                continue;
+            }
+
+            EditSettingsScreen.open();
+        }
+    }
+}

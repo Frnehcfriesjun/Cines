@@ -1,8 +1,10 @@
 
 package com.gy.cines.network.handler;
 
+import com.gy.cines.client.ClientEditDefaults;
 import com.gy.cines.client.render.ClientDataCache;
 import com.gy.cines.network.payload.DataUpdatePayload;
+import com.gy.cines.network.payload.EditDefaultsSyncPayload;
 import com.gy.cines.network.payload.FullSyncPayload;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
@@ -22,6 +24,14 @@ public final class ClientPayloadHandler {
         );
     }
 
+
+    /** 服务端下发的默认宽度 / 颜色 */
+    public static void handleEditDefaultsSync(
+            EditDefaultsSyncPayload payload,
+            IPayloadContext context
+    ) {
+        ClientEditDefaults.update(payload.width(), payload.color());
+    }
 
     public static void handleDataUpdate(
             DataUpdatePayload payload,

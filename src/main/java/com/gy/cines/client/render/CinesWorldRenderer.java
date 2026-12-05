@@ -19,16 +19,18 @@ import java.util.List;
 /**
  * 世界里的道路渲染。
  *
- * 每条道路画成两部分：
+ * 每条道路画成三部分：
  * - 中间：一条有宽度的 “带子”（四边形，不是 GL 线段，所以宽度是真实世界宽度）；
- * - 两端：两个水平圆点（用 16 个三角形拼出来，每个三角形用一个退化的四边形表示）。
+ * - 两端：两个圆点，半径比线宽的一半再大一圈（看起来像个节点）；
+ * - 圆点外面：一圈细圆环，半径 = 圆点半径 + 0.2 格。
  *
- * 为什么要用四边形而不是 GL_LINES？
- * 原版 RenderType.lines() 的线宽是显卡限制的，Windows 上基本只能是 1px，
- * 而且不会随距离变细。用四边形才能真正做到 “3 格宽的道路”。
+ * 颜色来自 LineSegment.color()，由调用处作为参数传进每个绘制函数。
  *
- * 数据来源只有一个：ClientDataCache。
- * 渲染器自己绝不保存道路列表，否则同步更新时两边状态会不一致。
+ * 为什么用四边形而不是 GL_LINES？
+ * 原版 RenderType.lines() 的线宽被显卡限制（Windows 上基本只有 1px），
+ * 而且不随距离变化。用四边形才能真正画出 “3 格宽” 的道路。
+ *
+ * 数据来源只有一个：ClientDataCache。渲染器自己不保存道路列表。
  */
 @EventBusSubscriber(
         modid = Cines.MODID,
@@ -36,21 +38,25 @@ import java.util.List;
 )
 public final class CinesWorldRenderer {
 
-    /**
-     * 道路颜色（ARGB）。
-     *
-     * 现在固定用绿色，渲染函数统一通过参数接收颜色：
-     * 以后要按每条道路自己的颜色渲染，把调用处的 ROAD_COLOR 换成 line.color() 就行。
-     */
-    public static final int ROAD_COLOR = 0xFF00FF00;
+    /** 圆点比线宽粗多少倍（1.5 = 半径是线宽的一半的 1.5 倍） */
+    private static final double DOT_SCALE = 1.5D;
 
-    /** 圆点用多少段近似，越大越圆也越费性能 */
-    private static final int CIRCLE_SEGMENTS = 16;
+    /** 圆点最小半径，防止细线的节点小到看不见 */
+    private static final double MIN_DOT_RADIUS = 0.3D;
+
+    /** 外环离圆点外缘多远（格） */
+    private static final double RING_OFFSET = 0.2D;
+
+    /** 外环本身的粗细（格） */
+    private static final double RING_THICKNESS = 0.08D;
+
+    /** 圆环 / 圆点用多少段近似，越大越圆也越费性能 */
+    private static final int CIRCLE_SEGMENTS = 24;
 
     /** 竖直方向抬高一点，避免和地面闪烁（z-fighting） */
     private static final double SURFACE_OFFSET = 0.03D;
 
-    /** 超过这个距离的道路不渲染（方块），避免几千条线时掉帧 */
+    /** 超过这个距离的道路不渲染（方块） */
     private static final double MAX_RENDER_DISTANCE = 256.0D;
 
     private CinesWorldRenderer() {
@@ -92,11 +98,15 @@ public final class CinesWorldRenderer {
         VertexConsumer consumer = buffers.getBuffer(RenderType.DEBUG_QUADS);
 
         for (LineSegment line : lines) {
-            if (isVisible(camera, line)) {
-                renderSegment(consumer, matrix, line, ROAD_COLOR);
-                renderDot(consumer, matrix, line.start(), line.width() / 2.0D, ROAD_COLOR);
-                renderDot(consumer, matrix, line.end(), line.width() / 2.0D, ROAD_COLOR);
+            if (!isVisible(camera, line)) {
+                continue;
             }
+
+            int color = line.color();
+
+            renderSegment(consumer, matrix, line, color);
+            renderDot(consumer, matrix, line.start(), line.width(), color);
+            renderDot(consumer, matrix, line.end(), line.width(), color);
         }
 
         poseStack.popPose();
@@ -141,37 +151,79 @@ public final class CinesWorldRenderer {
         addQuad(consumer, matrix, a, b, c, d, color);
     }
 
-    // -------------------- 两端圆点 --------------------
+    // -------------------- 两端节点 --------------------
 
+    /**
+     * @param lineWidth 这条道路的宽度，圆点按它计算大小
+     */
     private static void renderDot(
+            VertexConsumer consumer,
+            Matrix4f matrix,
+            Vec3 center,
+            float lineWidth,
+            int color
+    ) {
+        Vec3 middle = center.add(0.0D, SURFACE_OFFSET, 0.0D);
+
+        double dotRadius = Math.max(lineWidth / 2.0D * DOT_SCALE, MIN_DOT_RADIUS);
+        double ringRadius = dotRadius + RING_OFFSET;
+
+        // 实心圆点
+        addDisc(consumer, matrix, middle, dotRadius, color);
+
+        // 外围细圆环
+        addRing(
+                consumer,
+                matrix,
+                middle,
+                ringRadius - RING_THICKNESS / 2.0D,
+                ringRadius + RING_THICKNESS / 2.0D,
+                color
+        );
+    }
+
+    private static void addDisc(
             VertexConsumer consumer,
             Matrix4f matrix,
             Vec3 center,
             double radius,
             int color
     ) {
-        // 道路很细时圆点会小到看不见，给一个最小值
-        double actualRadius = Math.max(radius, 0.25D);
-        Vec3 middle = center.add(0.0D, SURFACE_OFFSET, 0.0D);
-
         for (int i = 0; i < CIRCLE_SEGMENTS; i++) {
-            double angle0 = 2.0D * Math.PI * i / CIRCLE_SEGMENTS;
-            double angle1 = 2.0D * Math.PI * (i + 1) / CIRCLE_SEGMENTS;
-
-            Vec3 p0 = middle.add(
-                    Math.cos(angle0) * actualRadius,
-                    0.0D,
-                    Math.sin(angle0) * actualRadius
-            );
-            Vec3 p1 = middle.add(
-                    Math.cos(angle1) * actualRadius,
-                    0.0D,
-                    Math.sin(angle1) * actualRadius
-            );
+            Vec3 p0 = onCircle(center, radius, i);
+            Vec3 p1 = onCircle(center, radius, i + 1);
 
             // 一个三角形 = 两个顶点重合的四边形
-            addQuad(consumer, matrix, middle, p0, p1, middle, color);
+            addQuad(consumer, matrix, center, p0, p1, center, color);
         }
+    }
+
+    private static void addRing(
+            VertexConsumer consumer,
+            Matrix4f matrix,
+            Vec3 center,
+            double innerRadius,
+            double outerRadius,
+            int color
+    ) {
+        for (int i = 0; i < CIRCLE_SEGMENTS; i++) {
+            Vec3 inner0 = onCircle(center, innerRadius, i);
+            Vec3 inner1 = onCircle(center, innerRadius, i + 1);
+            Vec3 outer0 = onCircle(center, outerRadius, i);
+            Vec3 outer1 = onCircle(center, outerRadius, i + 1);
+
+            addQuad(consumer, matrix, inner0, outer0, outer1, inner1, color);
+        }
+    }
+
+    private static Vec3 onCircle(Vec3 center, double radius, int segment) {
+        double angle = 2.0D * Math.PI * segment / CIRCLE_SEGMENTS;
+
+        return center.add(
+                Math.cos(angle) * radius,
+                0.0D,
+                Math.sin(angle) * radius
+        );
     }
 
     // -------------------- 顶点工具 --------------------

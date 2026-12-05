@@ -1,0 +1,142 @@
+package com.gy.cines.client.gui;
+
+import com.gy.cines.server.data.DataValidator;
+import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import com.lowdragmc.lowdraglib2.gui.ui.style.LayoutStyle;
+import net.minecraft.network.chat.Component;
+import org.appliedenergistics.yoga.YogaPositionType;
+
+/**
+ * 两个编辑界面共用的 LDLib2 小工具。
+ *
+ * 布局统一用绝对定位（左上角为 0,0，单位是 GUI 像素），
+ * 这样不用理解 flex 布局也能直接看出每个控件在哪。
+ */
+public final class EditorGui {
+
+    public static final int COLOR_PANEL = 0xF0181818;
+    public static final int COLOR_FIELD = 0xFF2E2E2E;
+    public static final int COLOR_BUTTON = 0xFF3C3C3C;
+    public static final int ROW_HEIGHT = 14;
+
+    private EditorGui() {
+    }
+
+    /** 面板根节点：固定大小 + 深色背景 */
+    public static UIElement panel(int width, int height) {
+        UIElement root = new UIElement();
+
+        root.layout(layout -> layout
+                .width(width)
+                .height(height)
+        );
+        root.style(style -> style.background(new ColorRectTexture(COLOR_PANEL)));
+
+        return root;
+    }
+
+    /** 绝对定位到面板内的 (x, y) */
+    public static <T extends UIElement> T at(T element, int x, int y, int width, int height) {
+        element.layout((LayoutStyle layout) -> layout
+                .positionType(YogaPositionType.ABSOLUTE)
+                .left(x)
+                .top(y)
+                .width(width)
+                .height(height)
+        );
+
+        return element;
+    }
+
+    public static TextElement text(String translationKey) {
+        return new Label().setText(Component.translatable(translationKey));
+    }
+
+    /** 带深色背景的输入框 */
+    public static TextField field(String value) {
+        TextField field = new TextField();
+
+        field.setValue(value);
+        field.style(style -> style.background(new ColorRectTexture(COLOR_FIELD)));
+
+        return field;
+    }
+
+    /** 宽度输入框：只允许输入 DataValidator 范围内的浮点数 */
+    public static TextField widthField(String value) {
+        TextField field = field(value);
+
+        field.setNumbersOnlyDouble(DataValidator.MIN_WIDTH, DataValidator.MAX_WIDTH);
+
+        return field;
+    }
+
+    public static Button button(String translationKey, Runnable action) {
+        Button button = new Button();
+
+        button.setText(Component.translatable(translationKey));
+        button.style(style -> style.background(new ColorRectTexture(COLOR_BUTTON)));
+        button.setOnClick(event -> action.run());
+
+        return button;
+    }
+
+    /** 颜色小方块预览 */
+    public static UIElement colorPreview(int color) {
+        UIElement preview = new UIElement();
+
+        preview.style(style -> style.background(new ColorRectTexture(color)));
+
+        return preview;
+    }
+
+    public static void setPreviewColor(UIElement preview, int color) {
+        preview.style(style -> style.background(new ColorRectTexture(color)));
+    }
+
+    // -------------------- 文本解析 --------------------
+
+    /** @return 合法宽度，非法时返回 null */
+    public static Float parseWidth(String raw) {
+        try {
+            float width = Float.parseFloat(raw.trim());
+
+            if (!Float.isFinite(width)
+                    || width < DataValidator.MIN_WIDTH
+                    || width > DataValidator.MAX_WIDTH) {
+                return null;
+            }
+
+            return width;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    /** 支持 "FF808080" 和 "808080" 两种写法；解析失败返回 fallback */
+    public static int parseColor(String raw, int fallback) {
+        String text = raw.trim();
+
+        if (text.startsWith("#")) {
+            text = text.substring(1);
+        }
+
+        try {
+            if (text.length() == 8) {
+                return (int) Long.parseLong(text, 16);
+            }
+            if (text.length() == 6) {
+                return 0xFF000000 | (int) Long.parseLong(text, 16);
+            }
+        } catch (NumberFormatException ignored) {
+            // 落到 fallback
+        }
+
+        return fallback;
+    }
+}

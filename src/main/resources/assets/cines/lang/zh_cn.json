@@ -1,6 +1,9 @@
 {
   "cines.item.road_manager": "道路管理器",
 
+  "key.categories.cines": "Cines",
+  "key.cines.open_settings": "打开编辑器设置",
+
   "cines.road.start_set": "起点已设置——右键第二个点生成道路（Shift+右键取消）",
   "cines.road.start_cancelled": "已取消起点",
   "cines.road.no_start": "没有可以取消的起点",
@@ -16,6 +19,7 @@
   "cines.edit.rejected.exists": "该 ID 的对象已存在",
   "cines.edit.rejected.missing": "找不到该对象",
 
+  "cines.gui.settings.title": "编辑器设置",
   "cines.gui.road.title": "道路属性",
   "cines.gui.road.start": "起点",
   "cines.gui.road.end": "终点",

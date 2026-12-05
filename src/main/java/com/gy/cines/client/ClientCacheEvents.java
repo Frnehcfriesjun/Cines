@@ -16,5 +16,7 @@ public class ClientCacheEvents {
     @SubscribeEvent
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientDataCache.clear();
+        // 默认设置也是服务端下发的，退出时恢复成初始值
+        ClientEditDefaults.reset();
     }
 }

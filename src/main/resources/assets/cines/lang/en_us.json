@@ -1,6 +1,9 @@
 {
   "cines.item.road_manager": "Road Manager",
 
+  "key.categories.cines": "Cines",
+  "key.cines.open_settings": "Open editor settings",
+
   "cines.road.start_set": "Start point set - right-click a second point to build the road (Shift+right-click to cancel)",
   "cines.road.start_cancelled": "Start point cancelled",
   "cines.road.no_start": "No start point to cancel",
@@ -16,6 +19,7 @@
   "cines.edit.rejected.exists": "Object with this ID already exists",
   "cines.edit.rejected.missing": "Object not found",
 
+  "cines.gui.settings.title": "Editor Settings",
   "cines.gui.road.title": "Road Properties",
   "cines.gui.road.start": "Start",
   "cines.gui.road.end": "End",

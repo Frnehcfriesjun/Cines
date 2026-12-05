@@ -1,0 +1,133 @@
+package com.gy.cines.client.gui;
+
+import com.gy.cines.client.CinesClientRequests;
+import com.gy.cines.client.ClientEditDefaults;
+import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.UI;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import com.lowdragmc.lowdraglib2.gui.ui.style.StylesheetManager;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+
+/**
+ * 编辑器设置界面：调整 “新建道路的默认宽度 / 颜色”。
+ *
+ * 手持道路管理器按 G 打开（见 ClientKeyMappings）。
+ *
+ * 数据流：点保存 -> 发给服务端 -> 服务端夹到合法范围并保存 -> 回传 ->
+ * ClientEditDefaults 更新。界面显示的值永远等于服务端实际会用的值。
+ */
+public final class EditSettingsScreen {
+
+    private static final int PANEL_WIDTH = 200;
+    private static final int PANEL_HEIGHT = 100;
+    private static final int LABEL_WIDTH = 32;
+    private static final int FIELD_WIDTH = 90;
+
+    private EditSettingsScreen() {
+    }
+
+    public static void open() {
+        Minecraft minecraft = Minecraft.getInstance();
+
+        if (minecraft.player == null) {
+            return;
+        }
+
+        UI ui = UI.of(
+                buildRoot(),
+                StylesheetManager.INSTANCE.getStylesheetSafe(StylesheetManager.MC_MERGED)
+        );
+
+        minecraft.setScreen(new ModularUIScreen(
+                ModularUI.of(ui, minecraft.player),
+                Component.translatable("cines.gui.settings.title")
+        ));
+    }
+
+    private static UIElement buildRoot() {
+        UIElement root = EditorGui.panel(PANEL_WIDTH, PANEL_HEIGHT);
+
+        root.addChild(EditorGui.at(
+                EditorGui.text("cines.gui.settings.title"),
+                8, 6, PANEL_WIDTH - 16, 12
+        ));
+
+        // ----- 默认宽度 -----
+        TextField widthField = EditorGui.widthField(
+                String.valueOf(ClientEditDefaults.getWidth())
+        );
+
+        root.addChild(EditorGui.at(
+                EditorGui.text("cines.gui.road.width"),
+                8, 30, LABEL_WIDTH, EditorGui.ROW_HEIGHT
+        ));
+        root.addChild(EditorGui.at(
+                widthField,
+                8 + LABEL_WIDTH, 28, FIELD_WIDTH, EditorGui.ROW_HEIGHT
+        ));
+
+        // ----- 默认颜色 -----
+        TextField colorField = EditorGui.field(
+                String.format("%08X", ClientEditDefaults.getColor())
+        );
+        colorField.setAnyString();
+
+        UIElement preview = EditorGui.colorPreview(ClientEditDefaults.getColor());
+
+        colorField.setTextResponder(raw -> EditorGui.setPreviewColor(
+                preview,
+                EditorGui.parseColor(raw, ClientEditDefaults.getColor())
+        ));
+
+        root.addChild(EditorGui.at(
+                EditorGui.text("cines.gui.road.color"),
+                8, 50, LABEL_WIDTH, EditorGui.ROW_HEIGHT
+        ));
+        root.addChild(EditorGui.at(
+                colorField,
+                8 + LABEL_WIDTH, 48, FIELD_WIDTH, EditorGui.ROW_HEIGHT
+        ));
+        root.addChild(EditorGui.at(
+                preview,
+                8 + LABEL_WIDTH + FIELD_WIDTH + 6, 48, 24, EditorGui.ROW_HEIGHT
+        ));
+
+        // ----- 按钮 -----
+        root.addChild(EditorGui.at(
+                EditorGui.button("cines.gui.road.save", () -> save(widthField, colorField)),
+                8, 76, 64, 16
+        ));
+        root.addChild(EditorGui.at(
+                EditorGui.button("cines.gui.road.close", EditSettingsScreen::close),
+                78, 76, 64, 16
+        ));
+
+        return root;
+    }
+
+    private static void save(TextField widthField, TextField colorField) {
+        Float width = EditorGui.parseWidth(widthField.getValue());
+
+        if (width == null) {
+            return;
+        }
+
+        int color = EditorGui.parseColor(
+                colorField.getValue(),
+                ClientEditDefaults.getColor()
+        );
+
+        // 本地先改，界面看起来立刻生效；服务端回传后会被覆盖成最终值
+        ClientEditDefaults.update(width, color);
+        CinesClientRequests.saveDefaultEdit(width, color);
+
+        close();
+    }
+
+    private static void close() {
+        Minecraft.getInstance().setScreen(null);
+    }
+}
