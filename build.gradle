@@ -19,6 +19,8 @@ sourceSets.main.resources {
 }
 
 repositories {
+    mavenCentral()
+
     maven {
         url = uri("$rootDir/local-maven")
     }
@@ -95,6 +97,12 @@ dependencies {
 
     // LDLib2 - UI、编辑器与图形工具
     implementation "curse.maven:ldlib-626676:9304898"
+
+    // LDLib2 的布局引擎。它们只以 jar-in-jar 形式打包在 LDLib2 内部，
+    // CurseMaven 又不提供依赖信息，所以这里显式引入，
+    // 否则编译时看不到 LayoutStyle 用到的 YogaPositionType / TaffyDimension 等类型。
+    implementation "dev.vfyjxf:taffy:1.1.5"
+    implementation "org.appliedenergistics.yoga:yoga:1.0.0"
 }
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {

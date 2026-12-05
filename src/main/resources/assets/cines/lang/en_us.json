@@ -1,4 +1,12 @@
 {
+  "cines.item.road_manager": "Road Manager",
+
+  "cines.road.start_set": "Start point set - right-click a second point to build the road (Shift+right-click to cancel)",
+  "cines.road.start_cancelled": "Start point cancelled",
+  "cines.road.no_start": "No start point to cancel",
+  "cines.road.created": "Road created",
+  "cines.road.too_short": "The two points are too close",
+
   "cines.edit.rejected.permission": "You do not have permission to edit Cines data",
   "cines.edit.rejected.too_frequent": "Too many requests, slow down",
   "cines.edit.rejected.out_of_range": "Position is outside the world bounds",
@@ -6,5 +14,14 @@
   "cines.edit.rejected.label": "Invalid POI label",
   "cines.edit.rejected.limit": "Data limit for this dimension reached",
   "cines.edit.rejected.exists": "Object with this ID already exists",
-  "cines.edit.rejected.missing": "Object not found"
+  "cines.edit.rejected.missing": "Object not found",
+
+  "cines.gui.road.title": "Road Properties",
+  "cines.gui.road.start": "Start",
+  "cines.gui.road.end": "End",
+  "cines.gui.road.width": "Width",
+  "cines.gui.road.color": "Color",
+  "cines.gui.road.save": "Save",
+  "cines.gui.road.delete": "Delete",
+  "cines.gui.road.close": "Close"
 }
