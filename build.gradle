@@ -22,6 +22,17 @@ repositories {
     maven {
         url = uri("$rootDir/local-maven")
     }
+
+    maven {
+        name = "BlameJared"
+        url = "https://maven.blamejared.com"
+    }
+
+    // CurseForge Maven
+    maven {
+        name = "CurseMaven"
+        url = "https://www.cursemaven.com"
+    }
 }
 
 base {
@@ -79,6 +90,11 @@ configurations {
 }
 
 dependencies {
+    // Veil - Shader 与 GPU 渲染框架
+    implementation "foundry.veil:veil-neoforge-1.21.1:4.5.2"
+
+    // LDLib2 - UI、编辑器与图形工具
+    implementation "curse.maven:ldlib-626676:9304898"
 }
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {

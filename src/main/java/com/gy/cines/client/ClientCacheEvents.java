@@ -1,0 +1,20 @@
+
+package com.gy.cines.client;
+
+import com.gy.cines.client.render.ClientDataCache;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+
+@EventBusSubscriber(
+        modid = "cines",
+        value = Dist.CLIENT
+)
+public class ClientCacheEvents {
+
+    @SubscribeEvent
+    public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        ClientDataCache.clear();
+    }
+}

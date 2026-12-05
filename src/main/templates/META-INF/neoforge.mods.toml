@@ -38,3 +38,17 @@ config="${mod_id}.mixins.json"
     versionRange="${minecraft_version_range}"
     ordering="NONE"
     side="BOTH"
+
+[[dependencies.${mod_id}]]
+modId="veil"
+type="required"
+versionRange="[4.5.2,)"
+ordering="AFTER"
+side="CLIENT"
+
+[[dependencies.${mod_id}]]
+modId="ldlib2"
+type="required"
+versionRange="[2.2.44,)"
+ordering="AFTER"
+side="CLIENT"
