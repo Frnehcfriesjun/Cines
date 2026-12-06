@@ -105,7 +105,7 @@ Cines 是一个 Minecraft NeoForge 模组，在游戏里做城市道路规划与
 - 来向按 90° 分 4 组，对向（差 180°）同组：0、2 组绿 10 秒 → 黄 2 秒 → 1、3 组绿 10 秒 → 黄 2 秒，24 秒一轮。相位偏移由路口坐标哈希得到，相邻路口不会同时变灯。
 - 服务端 `TrafficEngine` 用同一个公式：红灯时在离路口 2 格的停车线前减速停住；黄灯时离停车线还有 3 格以上也停，已经贴近的直接通过；绿灯放行。车距 8 格内才开始按信号减速，不会整条路提前刹车。
 - 客户端用服务端随车辆快照发下来的模拟时钟算灯色，所以看到的灯和车的停走一致。
-- 渲染：每个能开进路口的来向（双向两端、单向只有终点）在路口右侧上方 1.4 格画一个朝向车流的灯面，红 / 黄 / 绿三色。
+- 渲染：每个能开进路口的来向（双向两端、单向只有终点）在路口右侧上方 1.4 格画一个 0.44 格的小灯方块，红 / 黄 / 绿三色；用方块而不是竖直薄片，是因为俯视时薄片会缩成一条线。
 
 ### 3.9 交通配置
 
@@ -235,7 +235,9 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 - 道路、路口补缝、双向箭头都渲染正常：双向道路两条半幅各有一组箭头、方向相反；
 - `cines-traffic` 线程正常启动，路上能看到车辆沿各自方向行驶，间隔几秒两次截图的车辆位置确实变了；
 - 会话日志里没有渲染 / 网络异常。
-- 视野里那个交叉只是两条路在几何上交叉、端点并不重合，不构成“3 条以上道路交汇”的路口节点，所以没有信号灯；信号灯的渲染目前仍只有 `TrafficSignalsTest` 的单元测试覆盖，没有实机截图。
+- 视野里那个交叉只是两条路在几何上交叉、端点并不重合，不构成“3 条以上道路交汇”的路口节点，所以没有信号灯。
+- 另复制了一份 `CinesTest` 世界、在出生点附近加了一个丁字路口再进游戏：路口确实生成了信号灯（红 / 黄都看到了），车辆在路口排队；顺带确认道路属性面板能正确读出线段的起终点 / 宽度 / 颜色 / 方向。测完已删除 `CinesTest`，`Dev` 存档未被改动。
+- 第一版信号灯是竖直薄片，俯视时会缩成一条线，已改成小方块。
 
 ## 7. 已知限制 / 待办
 
@@ -246,11 +248,12 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 - 单向道路不禁止玩家逆向行驶，只在寻路 / 导航与交通模拟时生效。
 - 道路渲染使用 `RenderType.DEBUG_QUADS`，Veil 依赖已引入但尚未用于自定义着色器。
 - POI 只依附道路节点；节点被删除后 POI 会被清理。
-- 无游戏内自动化测试；道路渲染、双向箭头、车辆行驶已在本机实测过，POI 点击、GUI 布局、导航高亮、变道路线与信号灯渲染还没有逐一实测。
+- 无游戏内自动化测试；道路渲染、双向箭头、车辆行驶、路口信号灯和道路属性面板已在本机实测过，POI 点击、编辑器设置界面（G）、导航高亮与变道路线还没有逐一实测。
 
 ## 8. 近期提交
 
 ```
+aaec8d5 Draw traffic signal lamps as small cubes so they stay visible from above
 f51c2f3 Split two-way roads into two one-way lanes and draw arrows for each direction
 27f57f7 Make traffic density and the traffic toggle configurable, and brake for yellow lights
 b7cbd7e Add automatic traffic lights at intersections and make vehicles stop at red
