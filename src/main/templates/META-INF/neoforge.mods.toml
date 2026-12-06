@@ -16,7 +16,8 @@ displayName="${mod_name}" #mandatory
 authors="GaoYuan_NHgy,ChatGPT"
 
 description='''
-Example mod description.
+Cines - plan city roads with lanes, speed limits, POIs, residents and traffic lights.
+城市道路规划 / 交通模组：多车道、限速、POI 通勤与红绿灯。
 '''
 
 [[mixins]]
