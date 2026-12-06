@@ -910,6 +910,36 @@ public final class CinesWorldRenderer {
         addQuad(consumer, matrix, d, c, b, a, color);
     }
 
+    /** 一个轴对齐的小方块（六个面都画），用来画信号灯 */
+    private static void addCube(
+            VertexConsumer consumer,
+            Matrix4f matrix,
+            Vec3 center,
+            double half,
+            int color
+    ) {
+        Vec3 x = new Vec3(half, 0.0D, 0.0D);
+        Vec3 y = new Vec3(0.0D, half, 0.0D);
+        Vec3 z = new Vec3(0.0D, 0.0D, half);
+
+        // 下面四个角（-y）与上面四个角（+y）
+        Vec3 p000 = center.subtract(x).subtract(y).subtract(z);
+        Vec3 p100 = center.add(x).subtract(y).subtract(z);
+        Vec3 p110 = center.add(x).add(y).subtract(z);
+        Vec3 p010 = center.subtract(x).add(y).subtract(z);
+        Vec3 p001 = center.subtract(x).subtract(y).add(z);
+        Vec3 p101 = center.add(x).subtract(y).add(z);
+        Vec3 p111 = center.add(x).add(y).add(z);
+        Vec3 p011 = center.subtract(x).add(y).add(z);
+
+        addQuadBothWays(consumer, matrix, p000, p100, p110, p010, color);
+        addQuadBothWays(consumer, matrix, p001, p101, p111, p011, color);
+        addQuadBothWays(consumer, matrix, p000, p100, p101, p001, color);
+        addQuadBothWays(consumer, matrix, p010, p110, p111, p011, color);
+        addQuadBothWays(consumer, matrix, p000, p010, p011, p001, color);
+        addQuadBothWays(consumer, matrix, p100, p110, p111, p101, color);
+    }
+
     // -------------------- 路口信号灯 --------------------
 
     /** 信号灯悬在路面上方多高、灯面多大、离路口中心多远 */
@@ -935,9 +965,9 @@ public final class CinesWorldRenderer {
     }
 
     /**
-     * 每个路口每个来向画一个小灯面，颜色是当前灯色。
+     * 每个路口每个来向画一个小灯，颜色是当前灯色。
      *
-     * 灯面是朝向车流方向的竖直小方块，正反两面都画，任何角度都看得见。
+     * 画成小方块而不是竖直薄片：竖直薄片从正上方俯视会缩成一条线，方块任何角度都看得见。
      */
     private static void renderSignals(
             VertexConsumer consumer,
@@ -958,23 +988,14 @@ public final class CinesWorldRenderer {
                     .add(right.scale(SIGNAL_LAMP_SIDE_OFFSET))
                     .add(0.0D, SIGNAL_LAMP_HEIGHT, 0.0D);
 
-            Vec3 halfRight = right.scale(SIGNAL_LAMP_SIZE);
-            Vec3 halfUp = new Vec3(0.0D, SIGNAL_LAMP_SIZE, 0.0D);
-
             int color = switch (TrafficSignals.state(lamp.node(), approach, timeSeconds)) {
                 case TrafficSignals.GREEN -> SIGNAL_GREEN_COLOR;
                 case TrafficSignals.YELLOW -> SIGNAL_YELLOW_COLOR;
                 default -> SIGNAL_RED_COLOR;
             };
 
-            addQuadBothWays(
-                    consumer, matrix,
-                    center.subtract(halfRight).subtract(halfUp),
-                    center.add(halfRight).subtract(halfUp),
-                    center.add(halfRight).add(halfUp),
-                    center.subtract(halfRight).add(halfUp),
-                    color
-            );
+            // 画成小方块而不是竖直薄片：从正上方俯视时薄片会变成一条线，方块任何角度都看得见
+            addCube(consumer, matrix, center, SIGNAL_LAMP_SIZE, color);
         }
     }
 
