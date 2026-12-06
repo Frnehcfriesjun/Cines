@@ -48,7 +48,7 @@ final class TrafficEngine {
 
     /** 加速度 / 减速度（格 / 秒²） */
     static final double MAX_ACCEL = 4.0D;
-    static final double MAX_DECEL = 8.0D;
+    static final double MAX_DECEL = 10.0D;
 
     /** 路口占用判定半径（格） */
     static final double BLOCK_RADIUS = 2.5D;
@@ -67,6 +67,13 @@ final class TrafficEngine {
 
     /** 黄灯时离停车线还有这么远就停下；已经贴近的直接过去 */
     static final double YELLOW_CLEAR_DISTANCE = 3.0D;
+
+    /** 转向前后的限速（格 / 秒）：缓弯和急弯分开，车不会全速拐直角 */
+    static final double TURN_SPEED_GENTLE = 8.0D;
+    static final double TURN_SPEED_SHARP = 5.0D;
+
+    /** 离终点这么近才开始看下一个路口该怎么转（占整段的比例） */
+    static final double TURN_LOOKAHEAD_T = 0.6D;
 
     private final Random random;
 
@@ -279,7 +286,7 @@ final class TrafficEngine {
                     UUID.randomUUID(),
                     lane,
                     t,
-                    (9.0D + random.nextDouble() * 7.0D)
+                    (7.0D + random.nextDouble() * 5.0D)
             ));
         }
 
@@ -307,6 +314,9 @@ final class TrafficEngine {
             if (vehicle.t > 0.85D && nodeBlocked(vehicle)) {
                 desired = 0.0D;
             }
+
+            // 要拐弯就提前减速，别全速过直角
+            desired = Math.min(desired, turnSpeedLimit(vehicle));
 
             // 红灯：在停车线前减速停住
             double signalStopT = signalStopT(vehicle, clock);
@@ -381,6 +391,31 @@ final class TrafficEngine {
             }
 
             return -1.0D;
+        }
+
+        /**
+         * 根据下一个路口的转向角度限制车速；直行、掉头以外的情况都按缓 / 急弯处理。
+         *
+         * 只在快走到终点时才看，避免整段路都提前减速。
+         */
+        private double turnSpeedLimit(Vehicle vehicle) {
+            if (vehicle.t < TURN_LOOKAHEAD_T) {
+                return Double.MAX_VALUE;
+            }
+
+            TrafficNetwork.Lane next = chooseNext(vehicle.lane);
+
+            if (next == null) {
+                return Double.MAX_VALUE;
+            }
+
+            double dot = vehicle.lane.directionAt(0.99D).dot(next.directionAt(0.01D));
+
+            if (dot > 0.85D) {
+                return Double.MAX_VALUE;
+            }
+
+            return dot > 0.4D ? TURN_SPEED_GENTLE : TURN_SPEED_SHARP;
         }
 
         /** 到终点：换到下一条边；单向断头返回 false */

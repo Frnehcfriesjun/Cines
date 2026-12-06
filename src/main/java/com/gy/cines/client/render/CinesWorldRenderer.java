@@ -184,6 +184,10 @@ public final class CinesWorldRenderer {
     /** 车身比路面再抬高一点，不会陷进路面 */
     private static final double VEHICLE_LIFT = 0.05D;
 
+    /** 车灯颜色：暖白前灯 / 红色刹车灯 */
+    private static final int HEADLIGHT_COLOR = 0xFFFFF2B0;
+    private static final int BRAKE_LIGHT_COLOR = 0xFFFF2A2A;
+
     /** 车辆配色：按 UUID 哈希从这里面挑一个，同一辆车颜色永远一样 */
     private static final int[] VEHICLE_COLORS = {
             0xFFE8E8E8,
@@ -197,6 +201,9 @@ public final class CinesWorldRenderer {
 
     /** 每辆车当前的显示位置（渲染线程私有），把 5Hz 的快照平滑成连续移动 */
     private static final Map<UUID, Vec3> smoothedVehiclePositions = new HashMap<>();
+
+    /** 每辆车当前的显示朝向，拐弯时也是逐渐转过去，不会“啪”一下掉头 */
+    private static final Map<UUID, Double> smoothedVehicleHeadings = new HashMap<>();
 
     /** 上一次画车辆的时间，用来算平滑系数 */
     private static long lastTrafficFrameNanos;
@@ -808,8 +815,10 @@ public final class CinesWorldRenderer {
 
         double blend = Math.min(1.0D, delta * 12.0D);
         Map<UUID, Vec3> previous = new HashMap<>(smoothedVehiclePositions);
+        Map<UUID, Double> previousHeadings = new HashMap<>(smoothedVehicleHeadings);
 
         smoothedVehiclePositions.clear();
+        smoothedVehicleHeadings.clear();
 
         for (TrafficVehicle vehicle : vehicles) {
             Vec3 target = vehicle.position();
@@ -818,26 +827,47 @@ public final class CinesWorldRenderer {
                     ? target
                     : current.add(target.subtract(current).scale(blend));
 
+            Double currentHeading = previousHeadings.get(vehicle.id());
+            double shownHeading = currentHeading == null
+                    ? vehicle.heading()
+                    : currentHeading + wrapAngle(vehicle.heading() - currentHeading) * blend;
+
             smoothedVehiclePositions.put(vehicle.id(), shown);
+            smoothedVehicleHeadings.put(vehicle.id(), shownHeading);
 
             if (!isWithinRenderDistance(camera, shown, 2.0D)) {
                 continue;
             }
 
-            renderVehicle(consumer, matrix, vehicle, shown);
+            renderVehicle(consumer, matrix, vehicle, shown, shownHeading);
         }
+    }
+
+    /** 把角度差折算到 [-π, π]，让转向走最短的一边 */
+    private static double wrapAngle(double angle) {
+        double twoPi = Math.PI * 2.0D;
+        double wrapped = angle % twoPi;
+
+        if (wrapped >= Math.PI) {
+            wrapped -= twoPi;
+        } else if (wrapped < -Math.PI) {
+            wrapped += twoPi;
+        }
+
+        return wrapped;
     }
 
     private static void renderVehicle(
             VertexConsumer consumer,
             Matrix4f matrix,
             TrafficVehicle vehicle,
-            Vec3 position
+            Vec3 position,
+            double heading
     ) {
         Vec3 forward = new Vec3(
-                Math.sin(vehicle.heading()),
+                Math.sin(heading),
                 0.0D,
-                Math.cos(vehicle.heading())
+                Math.cos(heading)
         );
 
         if (forward.lengthSqr() < 1.0E-6D) {
@@ -879,6 +909,53 @@ public final class CinesWorldRenderer {
         }
 
         addQuadBothWays(consumer, matrix, top[0], top[1], top[2], top[3], roof);
+
+        // 车灯：车头两盏暖白灯常亮，减速 / 停车时车尾两盏红灯
+        Vec3 lightHalfSide = side.scale(0.08D);
+        Vec3 lightHalfUp = new Vec3(0.0D, 0.07D, 0.0D);
+        double lightY = 0.34D;
+
+        Vec3 frontFace = base.add(forward.scale(VEHICLE_LENGTH / 2.0D + 0.02D))
+                .add(0.0D, lightY - VEHICLE_LIFT, 0.0D);
+        Vec3 rearFace = base.subtract(forward.scale(VEHICLE_LENGTH / 2.0D + 0.02D))
+                .add(0.0D, lightY - VEHICLE_LIFT, 0.0D);
+
+        for (int sideSign = -1; sideSign <= 1; sideSign += 2) {
+            Vec3 offset = side.scale(0.22D * sideSign);
+
+            addSmallFace(
+                    consumer, matrix,
+                    frontFace.add(offset), lightHalfSide, lightHalfUp,
+                    HEADLIGHT_COLOR
+            );
+
+            if (vehicle.speed() < 0.8D) {
+                addSmallFace(
+                        consumer, matrix,
+                        rearFace.add(offset), lightHalfSide, lightHalfUp,
+                        BRAKE_LIGHT_COLOR
+                );
+            }
+        }
+    }
+
+    /** 车灯：一个很小的矩形面 */
+    private static void addSmallFace(
+            VertexConsumer consumer,
+            Matrix4f matrix,
+            Vec3 center,
+            Vec3 halfA,
+            Vec3 halfB,
+            int color
+    ) {
+        addQuadBothWays(
+                consumer, matrix,
+                center.subtract(halfA).subtract(halfB),
+                center.add(halfA).subtract(halfB),
+                center.add(halfA).add(halfB),
+                center.subtract(halfA).add(halfB),
+                color
+        );
     }
 
     /** 按车辆 UUID 选一个固定颜色 */
