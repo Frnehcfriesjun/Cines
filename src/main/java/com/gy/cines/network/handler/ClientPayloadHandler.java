@@ -3,14 +3,24 @@ package com.gy.cines.network.handler;
 
 import com.gy.cines.client.ClientEditDefaults;
 import com.gy.cines.client.render.ClientDataCache;
+import com.gy.cines.client.render.ClientTrafficCache;
 import com.gy.cines.network.payload.DataUpdatePayload;
 import com.gy.cines.network.payload.EditDefaultsSyncPayload;
 import com.gy.cines.network.payload.FullSyncPayload;
+import com.gy.cines.network.payload.TrafficStatePayload;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public final class ClientPayloadHandler {
 
     private ClientPayloadHandler() {
+    }
+
+    /** 服务端推来的一帧交通车辆位置 */
+    public static void handleTrafficState(
+            TrafficStatePayload payload,
+            IPayloadContext context
+    ) {
+        ClientTrafficCache.replace(payload.dimension(), payload.vehicles());
     }
 
     public static void handleFullSync(

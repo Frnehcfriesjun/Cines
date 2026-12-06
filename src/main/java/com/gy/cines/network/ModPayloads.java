@@ -7,6 +7,7 @@ import com.gy.cines.network.payload.DataUpdatePayload;
 import com.gy.cines.network.payload.EditDefaultsPayload;
 import com.gy.cines.network.payload.EditDefaultsSyncPayload;
 import com.gy.cines.network.payload.FullSyncPayload;
+import com.gy.cines.network.payload.TrafficStatePayload;
 import com.gy.cines.network.handler.ClientPayloadHandler;
 import com.gy.cines.network.handler.ServerEditDefaultsHandler;
 import com.gy.cines.network.handler.ServerRequestHandler;
@@ -39,6 +40,13 @@ public class ModPayloads {
                 EditDefaultsSyncPayload.TYPE,
                 EditDefaultsSyncPayload.STREAM_CODEC,
                 ClientPayloadHandler::handleEditDefaultsSync
+        );
+
+        // 交通快照：服务端模拟线程算好，客户端只负责画
+        registrar.playToClient(
+                TrafficStatePayload.TYPE,
+                TrafficStatePayload.STREAM_CODEC,
+                ClientPayloadHandler::handleTrafficState
         );
 
         // 客户端 -> 服务端

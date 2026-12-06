@@ -6,16 +6,15 @@ import net.minecraft.world.phys.Vec3;
 import java.util.UUID;
 
 /**
- * 模拟里的一辆车。
+ * 模拟里的一辆车，也是发给客户端渲染用的形状。
  *
- * 现在只是把状态形状定下来：模拟公式还没写，所以还不会真的产生车辆。
- * 以后要加车道、跟车距离、速度这些，都往这个类型上加字段。
+ * 位置每 4 tick 由服务端推给客户端一次；客户端只按这个快照画盒子，不参与模拟。
  *
- * @param id        车辆 ID
+ * @param id        车辆 ID（同时决定车身颜色）
  * @param dimension 所在维度
- * @param position  当前位置（世界坐标）
+ * @param position  当前位置（世界坐标，就在路面曲线上）
  * @param speed     当前速度（方块 / 秒）
- * @param heading    朝向（弧度，绕 Y 轴）
+ * @param heading    朝向（弧度，绕 Y 轴；0 = +Z）
  */
 public record TrafficVehicle(
         UUID id,

@@ -1,6 +1,7 @@
 package com.gy.cines.traffic;
 
 import com.gy.cines.Cines;
+import com.gy.cines.network.payload.TrafficStatePayload;
 import com.gy.cines.server.data.CinesDataManager;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -10,6 +11,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -39,6 +41,12 @@ public final class TrafficManager {
     /** 各维度当前发布给模拟线程的快照 */
     private static final Map<ResourceLocation, TrafficSnapshot> snapshots = new HashMap<>();
 
+    /** 各维度上一次推给客户端的车辆数，用来避免 “一直空着还每 4 tick 发一次” */
+    private static final Map<ResourceLocation, Integer> lastSentCounts = new HashMap<>();
+
+    /** 交通快照的下发间隔（tick）：5Hz，够顺滑也不吃带宽 */
+    private static final int BROADCAST_INTERVAL = 4;
+
     private TrafficManager() {
     }
 
@@ -46,6 +54,7 @@ public final class TrafficManager {
     public static void onServerStarted(ServerStartedEvent event) {
         revisions.clear();
         snapshots.clear();
+        lastSentCounts.clear();
 
         TrafficSimulation.publish(TrafficWorld.EMPTY);
         TrafficSimulation.start();
@@ -57,6 +66,7 @@ public final class TrafficManager {
 
         revisions.clear();
         snapshots.clear();
+        lastSentCounts.clear();
     }
 
     @SubscribeEvent
@@ -92,5 +102,49 @@ public final class TrafficManager {
         if (changed) {
             TrafficSimulation.publish(new TrafficWorld(List.copyOf(snapshots.values())));
         }
+
+        broadcastTraffic(server);
+    }
+
+    /**
+     * 把最新一帧里的车辆按维度发给对应维度里的玩家。
+     *
+     * 车辆只在服务端模拟，客户端拿到位置就画；没有车的维度、以及从有车变成没车的那一次，
+     * 只在状态变化时才发，避免每 4 tick 空包。
+     */
+    private static void broadcastTraffic(MinecraftServer server) {
+        if (server.getTickCount() % BROADCAST_INTERVAL != 0) {
+            return;
+        }
+
+        TrafficFrame frame = TrafficSimulation.frame();
+        Set<ResourceLocation> present = new HashSet<>();
+
+        for (ServerLevel level : server.getAllLevels()) {
+            ResourceLocation dimension = level.dimension().location();
+            present.add(dimension);
+
+            List<TrafficVehicle> vehicles = frame.vehiclesIn(dimension);
+            int previous = lastSentCounts.getOrDefault(dimension, 0);
+
+            // 一直没有车：不需要发
+            if (vehicles.isEmpty() && previous == 0) {
+                continue;
+            }
+
+            lastSentCounts.put(dimension, vehicles.size());
+
+            // 没人看这个维度就不用发
+            if (level.players().isEmpty()) {
+                continue;
+            }
+
+            PacketDistributor.sendToPlayersInDimension(
+                    level,
+                    new TrafficStatePayload(dimension, vehicles)
+            );
+        }
+
+        lastSentCounts.keySet().retainAll(present);
     }
 }

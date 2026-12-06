@@ -1,0 +1,190 @@
+package com.gy.cines.traffic;
+
+import com.gy.cines.data.LineSegment;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 交通模拟用的有向路网。
+ *
+ * 节点就是道路端点（坐标 ×100 取整后相同即同一节点，和 {@code RoadNetwork} 一致），
+ * 边是“一条路 + 一个行驶方向”：双向道路两个方向各一条边，单向道路只有 start -> end。
+ *
+ * 车辆走到一条路的终点时，就在这里按走向挑下一条边。整个结构在模拟线程里构建，
+ * 只读，不可变，所以不需要加锁。
+ */
+final class TrafficNetwork {
+
+    /** 坐标量化：和 RoadNetwork 一样，差 0.01 以内算同一个节点 */
+    private static final double QUANTIZE = 100.0D;
+
+    /**
+     * 一条有向边。
+     *
+     * @param line    对应的道路
+     * @param forward true = 从 start 走向 end，false = 从 end 走向 start
+     * @param from    出发节点下标
+     * @param to      到达节点下标
+     */
+    record Lane(LineSegment line, boolean forward, int from, int to) {
+
+        double length() {
+            return Math.max(line.length(), 1.0E-4D);
+        }
+
+        /** 行驶进度 t（0 = 这条边的起点，1 = 终点）对应的世界坐标 */
+        Vec3 pointAt(double t) {
+            double u = forward ? t : 1.0D - t;
+            return line.pointAt(clamp01(u));
+        }
+
+        /** t 处的水平朝向（单位向量）；竖直路段退化成零向量 */
+        Vec3 directionAt(double t) {
+            double u = forward ? t : 1.0D - t;
+            double before = clamp01(u - 0.01D);
+            double after = clamp01(u + 0.01D);
+
+            return horizontalUnit(line.pointAt(after).subtract(line.pointAt(before)));
+        }
+
+        /** 反过来的同一条边（双向道路原地掉头） */
+        Lane reversed() {
+            return new Lane(line, !forward, to, from);
+        }
+    }
+
+    private final List<Vec3> nodes;
+    private final List<List<Lane>> outgoing;
+    private final List<Lane> lanes;
+
+    private TrafficNetwork(List<Vec3> nodes, List<List<Lane>> outgoing, List<Lane> lanes) {
+        this.nodes = nodes;
+        this.outgoing = outgoing;
+        this.lanes = lanes;
+    }
+
+    /** 从一批线段构建整张路网；每条线段最多贡献两条边 */
+    static TrafficNetwork build(List<LineSegment> lines) {
+        List<Vec3> nodes = new ArrayList<>();
+        Map<PositionKey, Integer> index = new HashMap<>();
+        List<Lane> lanes = new ArrayList<>(lines.size() * 2);
+
+        for (LineSegment line : lines) {
+            int from = nodeIndex(nodes, index, line.start());
+            int to = nodeIndex(nodes, index, line.end());
+
+            // 端点重合的线段没有可走的方向
+            if (from == to) {
+                continue;
+            }
+
+            lanes.add(new Lane(line, true, from, to));
+
+            // 单向道路不反向连边，车辆自然也不会逆行
+            if (!line.isOneWay()) {
+                lanes.add(new Lane(line, false, to, from));
+            }
+        }
+
+        List<List<Lane>> outgoing = new ArrayList<>(nodes.size());
+
+        for (int i = 0; i < nodes.size(); i++) {
+            outgoing.add(new ArrayList<>(2));
+        }
+
+        for (Lane lane : lanes) {
+            outgoing.get(lane.from()).add(lane);
+        }
+
+        for (List<Lane> list : outgoing) {
+            Collections.sort(list, (a, b) -> a.line().id().compareTo(b.line().id()));
+        }
+
+        return new TrafficNetwork(
+                List.copyOf(nodes),
+                List.copyOf(outgoing),
+                List.copyOf(lanes)
+        );
+    }
+
+    private static int nodeIndex(
+            List<Vec3> nodes,
+            Map<PositionKey, Integer> index,
+            Vec3 position
+    ) {
+        PositionKey key = PositionKey.of(position);
+        Integer existing = index.get(key);
+
+        if (existing != null) {
+            return existing;
+        }
+
+        int created = nodes.size();
+
+        nodes.add(position);
+        index.put(key, created);
+
+        return created;
+    }
+
+    /** 这个节点出发的所有边；节点越界时返回空列表 */
+    List<Lane> outgoing(int node) {
+        return node >= 0 && node < outgoing.size()
+                ? outgoing.get(node)
+                : List.of();
+    }
+
+    Vec3 node(int index) {
+        return nodes.get(index);
+    }
+
+    List<Vec3> nodes() {
+        return nodes;
+    }
+
+    /** 所有有向边，用来随机挑一条生成车辆 */
+    List<Lane> lanes() {
+        return lanes;
+    }
+
+    /** 路网总长（格）：双向道路算两遍，用来决定要生成多少辆车 */
+    double totalLength() {
+        double total = 0.0D;
+
+        for (Lane lane : lanes) {
+            total += lane.length();
+        }
+
+        return total;
+    }
+
+    static Vec3 horizontalUnit(Vec3 vector) {
+        double horizontal = Math.sqrt(
+                vector.x * vector.x + vector.z * vector.z
+        );
+
+        return horizontal < 1.0E-6D
+                ? Vec3.ZERO
+                : new Vec3(vector.x / horizontal, 0.0D, vector.z / horizontal);
+    }
+
+    private static double clamp01(double value) {
+        return value < 0.0D ? 0.0D : (value > 1.0D ? 1.0D : value);
+    }
+
+    private record PositionKey(int x, int y, int z) {
+
+        static PositionKey of(Vec3 position) {
+            return new PositionKey(
+                    (int) Math.round(position.x * QUANTIZE),
+                    (int) Math.round(position.y * QUANTIZE),
+                    (int) Math.round(position.z * QUANTIZE)
+            );
+        }
+    }
+}

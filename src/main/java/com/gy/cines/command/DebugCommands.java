@@ -59,6 +59,23 @@ public class DebugCommands {
                                     return 1;
                                 })
                         )
+                        .then(Commands.literal("traffic")
+                                .requires(source -> source.hasPermission(0))
+                                .executes(context -> {
+                                    int count = com.gy.cines.traffic.TrafficSimulation.vehicleCount();
+                                    boolean running = com.gy.cines.traffic.TrafficSimulation.isRunning();
+
+                                    context.getSource().sendSuccess(
+                                            () -> Component.literal(
+                                                    "Traffic simulation: running=" + running
+                                                            + ", vehicles=" + count
+                                            ),
+                                            false
+                                    );
+
+                                    return count;
+                                })
+                        )
                         .then(Commands.literal("removeline")
                                 .requires(source -> source.hasPermission(2))
                                 .then(Commands.argument(

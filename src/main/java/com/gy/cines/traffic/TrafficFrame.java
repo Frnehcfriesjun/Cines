@@ -1,5 +1,8 @@
 package com.gy.cines.traffic;
 
+import net.minecraft.resources.ResourceLocation;
+
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -9,7 +12,7 @@ import java.util.List;
  *
  * @param step           已经走了多少步
  * @param elapsedSeconds 模拟累计时间（秒）
- * @param vehicles       当前所有车辆
+ * @param vehicles       当前所有车辆（所有维度）
  */
 public record TrafficFrame(
         long step,
@@ -23,8 +26,16 @@ public record TrafficFrame(
         vehicles = List.copyOf(vehicles);
     }
 
-    /** 推进一帧时钟；模拟公式还没定，所以车辆原样带过去 */
-    public TrafficFrame advance(double seconds) {
-        return new TrafficFrame(step + 1L, elapsedSeconds + seconds, vehicles);
+    /** 某一个维度的车辆；主线程按维度发给对应客户端时用 */
+    public List<TrafficVehicle> vehiclesIn(ResourceLocation dimension) {
+        List<TrafficVehicle> result = new ArrayList<>();
+
+        for (TrafficVehicle vehicle : vehicles) {
+            if (vehicle.dimension().equals(dimension)) {
+                result.add(vehicle);
+            }
+        }
+
+        return List.copyOf(result);
     }
 }

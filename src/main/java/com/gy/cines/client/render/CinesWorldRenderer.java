@@ -5,6 +5,7 @@ import com.gy.cines.client.Navigation;
 import com.gy.cines.data.LineSegment;
 import com.gy.cines.data.Poi;
 import com.gy.cines.item.ModItems;
+import com.gy.cines.traffic.TrafficVehicle;
 import com.gy.cines.util.RoadNetwork;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -23,6 +24,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * 世界里的道路渲染。
@@ -171,6 +173,27 @@ public final class CinesWorldRenderer {
     /** 路面颜色亮度低于这个值就用白色箭头，否则用黑色，保证在路面上看得清 */
     private static final double ARROW_DARK_LUMINANCE = 0.5D;
 
+    // ----- 交通车辆 -----
+
+    /** 车身长度 / 宽度 / 高度（格） */
+    private static final double VEHICLE_LENGTH = 1.8D;
+    private static final double VEHICLE_WIDTH = 0.9D;
+    private static final double VEHICLE_HEIGHT = 0.7D;
+
+    /** 车身比路面再抬高一点，不会陷进路面 */
+    private static final double VEHICLE_LIFT = 0.05D;
+
+    /** 车辆配色：按 UUID 哈希从这里面挑一个，同一辆车颜色永远一样 */
+    private static final int[] VEHICLE_COLORS = {
+            0xFFE8E8E8,
+            0xFFD34F4F,
+            0xFF4F7FD3,
+            0xFF4FBF77,
+            0xFFE0B34F,
+            0xFF8B5CD6,
+            0xFF3FBFC0
+    };
+
     private CinesWorldRenderer() {
     }
 
@@ -198,9 +221,12 @@ public final class CinesWorldRenderer {
         List<LineSegment> preview = previewLines;
         List<LineSegment> editing = editorPreview;
         List<Vec3> navigation = Navigation.points();
+        List<TrafficVehicle> vehicles = ClientTrafficCache.get(
+                minecraft.level.dimension().location()
+        );
 
         if (lines.isEmpty() && pois.isEmpty() && preview.isEmpty()
-                && editing.isEmpty() && navigation.isEmpty()) {
+                && editing.isEmpty() && navigation.isEmpty() && vehicles.isEmpty()) {
             return;
         }
 
@@ -235,6 +261,9 @@ public final class CinesWorldRenderer {
                 renderDirectionArrows(consumer, matrix, line);
             }
         }
+
+        // 车辆：服务端模拟出来的位置，客户端只画一个小盒子
+        renderVehicles(consumer, matrix, vehicles, camera);
 
         // 同一个节点上两条路的末端是各自垂直的平口，角度一变就会露出楔形缝。
         // 以前靠节点圆点盖着，现在圆点平时不画，所以这里自己把缝补上。
@@ -724,6 +753,109 @@ public final class CinesWorldRenderer {
         ) / 255.0D;
 
         return luminance < ARROW_DARK_LUMINANCE ? 0xFFFFFFFF : 0xFF000000;
+    }
+
+    // -------------------- 交通车辆 --------------------
+
+    /**
+     * 画服务端模拟出来的车辆。
+     *
+     * 车辆只在服务端算，客户端每 4 tick 收到一次位置快照，这里按快照画一个朝向行驶方向的小盒子。
+     */
+    private static void renderVehicles(
+            VertexConsumer consumer,
+            Matrix4f matrix,
+            List<TrafficVehicle> vehicles,
+            Vec3 camera
+    ) {
+        for (TrafficVehicle vehicle : vehicles) {
+            if (!isWithinRenderDistance(camera, vehicle.position(), 2.0D)) {
+                continue;
+            }
+
+            renderVehicle(consumer, matrix, vehicle);
+        }
+    }
+
+    private static void renderVehicle(
+            VertexConsumer consumer,
+            Matrix4f matrix,
+            TrafficVehicle vehicle
+    ) {
+        Vec3 forward = new Vec3(
+                Math.sin(vehicle.heading()),
+                0.0D,
+                Math.cos(vehicle.heading())
+        );
+
+        if (forward.lengthSqr() < 1.0E-6D) {
+            forward = new Vec3(0.0D, 0.0D, 1.0D);
+        }
+
+        Vec3 side = new Vec3(-forward.z, 0.0D, forward.x);
+        Vec3 base = vehicle.position().add(0.0D, VEHICLE_LIFT, 0.0D);
+
+        Vec3 halfLength = forward.scale(VEHICLE_LENGTH / 2.0D);
+        Vec3 halfWidth = side.scale(VEHICLE_WIDTH / 2.0D);
+        Vec3 up = new Vec3(0.0D, VEHICLE_HEIGHT, 0.0D);
+
+        Vec3[] bottom = {
+                base.subtract(halfLength).subtract(halfWidth),
+                base.add(halfLength).subtract(halfWidth),
+                base.add(halfLength).add(halfWidth),
+                base.subtract(halfLength).add(halfWidth)
+        };
+
+        Vec3[] top = new Vec3[4];
+
+        for (int i = 0; i < 4; i++) {
+            top[i] = bottom[i].add(up);
+        }
+
+        int body = vehicleColor(vehicle.id());
+        int roof = brighten(body);
+
+        // 四个侧面；两面都画，免得绕序和剔除方向不一致时车身缺面
+        for (int i = 0; i < 4; i++) {
+            int next = (i + 1) % 4;
+
+            addQuadBothWays(
+                    consumer, matrix,
+                    bottom[i], top[i], top[next], bottom[next],
+                    body
+            );
+        }
+
+        addQuadBothWays(consumer, matrix, top[0], top[1], top[2], top[3], roof);
+    }
+
+    /** 按车辆 UUID 选一个固定颜色 */
+    private static int vehicleColor(UUID id) {
+        return VEHICLE_COLORS[Math.floorMod(id.hashCode(), VEHICLE_COLORS.length)];
+    }
+
+    /** 颜色提亮一点，用来画车顶，让车身有上下层次 */
+    private static int brighten(int color) {
+        int alpha = color & 0xFF000000;
+        int red = Math.min(255, (int) (((color >>> 16) & 0xFF) * 1.3D));
+        int green = Math.min(255, (int) (((color >>> 8) & 0xFF) * 1.3D));
+        int blue = Math.min(255, (int) ((color & 0xFF) * 1.3D));
+
+        return alpha | (red << 16) | (green << 8) | blue;
+    }
+
+    /** 正反两面都提交一次，DEBUG_QUADS 剔不剔背面都能看见 */
+    private static void addQuadBothWays(
+            VertexConsumer consumer,
+            Matrix4f matrix,
+            Vec3 a,
+            Vec3 b,
+            Vec3 c,
+            Vec3 d,
+            int color
+    ) {
+        addQuad(consumer, matrix, a, b, c, d, color);
+        addQuad(consumer, matrix, d, c, b, a, color);
     }
 
     // -------------------- 两端节点 --------------------

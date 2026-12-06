@@ -11,8 +11,8 @@ import com.gy.cines.Cines;
  *
  * 两边只通过 volatile 引用交换不可变对象，没有共享可变状态，所以不需要锁。
  *
- * 现在还没有模拟公式：{@link #step} 只推进时钟，车辆列表原样保留。
- * 以后加车辆生成、跟车、路口让行时，都写在 {@link #step} 里。
+ * 真正的模拟公式（生成车辆、跟车、路口让行、选路）都在 {@link TrafficEngine} 里，
+ * 这里只负责线程生命周期和快照 / 帧的交换。
  */
 public final class TrafficSimulation {
 
@@ -29,6 +29,9 @@ public final class TrafficSimulation {
 
     /** 最新的一帧模拟结果，由模拟线程写 */
     private static volatile TrafficFrame frame = TrafficFrame.EMPTY;
+
+    /** 模拟公式；只被模拟线程访问 */
+    private static final TrafficEngine ENGINE = new TrafficEngine();
 
     private TrafficSimulation() {
     }
@@ -65,6 +68,7 @@ public final class TrafficSimulation {
         thread = null;
         world = TrafficWorld.EMPTY;
         frame = TrafficFrame.EMPTY;
+        ENGINE.reset();
 
         Cines.LOGGER.info("Traffic simulation thread stopped");
     }
@@ -83,15 +87,23 @@ public final class TrafficSimulation {
         return frame;
     }
 
+    /** 当前模拟里的车辆总数（所有维度），给调试命令用 */
+    public static int vehicleCount() {
+        return ENGINE.vehicleCount();
+    }
+
     private static void loop() {
         long previous = System.nanoTime();
 
         while (running) {
             long now = System.nanoTime();
-            double seconds = (now - previous) / 1_000_000_000.0D;
+            double measured = (now - previous) / 1_000_000_000.0D;
             previous = now;
 
-            frame = step(world, frame, seconds);
+            // 线程被系统挂起时不要一步跳出去几个方块，把单步时间夹在一个安全范围里
+            double seconds = Math.min(Math.max(measured, 0.005D), 0.1D);
+
+            frame = ENGINE.step(world, seconds);
 
             try {
                 Thread.sleep(STEP_MILLIS);
@@ -100,15 +112,5 @@ public final class TrafficSimulation {
                 break;
             }
         }
-    }
-
-    /**
-     * 走一步模拟。
-     *
-     * 公式还没定，所以这里只是把时钟推进一格。将来在 {@code world} 上
-     * 生成 / 移动车辆，并把新的车辆列表放进返回值即可。
-     */
-    private static TrafficFrame step(TrafficWorld world, TrafficFrame previous, double seconds) {
-        return previous.advance(seconds);
     }
 }
