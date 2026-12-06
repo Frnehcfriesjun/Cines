@@ -228,6 +228,15 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 当前状态：`compileJava` / `build` 通过（产物 `build/libs/cines-1.0.0.jar`）；`PathTest` 38 项、`RoadAttrTest` 12 项、
 `LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficNetworkTest` 7 项、`TrafficEngineTest` 27 项、`TrafficSignalsTest` 11 项全部通过；中英文 lang JSON 校验通过。
 
+### 本机实测（2026-12-06）
+
+用 dev 客户端直接进入 `Dev` 存档做了一次可视化验证（`--quickPlaySingleplayer Dev`，验完已把该临时参数从 `build.gradle` 撤掉）：
+
+- 道路、路口补缝、双向箭头都渲染正常：双向道路两条半幅各有一组箭头、方向相反；
+- `cines-traffic` 线程正常启动，路上能看到车辆沿各自方向行驶，间隔几秒两次截图的车辆位置确实变了；
+- 会话日志里没有渲染 / 网络异常。
+- 视野里那个交叉只是两条路在几何上交叉、端点并不重合，不构成“3 条以上道路交汇”的路口节点，所以没有信号灯；信号灯的渲染目前仍只有 `TrafficSignalsTest` 的单元测试覆盖，没有实机截图。
+
 ## 7. 已知限制 / 待办
 
 - 信号灯只有两组相位（直行对放），没有左转专用相位；黄灯对车流按“可通行”处理，不会强制停车。
@@ -237,7 +246,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 - 单向道路不禁止玩家逆向行驶，只在寻路 / 导航与交通模拟时生效。
 - 道路渲染使用 `RenderType.DEBUG_QUADS`，Veil 依赖已引入但尚未用于自定义着色器。
 - POI 只依附道路节点；节点被删除后 POI 会被清理。
-- 无游戏内自动化测试；POI 点击、GUI 布局、导航高亮、单向箭头、变道路线与车辆渲染尚未在真实客户端逐一实测。
+- 无游戏内自动化测试；道路渲染、双向箭头、车辆行驶已在本机实测过，POI 点击、GUI 布局、导航高亮、变道路线与信号灯渲染还没有逐一实测。
 
 ## 8. 近期提交
 
