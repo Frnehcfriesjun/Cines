@@ -81,6 +81,12 @@ public final class TrafficManager {
         // 游戏内时间：早晚高峰车多、深夜车少
         TrafficSimulation.setTimeOfDay(server.overworld().getDayTime());
 
+        // 红绿灯时长（服务端配置，同步给模拟线程）
+        TrafficSimulation.setSignalTiming(
+                CinesConfig.SIGNAL_GREEN_SECONDS.get(),
+                CinesConfig.SIGNAL_YELLOW_SECONDS.get()
+        );
+
         Set<ResourceLocation> present = new HashSet<>();
         boolean changed = false;
 
@@ -155,7 +161,10 @@ public final class TrafficManager {
                     new TrafficStatePayload(
                             dimension,
                             frame.elapsedSeconds(),
-                            vehicles
+                            vehicles,
+                            frame.occupanciesIn(dimension),
+                            CinesConfig.SIGNAL_GREEN_SECONDS.get(),
+                            CinesConfig.SIGNAL_YELLOW_SECONDS.get()
                     )
             );
         }

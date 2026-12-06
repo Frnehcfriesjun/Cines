@@ -1,20 +1,19 @@
 package com.gy.cines.client.render;
 
+import com.gy.cines.traffic.PoiOccupancy;
 import com.gy.cines.traffic.TrafficVehicle;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /**
- * 客户端保存的交通快照：车辆位置 + 模拟时钟。
+ * 客户端保存的交通快照：车辆位置、模拟时钟、各 POI 里的人数。
  *
  * 服务端每 4 tick 发一次 {@code TrafficStatePayload}，这里按维度存下来；
  * 渲染线程只读，不参与模拟。退出世界时清空。
- *
- * 网络回调和渲染线程不一定是同一线程，所以这里每次整体替换一个不可变 Map，
- * 读的一方永远拿到一份完整的快照，不会读到改到一半的 HashMap。
  */
 public final class ClientTrafficCache {
 
@@ -23,20 +22,40 @@ public final class ClientTrafficCache {
      *
      * @param simTime       收到的模拟时间（秒）
      * @param receivedNanos 收到时的本地时间，用来在两次包之间把时钟往前推
-     * @param vehicles      车辆列表
+     * @param vehicles      在路上的车辆
+     * @param occupancies   各 POI 里停着的人数
      */
     public record Snapshot(
             double simTime,
             long receivedNanos,
-            List<TrafficVehicle> vehicles
+            List<TrafficVehicle> vehicles,
+            List<PoiOccupancy> occupancies,
+            double signalGreenSeconds,
+            double signalYellowSeconds
     ) {
 
         public Snapshot {
             vehicles = List.copyOf(vehicles);
+            occupancies = List.copyOf(occupancies);
+        }
+
+        /** 某个 POI 里有多少人；没有记录就是 0 */
+        public int peopleAt(UUID poiId, ResourceLocation dimension) {
+            int total = 0;
+
+            for (PoiOccupancy occupancy : occupancies) {
+                if (occupancy.dimension().equals(dimension) && occupancy.poiId().equals(poiId)) {
+                    total += occupancy.count();
+                }
+            }
+
+            return total;
         }
     }
 
-    private static final Snapshot EMPTY = new Snapshot(0.0D, 0L, List.of());
+    private static final Snapshot EMPTY = new Snapshot(
+            0.0D, 0L, List.of(), List.of(), 10.0D, 2.0D
+    );
 
     private static volatile Map<ResourceLocation, Snapshot> byDimension = Map.of();
 
@@ -46,11 +65,21 @@ public final class ClientTrafficCache {
     public static void replace(
             ResourceLocation dimension,
             double simTime,
-            List<TrafficVehicle> vehicles
+            List<TrafficVehicle> vehicles,
+            List<PoiOccupancy> occupancies,
+            double signalGreenSeconds,
+            double signalYellowSeconds
     ) {
         Map<ResourceLocation, Snapshot> updated = new HashMap<>(byDimension);
 
-        updated.put(dimension, new Snapshot(simTime, System.nanoTime(), vehicles));
+        updated.put(dimension, new Snapshot(
+                simTime,
+                System.nanoTime(),
+                vehicles,
+                occupancies,
+                signalGreenSeconds,
+                signalYellowSeconds
+        ));
         byDimension = Map.copyOf(updated);
     }
 

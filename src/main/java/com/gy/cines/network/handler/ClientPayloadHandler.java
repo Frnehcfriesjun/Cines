@@ -23,7 +23,10 @@ public final class ClientPayloadHandler {
         ClientTrafficCache.replace(
                 payload.dimension(),
                 payload.simTime(),
-                payload.vehicles()
+                payload.vehicles(),
+                payload.occupancies(),
+                payload.signalGreenSeconds(),
+                payload.signalYellowSeconds()
         );
     }
 

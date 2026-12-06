@@ -63,26 +63,45 @@ public final class TrafficSignals {
     ) {
     }
 
-    /** 某个路口、某个来向在 {@code timeSeconds} 时的灯色 */
+    /** 某个路口、某个来向在 {@code timeSeconds} 时的灯色（用默认绿灯 / 黄灯时长） */
     public static int state(Vec3 node, Vec3 approach, double timeSeconds) {
+        return state(node, approach, timeSeconds, GREEN_SECONDS, YELLOW_SECONDS);
+    }
+
+    /**
+     * 某个路口、某个来向在 {@code timeSeconds} 时的灯色。
+     *
+     * 绿灯 / 黄灯时长由服务端配置决定（客户端从交通快照里拿到同样的值），
+     * 这样画出来的灯和车辆实际停走一致。
+     */
+    public static int state(
+            Vec3 node,
+            Vec3 approach,
+            double timeSeconds,
+            double greenSeconds,
+            double yellowSeconds
+    ) {
         if (approach.lengthSqr() < 1.0E-8D) {
             return RED;
         }
 
-        double phase = wrap(timeSeconds + offset(node), CYCLE_SECONDS);
-        boolean firstHalf = phase < GREEN_SECONDS + YELLOW_SECONDS;
-        double inHalf = firstHalf ? phase : phase - (GREEN_SECONDS + YELLOW_SECONDS);
+        double green = Math.max(1.0D, greenSeconds);
+        double yellow = Math.max(0.5D, yellowSeconds);
+        double halfCycle = green + yellow;
+        double phase = wrap(timeSeconds + offset(node), 2.0D * halfCycle);
+        boolean firstHalf = phase < halfCycle;
+        double inHalf = firstHalf ? phase : phase - halfCycle;
 
         int group = group(approach);
 
         // 第一轮放行 0、2 组（可以理解成南北），第二轮放行 1、3 组（东西）
-        boolean green = firstHalf ? (group % 2 == 0) : (group % 2 == 1);
+        boolean greenNow = firstHalf ? (group % 2 == 0) : (group % 2 == 1);
 
-        if (!green) {
+        if (!greenNow) {
             return RED;
         }
 
-        return inHalf < GREEN_SECONDS ? GREEN : YELLOW;
+        return inHalf < green ? GREEN : YELLOW;
     }
 
     /**

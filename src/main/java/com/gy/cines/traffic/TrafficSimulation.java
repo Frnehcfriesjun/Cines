@@ -97,6 +97,11 @@ public final class TrafficSimulation {
         ENGINE.setTimeOfDay(dayTime);
     }
 
+    /** 由服务端主线程调用：红绿灯的绿灯 / 黄灯时长（秒） */
+    public static void setSignalTiming(double greenSeconds, double yellowSeconds) {
+        ENGINE.setSignalTiming(greenSeconds, yellowSeconds);
+    }
+
     public static boolean isEnabled() {
         return ENGINE.isEnabled();
     }

@@ -12,6 +12,7 @@ import com.gy.cines.util.RoadNetwork;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.world.phys.Vec3;
@@ -232,12 +233,13 @@ public final class CinesWorldRenderer {
         List<LineSegment> preview = previewLines;
         List<LineSegment> editing = editorPreview;
         List<Vec3> navigation = Navigation.points();
-        List<TrafficVehicle> vehicles = ClientTrafficCache.get(
-                minecraft.level.dimension().location()
-        ).vehicles();
-        double trafficTime = ClientTrafficCache.simTime(
-                minecraft.level.dimension().location()
-        );
+
+        net.minecraft.resources.ResourceLocation dimension = minecraft.level.dimension().location();
+        ClientTrafficCache.Snapshot trafficSnapshot = ClientTrafficCache.get(dimension);
+        List<TrafficVehicle> vehicles = trafficSnapshot.vehicles();
+        double trafficTime = ClientTrafficCache.simTime(dimension);
+        double signalGreen = trafficSnapshot.signalGreenSeconds();
+        double signalYellow = trafficSnapshot.signalYellowSeconds();
 
         if (lines.isEmpty() && pois.isEmpty() && preview.isEmpty()
                 && editing.isEmpty() && navigation.isEmpty() && vehicles.isEmpty()) {
@@ -297,7 +299,7 @@ public final class CinesWorldRenderer {
 
         // 路口信号灯：颜色由服务端下发的模拟时钟决定，和服务端放行一致
         if (showRoads) {
-            renderSignals(consumer, matrix, lines, camera, trafficTime);
+            renderSignals(consumer, matrix, lines, camera, trafficTime, signalGreen, signalYellow);
         }
 
         // 同一个节点上两条路的末端是各自垂直的平口，角度一变就会露出楔形缝。
@@ -333,6 +335,17 @@ public final class CinesWorldRenderer {
             }
         }
 
+        // POI 名称 + 人数（住宅是居住人数，其它 POI 是当前停在里面的人数）
+        renderPoiLabels(
+                minecraft,
+                poseStack,
+                buffers,
+                pois,
+                camera,
+                event.getCamera().getYRot(),
+                minecraft.level.dimension().location()
+        );
+
         // 导航路线：这些点已经是沿真实道路曲线采样出来的，整条一次画完。
         // 若两点一段各画各的，弯道上相邻两段的横截面方向不同，外侧会裂开小缝。
         if (navigation.size() >= 2) {
@@ -361,8 +374,68 @@ public final class CinesWorldRenderer {
 
         poseStack.popPose();
 
-        // 把这一批顶点真正提交给显卡
+        // 把这一批顶点真正提交给显卡（文字用的是另一套 RenderType，单独再冲一次）
         buffers.endBatch(RenderType.DEBUG_QUADS);
+        buffers.endBatch();
+    }
+
+    /**
+     * 在 POI 图标上方画名称和人数。
+     *
+     * 住宅显示居住人数，其它 POI 显示当前停在里面的人数（服务端算好随交通快照下发）。
+     * 文字始终面向相机，用 SEE_THROUGH 模式，不会被方块挡住。
+     */
+    private static void renderPoiLabels(
+            Minecraft minecraft,
+            PoseStack poseStack,
+            MultiBufferSource buffers,
+            List<Poi> pois,
+            Vec3 camera,
+            float cameraYaw,
+            net.minecraft.resources.ResourceLocation dimension
+    ) {
+        ClientTrafficCache.Snapshot snapshot = ClientTrafficCache.get(dimension);
+
+        for (Poi poi : pois) {
+            if (!isWithinRenderDistance(camera, poi.position(), POI_ICON_HEIGHT)) {
+                continue;
+            }
+
+            int people = poi.type() == Poi.Type.HOUSE
+                    ? poi.residents()
+                    : snapshot.peopleAt(poi.id(), dimension);
+
+            String text = people > 0
+                    ? poi.label() + " (" + people + ")"
+                    : poi.label();
+
+            poseStack.pushPose();
+            poseStack.translate(
+                    poi.position().x,
+                    poi.position().y + POI_ICON_HEIGHT + 0.55D,
+                    poi.position().z
+            );
+            poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-cameraYaw));
+            poseStack.scale(-0.025F, -0.025F, 0.025F);
+
+            Matrix4f labelMatrix = poseStack.last().pose();
+            float width = minecraft.font.width(text);
+
+            minecraft.font.drawInBatch(
+                    text,
+                    -width / 2.0F,
+                    0.0F,
+                    0xFFFFFFFF,
+                    true,
+                    labelMatrix,
+                    buffers,
+                    Font.DisplayMode.SEE_THROUGH,
+                    0x66000000,
+                    0xF000F0
+            );
+
+            poseStack.popPose();
+        }
     }
 
     /**
@@ -1200,14 +1273,27 @@ public final class CinesWorldRenderer {
 
     // -------------------- 路口信号灯 --------------------
 
-    /** 信号灯悬在路面上方多高、灯面多大、离路口中心多远 */
-    private static final double SIGNAL_LAMP_HEIGHT = 1.4D;
-    private static final double SIGNAL_LAMP_SIZE = 0.22D;
+    /** 灯杆高度、灯头高度、灯头尺寸、离路口中心多远 */
+    private static final double SIGNAL_POLE_HEIGHT = 2.1D;
+    private static final double SIGNAL_HEAD_HEIGHT = 2.35D;
+    private static final double SIGNAL_HEAD_HALF_WIDTH = 0.20D;
+    private static final double SIGNAL_HEAD_HALF_HEIGHT = 0.42D;
+    private static final double SIGNAL_HEAD_HALF_DEPTH = 0.12D;
+    private static final double SIGNAL_LAMP_HALF = 0.085D;
+    private static final double SIGNAL_LAMP_SPACING = 0.26D;
     private static final double SIGNAL_LAMP_SIDE_OFFSET = 1.6D;
+
+    private static final int SIGNAL_POLE_COLOR = 0xFF2E2E2E;
+    private static final int SIGNAL_HEAD_COLOR = 0xFF1A1A1A;
 
     private static final int SIGNAL_RED_COLOR = 0xFFFF3B30;
     private static final int SIGNAL_YELLOW_COLOR = 0xFFFFCC00;
     private static final int SIGNAL_GREEN_COLOR = 0xFF34C759;
+
+    /** 没亮的时候灯是暗的 */
+    private static final int SIGNAL_RED_OFF_COLOR = 0xFF4A1410;
+    private static final int SIGNAL_YELLOW_OFF_COLOR = 0xFF4A3C10;
+    private static final int SIGNAL_GREEN_OFF_COLOR = 0xFF12401C;
 
     /** 信号灯列表跟道路数据走，数据没换就不重算 */
     private static List<TrafficSignals.Lamp> cachedLamps = List.of();
@@ -1223,16 +1309,17 @@ public final class CinesWorldRenderer {
     }
 
     /**
-     * 每个路口每个来向画一个小灯，颜色是当前灯色。
-     *
-     * 画成小方块而不是竖直薄片：竖直薄片从正上方俯视会缩成一条线，方块任何角度都看得见。
+     * 每个路口每个来向画一根真实的信号灯：灯杆 + 灯头 + 红黄绿三个灯，
+     * 当前灯色亮起、其余两个变暗。灯头正对着来车方向。
      */
     private static void renderSignals(
             VertexConsumer consumer,
             Matrix4f matrix,
             List<LineSegment> lines,
             Vec3 camera,
-            double timeSeconds
+            double timeSeconds,
+            double greenSeconds,
+            double yellowSeconds
     ) {
         for (TrafficSignals.Lamp lamp : lampsOf(lines)) {
             if (!isWithinRenderDistance(camera, lamp.node(), 3.0D)) {
@@ -1241,10 +1328,9 @@ public final class CinesWorldRenderer {
 
             Vec3 approach = lamp.approach();
             Vec3 right = new Vec3(-approach.z, 0.0D, approach.x);
+            Vec3 up = new Vec3(0.0D, 1.0D, 0.0D);
 
-            Vec3 center = lamp.node()
-                    .add(right.scale(SIGNAL_LAMP_SIDE_OFFSET))
-                    .add(0.0D, SIGNAL_LAMP_HEIGHT, 0.0D);
+            Vec3 base = lamp.node().add(right.scale(SIGNAL_LAMP_SIDE_OFFSET));
 
             // 停止线：画在车辆真正会停下的位置，深浅跟路面反着来
             Vec3 stopCenter = lamp.node()
@@ -1264,14 +1350,53 @@ public final class CinesWorldRenderer {
                     arrowColor(lamp.roadColor())
             );
 
-            int color = switch (TrafficSignals.state(lamp.node(), approach, timeSeconds)) {
-                case TrafficSignals.GREEN -> SIGNAL_GREEN_COLOR;
-                case TrafficSignals.YELLOW -> SIGNAL_YELLOW_COLOR;
-                default -> SIGNAL_RED_COLOR;
-            };
+            // 灯杆
+            addOrientedBox(
+                    consumer, matrix,
+                    base.add(up.scale(SIGNAL_POLE_HEIGHT / 2.0D)),
+                    approach, right, up,
+                    0.06D, 0.06D, SIGNAL_POLE_HEIGHT / 2.0D,
+                    SIGNAL_POLE_COLOR
+            );
 
-            // 画成小方块而不是竖直薄片：从正上方俯视时薄片会变成一条线，方块任何角度都看得见
-            addCube(consumer, matrix, center, SIGNAL_LAMP_SIZE, color);
+            // 灯头
+            Vec3 headCenter = base.add(up.scale(SIGNAL_HEAD_HEIGHT));
+
+            addOrientedBox(
+                    consumer, matrix,
+                    headCenter,
+                    approach, right, up,
+                    SIGNAL_HEAD_HALF_DEPTH, SIGNAL_HEAD_HALF_WIDTH, SIGNAL_HEAD_HALF_HEIGHT,
+                    SIGNAL_HEAD_COLOR
+            );
+
+            int state = TrafficSignals.state(lamp.node(), approach, timeSeconds, greenSeconds, yellowSeconds);
+
+            // 三个灯面贴在灯头朝向车流的那一面
+            Vec3 face = headCenter.subtract(approach.scale(SIGNAL_HEAD_HALF_DEPTH + 0.01D));
+            Vec3 halfAcross = right.scale(SIGNAL_LAMP_HALF);
+            Vec3 halfUp = up.scale(SIGNAL_LAMP_HALF);
+
+            addSmallFace(
+                    consumer, matrix,
+                    face.add(up.scale(SIGNAL_LAMP_SPACING)),
+                    halfAcross, halfUp,
+                    state == TrafficSignals.RED ? SIGNAL_RED_COLOR : SIGNAL_RED_OFF_COLOR
+            );
+
+            addSmallFace(
+                    consumer, matrix,
+                    face,
+                    halfAcross, halfUp,
+                    state == TrafficSignals.YELLOW ? SIGNAL_YELLOW_COLOR : SIGNAL_YELLOW_OFF_COLOR
+            );
+
+            addSmallFace(
+                    consumer, matrix,
+                    face.subtract(up.scale(SIGNAL_LAMP_SPACING)),
+                    halfAcross, halfUp,
+                    state == TrafficSignals.GREEN ? SIGNAL_GREEN_COLOR : SIGNAL_GREEN_OFF_COLOR
+            );
         }
     }
 
