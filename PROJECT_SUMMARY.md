@@ -59,7 +59,7 @@ Cines 是一个 Minecraft NeoForge 模组，在游戏里做城市道路规划与
 
 - 单向道路在路面上叠加指向 `start -> end` 的箭头，沿曲线每隔约 6 格一个，箭杆和头部跟随弯道，大小随道路宽度缩放。
 - 箭头颜色按路面颜色亮度选择：深色路面用白色箭头，浅色路面用黑色箭头，保证在路面上看得清。
-- 双向道路不画箭头。
+- 双向道路按“两条单向车道”处理：左右半幅各画一组箭头，分别指向 `start -> end` 和 `end -> start`。
 - 配色规则（`arrowColor`，包内可见）由本地回归测试 `ArrowStyleTest` 覆盖，不需要启动客户端。
 
 ### 3.4 POI
@@ -93,6 +93,7 @@ Cines 是一个 Minecraft NeoForge 模组，在游戏里做城市道路规划与
 - **路口让行**：快到终点时如果路口里已经有别的车，按车辆 UUID 排优先级，只有优先级低的一辆等待，避免两车面对面死等。
 - **选路**：到终点时在路口的出边里挑走向最接近的一条，不原地掉头；单向道路走到断头就消失，双向道路到断头才掉头（停顿 8 步）。
 - 道路数据一改，路网重建：同一条线段上的车按线段 ID 保留，被删掉的路上的车立即移除。
+- **一条车道只跑一个方向**：双向道路在路网里被拆成两条单向车道（各占半幅、方向相反），单向道路只有一条居中车道；所以不会出现两个方向的车挤在同一条车道里。
 - 客户端渲染：车身 1.8 × 0.9 × 0.7 格，贴在路面上方 0.05 格；四个侧面 + 车顶，正反两面都提交，绕序不会导致缺面。
 - **靠右行驶**：双向道路上车辆按行驶方向横向偏移 `宽度 × 0.25` 格，两个方向各占一侧，迎面不会叠在中线上。
 - 客户端把 5Hz 的车辆快照做指数平滑（`CinesWorldRenderer.smoothedVehiclePositions`），画面上车是连续移动的，不会一格一格跳。
@@ -211,6 +212,7 @@ JAVA_HOME=/tmp/jdk sh ./gradlew runServer
 - `RoadAttrTest`：12 项单向、变道、宽度自适应变道检查；
 - `LaneChangeWidthTest`：7 项：7 格宽车道在 7 格 / 2 格间距下能变道、30 格间距不能；2 格宽车道在 3 格间距能、4 格不能；单向道路只有正向边；
 - `ArrowStyleTest`：10 项：深色路面白箭头、浅色路面黑箭头，以及路面颜色带透明度时箭头仍为不透明色；
+- `TrafficNetworkTest`：7 项：双向道路拆成两条方向相反、各偏半幅的单向车道（横向间隔 = 宽度 / 2），单向道路只有一条居中车道。
 - `TrafficEngineTest`：27 项：有路就生成车、车始终贴着路面、单向车不逆行、单向断头不会越攒越多、双向车靠右各占一侧、红灯时车停在路口前、密度 / 开关能控制车辆数、空世界不生成、删路后车立即消失；
 - `TrafficSignalsTest`：11 项：只有 3 条以上道路交汇才有灯（T 字 3 个、十字 4 个）、普通路段没有灯、对向同时同色、垂直方向不同时绿、一轮里红黄绿都会出现且结果确定。
 
@@ -224,13 +226,13 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 ```
 
 当前状态：`compileJava` / `build` 通过（产物 `build/libs/cines-1.0.0.jar`）；`PathTest` 38 项、`RoadAttrTest` 12 项、
-`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficEngineTest` 27 项、`TrafficSignalsTest` 11 项全部通过；中英文 lang JSON 校验通过。
+`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficNetworkTest` 7 项、`TrafficEngineTest` 27 项、`TrafficSignalsTest` 11 项全部通过；中英文 lang JSON 校验通过。
 
 ## 7. 已知限制 / 待办
 
 - 信号灯只有两组相位（直行对放），没有左转专用相位；黄灯对车流按“可通行”处理，不会强制停车。
 - 客户端每 4 tick 才收到一次车辆位置，靠指数平滑追上去：正常情况看不出来，卡顿时会短暂落后于服务端位置。
-- 没有车道级编号（车辆走的是道路中线 / 靠右半幅，不是某一侧的具体车道），也没有避让行人的逻辑。
+- 一条路每个方向只有一条车道：双向道路拆成两条半幅车道，但批量放出的多条平行线各自独立，没有再按车道编号做超车 / 排队；也没有避让行人的逻辑。
 - 变道只在道路分段端点生效（默认 8 格一段），段中间不能换道。
 - 单向道路不禁止玩家逆向行驶，只在寻路 / 导航与交通模拟时生效。
 - 道路渲染使用 `RenderType.DEBUG_QUADS`，Veil 依赖已引入但尚未用于自定义着色器。
@@ -240,6 +242,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 ## 8. 近期提交
 
 ```
+f51c2f3 Split two-way roads into two one-way lanes and draw arrows for each direction
 27f57f7 Make traffic density and the traffic toggle configurable, and brake for yellow lights
 b7cbd7e Add automatic traffic lights at intersections and make vehicles stop at red
 793f878 Fix reverse-direction headings, keep two-way traffic on its own side, smooth vehicle motion
