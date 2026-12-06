@@ -416,7 +416,7 @@ public final class CinesWorldRenderer {
                     poi.position().z
             );
             poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-cameraYaw));
-            poseStack.scale(-0.025F, -0.025F, 0.025F);
+            poseStack.scale(-0.04F, -0.04F, 0.04F);
 
             Matrix4f labelMatrix = poseStack.last().pose();
             float width = minecraft.font.width(text);
