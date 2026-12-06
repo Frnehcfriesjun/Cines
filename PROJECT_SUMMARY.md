@@ -12,7 +12,8 @@ Cines 是一个 Minecraft NeoForge 模组，在游戏里做城市道路规划与
 - 端点自动吸附、自动拆分成路口节点；
 - 每条道路有宽度、颜色、曲率、行驶方向（单向 / 双向）和“可变道”属性；
 - 世界里的道路节点可以放 POI，并支持沿真实道路曲线寻路的导航；
-- 内置独立线程的交通模拟：道路上会自己跑车，跟车、路口让行、到路口选路，车辆位置实时同步到客户端渲染。
+- 内置独立线程的交通模拟：道路上会自己跑车，跟车、路口让行、到路口选路，车辆位置实时同步到客户端渲染；
+- 三条以上道路交汇的路口自动有红绿灯，车流按信号停走。
 
 包名 `com.gy.cines`，Mod ID `cines`，仅客户端渲染 + 服务端权威编辑。
 
@@ -97,6 +98,14 @@ Cines 是一个 Minecraft NeoForge 模组，在游戏里做城市道路规划与
 - 客户端把 5Hz 的车辆快照做指数平滑（`CinesWorldRenderer.smoothedVehiclePositions`），画面上车是连续移动的，不会一格一格跳。
 - `/cines traffic` 可以查看模拟是否在跑以及当前车辆数。
 
+### 3.8 路口信号灯
+
+- 不单独存数据：一个节点连了 3 条以上不同的路就算路口，自动有信号灯；只是道路分段点（同一两条方向）不算，所以不会每 8 格冒出一个红绿灯。
+- 来向按 90° 分 4 组，对向（差 180°）同组：0、2 组绿 10 秒 → 黄 2 秒 → 1、3 组绿 10 秒 → 黄 2 秒，24 秒一轮。相位偏移由路口坐标哈希得到，相邻路口不会同时变灯。
+- 服务端 `TrafficEngine` 用同一个公式：红灯时在离路口 2 格的停车线前减速停住，绿灯 / 黄灯放行；车距 8 格内才开始按信号减速，不会整条路提前刹车。
+- 客户端用服务端随车辆快照发下来的模拟时钟算灯色，所以看到的灯和车的停走一致。
+- 渲染：每个能开进路口的来向（双向两端、单向只有终点）在路口右侧上方 1.4 格画一个朝向车流的灯面，红 / 黄 / 绿三色。
+
 ## 4. 架构概览
 
 ```
@@ -135,7 +144,7 @@ com.gy.cines
 
 - 客户端只“提议”编辑，所有写操作都发请求给服务端；服务端校验权限、频率、坐标范围、宽度、长度、名称和数量上限（每维度 4096 条线段 / 4096 个 POI）后才落库并广播。
 - Payload：
-  - 服务端 → 客户端：`FullSyncPayload`、`DataUpdatePayload`、`EditDefaultsSyncPayload`、`TrafficStatePayload`（每 4 tick 一帧车辆位置）
+  - 服务端 → 客户端：`FullSyncPayload`、`DataUpdatePayload`、`EditDefaultsSyncPayload`、`TrafficStatePayload`（每 4 tick 一帧车辆位置 + 模拟时钟）
   - 客户端 → 服务端：`DataRequestPayload`、`DataRequestPath`、`EditDefaultsPayload`
 - 因 `StreamCodec.composite` 最多 6 个字段，8 字段的 `LINE_CODEC` 为手写编解码，读写顺序必须与 record 参数顺序一致。
 
@@ -151,9 +160,10 @@ com.gy.cines
 
 - `TrafficSimulation` 在服务端启动一条守护线程 `cines-traffic`，固定 50ms 一步；单步时间被夹在 0.005 ~ 0.1 秒，线程被挂起时也不会一步跳出几格。
 - 服务端主线程按 `revision` 变化构建不可变 `TrafficWorld` 快照发布；模拟线程用 `TrafficEngine` 算 `TrafficFrame`；双方只通过 volatile 引用交换不可变对象，无需加锁。
-- `TrafficNetwork` 是模拟线程内的只读有向路网：节点为量化后的端点，边为 “线段 + 方向”，双向道路两条边、单向道路一条；每步的选路和路口判定都基于它。
+- `TrafficNetwork` 是模拟线程内的只读有向路网：节点为量化后的端点，边为 “线段 + 方向”，双向道路两条边、单向道路一条；每步的选路、路口判定和信号灯都用它。
+- 路口信号灯（`TrafficSignals`）按节点度数自动判定，服务端放行和客户端画灯共用同一套相位公式与同一个模拟时钟。
 - 车辆内部用 “第几条边 + 进度 t” 表示，换边时把多出来的距离折算到新边上，沿真实贝塞尔曲线走，弯道不会切角。
-- 服务端每 4 tick 把各维度的车辆快照用 `TrafficStatePayload` 发给该维度的玩家；没车且之前也没车时不发，避免空包。
+- 服务端每 4 tick 把各维度的车辆快照用 `TrafficStatePayload` 发给该维度的玩家；包里带模拟时钟，客户端靠它算信号灯颜色。没车且之前也没车、这个维度也没有道路时不发。
 
 ## 5. 操作速查
 
@@ -188,7 +198,8 @@ JAVA_HOME=/tmp/jdk sh ./gradlew runServer
 - `RoadAttrTest`：12 项单向、变道、宽度自适应变道检查；
 - `LaneChangeWidthTest`：7 项：7 格宽车道在 7 格 / 2 格间距下能变道、30 格间距不能；2 格宽车道在 3 格间距能、4 格不能；单向道路只有正向边；
 - `ArrowStyleTest`：10 项：深色路面白箭头、浅色路面黑箭头，以及路面颜色带透明度时箭头仍为不透明色；
-- `TrafficEngineTest`：20 项：有路就生成车、车始终贴着路面、单向车不逆行、单向断头不会越攒越多、双向车靠右各占一侧、空世界不生成、删路后车立即消失。
+- `TrafficEngineTest`：22 项：有路就生成车、车始终贴着路面、单向车不逆行、单向断头不会越攒越多、双向车靠右各占一侧、红灯时车停在路口前、空世界不生成、删路后车立即消失；
+- `TrafficSignalsTest`：11 项：只有 3 条以上道路交汇才有灯（T 字 3 个、十字 4 个）、普通路段没有灯、对向同时同色、垂直方向不同时绿、一轮里红黄绿都会出现且结果确定。
 
 运行方式：
 
@@ -200,13 +211,13 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 ```
 
 当前状态：`compileJava` / `build` 通过（产物 `build/libs/cines-1.0.0.jar`）；`PathTest` 38 项、`RoadAttrTest` 12 项、
-`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficEngineTest` 20 项全部通过；中英文 lang JSON 校验通过。
+`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficEngineTest` 22 项、`TrafficSignalsTest` 11 项全部通过；中英文 lang JSON 校验通过。
 
 ## 7. 已知限制 / 待办
 
-- 还没有红绿灯、车道级编号（车辆走的是道路中线，不是某一侧的具体车道）和避让行人的逻辑。
+- 信号灯只有两组相位（直行对放），没有左转专用相位；黄灯对车流按“可通行”处理，不会强制停车。
 - 客户端每 4 tick 才收到一次车辆位置，靠指数平滑追上去：正常情况看不出来，卡顿时会短暂落后于服务端位置。
-- 双向道路上的车只按靠右偏移分两侧，没有真正按车道编号排队（并排的多条车道不会用上）。
+- 没有车道级编号（车辆走的是道路中线 / 靠右半幅，不是某一侧的具体车道），也没有避让行人的逻辑。
 - 变道只在道路分段端点生效（默认 8 格一段），段中间不能换道。
 - 单向道路不禁止玩家逆向行驶，只在寻路 / 导航与交通模拟时生效。
 - 道路渲染使用 `RenderType.DEBUG_QUADS`，Veil 依赖已引入但尚未用于自定义着色器。
@@ -216,6 +227,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 ## 8. 近期提交
 
 ```
+b7cbd7e Add automatic traffic lights at intersections and make vehicles stop at red
 793f878 Fix reverse-direction headings, keep two-way traffic on its own side, smooth vehicle motion
 54c212c Simulate traffic vehicles server-side and render them on the client
 e5b0045 Make batch lane spacing follow road width so wide lanes can change lanes
