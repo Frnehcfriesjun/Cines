@@ -90,7 +90,7 @@ Cines 是一个 Minecraft NeoForge 模组，在游戏里做城市道路规划与
 ### 3.7 交通车辆
 
 - **居民模型**：住宅 POI 的“预计居住人数”决定这栋房子有几个居民。每个居民都有稳定的住址、**固定工作地点**（优先办公 / 工厂，其次其它 POI）和**常驻兴趣 POI**；分配只由（住宅 ID、第几个居民）决定，所以同一份存档重启后还是同一套，不需要额外存居民表。
-- **行程**：居民出门时先开车去上班（约 70%）或去兴趣 POI，到站后停靠 1 秒；如果这趟是去上班、且他/她有兴趣 POI，有 30% 概率顺路去一趟，最后**一定开回家**。到家后居民“进屋”、车辆消失，这个居民才可以再次出门——所以不会出现“进了办公楼就再也不出来”的情况。
+- **行程**：居民出门时先开车去上班（约 70%）或去兴趣 POI，到站后上班停约 10 秒（`WORK_DWELL_STEPS` = 200 步）、兴趣点停约 5 秒；如果这趟是去上班、且他/她有兴趣 POI，有 30% 概率顺路去一趟，最后**一定开回家**。到家后居民“进屋”、车辆消失，这个居民才可以再次出门——所以不会出现“进了办公楼就再也不出来”的情况。
 - 同一时刻在路上的居民数受密度配置和路网规模限制（取两者较小值），住宅和目的地之间走不通时退回随机游走，不会让路空着。
 - 没有住宅 POI 的维度（例如还没放 POI 的存档）仍然按老规则在任意路段随机生成、随机游走。
 - 每维度最多 96 辆车；生成时和已有车辆保持 4 格以上间距。
@@ -223,7 +223,7 @@ JAVA_HOME=/tmp/jdk sh ./gradlew runServer
 - `LaneChangeWidthTest`：7 项：7 格宽车道在 7 格 / 2 格间距下能变道、30 格间距不能；2 格宽车道在 3 格间距能、4 格不能；单向道路只有正向边；
 - `ArrowStyleTest`：10 项：深色路面白箭头、浅色路面黑箭头，以及路面颜色带透明度时箭头仍为不透明色；
 - `TrafficNetworkTest`：13 项：双向道路拆成两条方向相反、各偏半幅的单向车道（横向间隔 = 宽度 / 2），单向道路只有一条居中车道；最短路按道路顺序给出车道、单向不能倒着走。
-- `TrafficEngineTest`：32 项：有路就生成车、车始终贴着路面、单向车不逆行、单向断头不会越攒越多、双向车靠右各占一侧、红灯时车停在路口前、直角弯前会减速、住宅出发的行程车能开到目的地 POI、居民到办公楼后会开回家、密度 / 开关能控制车辆数、空世界不生成、删路后车立即消失；
+- `TrafficEngineTest`：33 项：有路就生成车、车始终贴着路面、单向车不逆行、单向断头不会越攒越多、双向车靠右各占一侧、红灯时车停在路口前、直角弯前会减速、住宅出发的行程车能开到目的地 POI、居民到办公楼后会开回家（停约 10 秒再走）、密度 / 开关能控制车辆数、空世界不生成、删路后车立即消失；
 - `TrafficSignalsTest`：11 项：只有 3 条以上道路交汇才有灯（T 字 3 个、十字 4 个）、普通路段没有灯、对向同时同色、垂直方向不同时绿、一轮里红黄绿都会出现且结果确定。
 
 运行方式：
@@ -236,7 +236,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 ```
 
 当前状态：`compileJava` / `build` 通过（产物 `build/libs/cines-1.0.0.jar`）；`PathTest` 38 项、`RoadAttrTest` 12 项、
-`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficNetworkTest` 13 项、`TrafficEngineTest` 32 项、`TrafficSignalsTest` 11 项全部通过；中英文 lang JSON 校验通过。
+`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficNetworkTest` 13 项、`TrafficEngineTest` 33 项、`TrafficSignalsTest` 11 项全部通过；中英文 lang JSON 校验通过。
 
 ### 本机实测（2026-12-06）
 
@@ -266,6 +266,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 ## 8. 近期提交
 
 ```
+b69c2dc Make residents stay about ten seconds at their workplace before driving home
 ad6bfdc Add POI residents with fixed workplaces and interest POIs, and make trips return home
 103f120 Spawn traffic from residential POIs, model cars properly and draw stop lines
 2905742 Slow vehicles for turns and add headlights, brake lights and heading smoothing
