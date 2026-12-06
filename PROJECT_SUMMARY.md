@@ -33,6 +33,8 @@ Cines 是一个 Minecraft NeoForge 模组，在游戏里做城市道路规划与
 
 - **单条拖拽**：手持道路管理器，按住右键拖到目标位置，松开后生成道路；拖动中有白色预览。
 - **批量 / 车道**：右键 + 左键同时按住拖动，一次生成两侧各 `laneCount` 条平行车道，可开关中间线（奇数 / 偶数车道）。
+  车道之间的间距等于当前道路宽度（`BatchRoadPlacement.laneSpacing()`），宽车道并排时正好边缘相接，
+  不会再像固定 2 格时代那样整组叠在一起。
 - **曲线**：拖动生成二次贝塞尔曲线，长路按 8 格切成多段（de Casteljau 子曲线），斜拖自动平滑拐弯；按 `B` 切换向左 / 向右弯。
 - **吸附与分叉**：端点优先吸附到已有节点，否则吸附到已有道路中线上；服务端在端点落到旧路中间时把旧路拆成两段，形成真正的 T 字路口。
 - **曲线编辑器**：手持曲线编辑器右键对准道路拖动，只改控制点、两端节点不动。
@@ -48,6 +50,7 @@ Cines 是一个 Minecraft NeoForge 模组，在游戏里做城市道路规划与
 - 单向道路在寻路图中只加正向边，导航不会逆行。
 - `laneChange` 控制该车道能否变道；只有两条路都允许、走向夹角小于 20°、端点距离在允许范围内时才连变道边（`PathGraph`）。
 - **变道距离跟随道路宽度**：阈值为两条路半宽之和 + 1 格余量（默认 2 格宽的两条路仍是原来 3 格），所以 7 格宽的大车道并排（中心相距 7 格）也能变道；空间分桶边长也按最宽车道自动放大。
+  批量放出的车道间距本身就等于宽度，因此并排车道正好落在阈值内，宽车道不会出现 “看着并排却连不上变道边” 的情况。
 - 刻意不把“双向道路两侧各自画出的反向车道”当成同向，避免横穿对向车流。
 - 变道只发生在道路分段端点（默认每 8 格一段），不能在段中间换道。
 
@@ -56,6 +59,7 @@ Cines 是一个 Minecraft NeoForge 模组，在游戏里做城市道路规划与
 - 单向道路在路面上叠加指向 `start -> end` 的箭头，沿曲线每隔约 6 格一个，箭杆和头部跟随弯道，大小随道路宽度缩放。
 - 箭头颜色按路面颜色亮度选择：深色路面用白色箭头，浅色路面用黑色箭头，保证在路面上看得清。
 - 双向道路不画箭头。
+- 配色规则（`arrowColor`，包内可见）由本地回归测试 `ArrowStyleTest` 覆盖，不需要启动客户端。
 
 ### 3.4 POI
 
@@ -165,7 +169,9 @@ JAVA_HOME=/tmp/jdk sh ./gradlew runServer
 临时寻路回归测试放在 `build/pathtest/`（被 `.gitignore` 忽略，不会提交）：
 
 - `PathTest`：38 项基础寻路 / 几何检查；
-- `RoadAttrTest`：12 项单向、变道、宽度自适应变道检查。
+- `RoadAttrTest`：12 项单向、变道、宽度自适应变道检查；
+- `LaneChangeWidthTest`：7 项：7 格宽车道在 7 格 / 2 格间距下能变道、30 格间距不能；2 格宽车道在 3 格间距能、4 格不能；单向道路只有正向边；
+- `ArrowStyleTest`：10 项：深色路面白箭头、浅色路面黑箭头，以及路面颜色带透明度时箭头仍为不透明色。
 
 运行方式：
 
@@ -176,7 +182,8 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 /tmp/jdk/bin/java -cp "$CP:build/pathtest/out" PathTest
 ```
 
-当前状态：`compileJava` 通过，`RoadAttrTest` 12 项、`PathTest` 38 项全部通过；中英文 lang JSON 校验通过。
+当前状态：`compileJava` / `build` 通过（产物 `build/libs/cines-1.0.0.jar`）；`PathTest` 38 项、`RoadAttrTest` 12 项、
+`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项全部通过；中英文 lang JSON 校验通过。
 
 ## 7. 已知限制 / 待办
 
@@ -190,6 +197,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 ## 8. 近期提交
 
 ```
+e5b0045 Make batch lane spacing follow road width so wide lanes can change lanes
 2e36434 Make lane-change range follow road width and draw one-way arrows.
 9ae7a52 Give roads a direction and lane-change flag, and prune orphaned POIs
 5cc402f Show the live remaining road distance in a navigation HUD.
