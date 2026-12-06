@@ -42,11 +42,11 @@
   "cines.gui.road.close": "关闭",
 
   "cines.poi.no_node": "附近没有道路节点",
-  "cines.poi.type.crossroad": "路口",
-  "cines.poi.type.station": "车站",
   "cines.poi.type.house": "住宅",
-  "cines.poi.type.office": "办公",
+  "cines.poi.type.office": "办公楼",
   "cines.poi.type.factory": "工厂",
+  "cines.poi.type.other": "其它",
+  "cines.poi.type.location": "定位点",
 
   "cines.gui.poi.title": "POI 属性",
   "cines.gui.poi.name": "名称",
@@ -61,5 +61,6 @@
   "cines.gui.nav.next": "下一页",
 
   "cines.nav.started": "开始导航：%s",
+  "cines.nav.arrived": "已到达 %s 附近",
   "cines.nav.unreachable": "无法沿道路到达该 POI"
 }

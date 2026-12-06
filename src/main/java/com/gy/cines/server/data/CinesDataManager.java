@@ -414,7 +414,7 @@ public class CinesDataManager extends SavedData {
                         entry.getDouble("z")
                 );
 
-                Poi.Type type = Poi.Type.valueOf(entry.getString("type"));
+                Poi.Type type = Poi.Type.byName(entry.getString("type"));
 
                 // 老存档没有 navigable 字段：默认不可导航
                 Poi poi = new Poi(

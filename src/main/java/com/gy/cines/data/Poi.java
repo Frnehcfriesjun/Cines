@@ -31,10 +31,26 @@ public record Poi(
     }
 
     public enum Type {
-        CROSSROAD,
-        STATION,
         HOUSE,
         OFFICE,
-        FACTORY
+        FACTORY,
+        OTHER,
+        LOCATION;
+
+        /**
+         * 按名字找类型。
+         *
+         * 老存档里还可能有已经删掉的类型（路口、车站），
+         * 读不出来时退成 “其它”，不要因为这些点让整条 POI 记录被丢掉。
+         */
+        public static Type byName(String name) {
+            for (Type type : values()) {
+                if (type.name().equals(name)) {
+                    return type;
+                }
+            }
+
+            return OTHER;
+        }
     }
 }

@@ -44,7 +44,7 @@ public record FullSyncPayload(
                     (buffer, type) ->
                             ByteBufCodecs.STRING_UTF8.encode(buffer, type.name()),
                     buffer ->
-                            Poi.Type.valueOf(ByteBufCodecs.STRING_UTF8.decode(buffer))
+                            Poi.Type.byName(ByteBufCodecs.STRING_UTF8.decode(buffer))
             );
 
     public static final StreamCodec<ByteBuf, LineSegment> LINE_CODEC =

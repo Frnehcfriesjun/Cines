@@ -42,11 +42,11 @@
   "cines.gui.road.close": "Close",
 
   "cines.poi.no_node": "No road node nearby",
-  "cines.poi.type.crossroad": "Crossroad",
-  "cines.poi.type.station": "Station",
   "cines.poi.type.house": "House",
   "cines.poi.type.office": "Office",
   "cines.poi.type.factory": "Factory",
+  "cines.poi.type.other": "Other",
+  "cines.poi.type.location": "Location",
 
   "cines.gui.poi.title": "POI Properties",
   "cines.gui.poi.name": "Name",
@@ -61,5 +61,6 @@
   "cines.gui.nav.next": "Next",
 
   "cines.nav.started": "Navigating to %s",
+  "cines.nav.arrived": "Arrived near %s",
   "cines.nav.unreachable": "No road route to that POI"
 }
