@@ -20,6 +20,7 @@
   "cines.edit.rejected.out_of_range": "坐标超出世界范围",
   "cines.edit.rejected.width": "线段宽度不合法",
   "cines.edit.rejected.label": "POI 名称不合法",
+  "cines.edit.rejected.residents": "居住人数不合法",
   "cines.edit.rejected.limit": "该维度的数据数量已达上限",
   "cines.edit.rejected.exists": "该 ID 的对象已存在",
   "cines.edit.rejected.missing": "找不到该对象",
@@ -55,6 +56,7 @@
   "cines.gui.poi.title": "POI 属性",
   "cines.gui.poi.name": "名称",
   "cines.gui.poi.type": "类型",
+  "cines.gui.poi.residents": "居住人数",
   "cines.gui.poi.navigable": "可导航",
   "cines.gui.poi.navigate": "导航",
 

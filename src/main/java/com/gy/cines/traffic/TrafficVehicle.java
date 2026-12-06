@@ -23,4 +23,14 @@ public record TrafficVehicle(
         double speed,
         double heading
 ) {
+
+    /** 车型：0 = 轿车，1 = 面包车 / SUV，2 = 货车。由 UUID 决定，客户端和服务端算出来一样 */
+    public static final int TYPE_CAR = 0;
+    public static final int TYPE_VAN = 1;
+    public static final int TYPE_TRUCK = 2;
+
+    /** 这辆车是什么车型；同一辆车永远一样 */
+    public static int typeOf(UUID id) {
+        return Math.floorMod(id.hashCode(), 3);
+    }
 }

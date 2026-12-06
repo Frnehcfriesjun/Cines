@@ -74,6 +74,15 @@ final class TrafficEngine {
     /** 离终点这么近才开始看下一个路口该怎么转（占整段的比例） */
     static final double TURN_LOOKAHEAD_T = 0.6D;
 
+    /** 有住宅 POI 时，仍然有一定比例的车只是随机游走（“随便逛逛”） */
+    static final double WANDER_CHANCE = 0.2D;
+
+    /** 到目的地后“停靠”的步数（20 步 = 1 秒） */
+    static final int TRIP_PAUSE_STEPS = 20;
+
+    /** 到目的地后继续下一趟时，回住宅的概率 */
+    static final double RETURN_HOME_CHANCE = 0.4D;
+
     private final Random random;
 
     /** 交通总开关与密度，由服务端每 tick 从配置同步进来 */
@@ -189,6 +198,14 @@ final class TrafficEngine {
         }
     }
 
+    /**
+     * 一个居民：住址 + 固定的工作地点 + 常驻兴趣 POI。
+     *
+     * 这些分配是稳定的（只由住宅 ID 和序号决定），所以重启 / 换维度后还是同一套。
+     */
+    private record Resident(String key, Poi home, Poi workplace, Poi interest) {
+    }
+
     private final class Dimension {
 
         private final ResourceLocation id;
@@ -202,6 +219,12 @@ final class TrafficEngine {
 
         /** 其它 POI：车辆的目的地 */
         private final List<Poi> destinations;
+
+        /** 每个居民都有固定的住址、工作地点和常驻兴趣 POI */
+        private final List<Resident> residents;
+
+        /** 当前已经出门、还在路上的居民 key */
+        private final java.util.Set<String> residentsAway = new java.util.HashSet<>();
 
         private Dimension(ResourceLocation id, TrafficNetwork network, List<Poi> pois) {
             this.id = id;
@@ -221,10 +244,68 @@ final class TrafficEngine {
 
             this.homes = List.copyOf(homeList);
             this.destinations = List.copyOf(destinationList);
+            this.residents = buildResidents(this.homes, this.destinations);
 
             for (TrafficNetwork.Lane lane : network.lanes()) {
                 lanesByKey.put(laneKey(lane.line(), lane.forward()), lane);
             }
+        }
+
+        /**
+         * 给每栋住宅的每个居民分配固定的工作地点和常驻兴趣 POI。
+         *
+         * 分配只由（住宅 ID、第几个居民）决定，所以同一份存档读多少次结果都一样，
+         * 不需要把居民表存进存档。
+         */
+        private List<Resident> buildResidents(List<Poi> homePois, List<Poi> otherPois) {
+            List<Poi> workPois = new ArrayList<>();
+            List<Poi> interestPois = new ArrayList<>();
+
+            for (Poi poi : otherPois) {
+                if (poi.type() == Poi.Type.OFFICE || poi.type() == Poi.Type.FACTORY) {
+                    workPois.add(poi);
+                } else {
+                    interestPois.add(poi);
+                }
+            }
+
+            // 没有办公 / 工厂时，其它 POI 也能当工作地点
+            if (workPois.isEmpty()) {
+                workPois.addAll(otherPois);
+            }
+
+            if (interestPois.isEmpty()) {
+                interestPois.addAll(otherPois);
+            }
+
+            List<Resident> result = new ArrayList<>();
+
+            for (Poi home : homePois) {
+                for (int index = 0; index < home.residents(); index++) {
+                    Poi workplace = pick(workPois, home, index, 1);
+                    Poi interest = pick(interestPois, home, index, 2);
+
+                    result.add(new Resident(
+                            home.id() + "#" + index,
+                            home,
+                            workplace,
+                            interest
+                    ));
+                }
+            }
+
+            return List.copyOf(result);
+        }
+
+        /** 按（住宅 ID、第几个居民、用途）稳定地挑一个 POI */
+        private Poi pick(List<Poi> pool, Poi home, int index, int salt) {
+            if (pool.isEmpty()) {
+                return null;
+            }
+
+            int hash = home.id().hashCode() * 31 + index * 7 + salt * 131;
+
+            return pool.get(Math.floorMod(hash, pool.size()));
         }
 
         /** 当前配置下这个维度应该有多少辆车 */
@@ -234,11 +315,15 @@ final class TrafficEngine {
             }
 
             double spacing = SPAWN_SPACING * 100.0D / densityPercent;
-
-            return (int) Math.min(
+            int roadTarget = (int) Math.min(
                     MAX_VEHICLES,
                     Math.max(4.0D, totalLength / spacing)
             );
+
+            // 有人住的维度：最多同时出门这么多居民，路上不会有“凭空多出来的人”
+            return residents.isEmpty()
+                    ? roadTarget
+                    : Math.min(roadTarget, residents.size());
         }
 
         private String laneKey(LineSegment line, boolean forward) {
@@ -277,10 +362,24 @@ final class TrafficEngine {
                 vehicle.route = routeOk ? remapped : new ArrayDeque<>();
 
                 if (!routeOk) {
+                    // 目的地的路没了：这个人改成随机游走，不再占着“出门”名额
                     vehicle.trip = false;
+                    vehicle.residentKey = null;
+                    vehicle.remainingStops.clear();
                 }
 
                 vehicles.add(vehicle);
+
+                if (vehicle.residentKey != null) {
+                    residentsAway.add(vehicle.residentKey);
+                }
+            }
+        }
+
+        private void releaseResident(Vehicle vehicle) {
+            if (vehicle.residentKey != null) {
+                residentsAway.remove(vehicle.residentKey);
+                vehicle.residentKey = null;
             }
         }
 
@@ -289,7 +388,7 @@ final class TrafficEngine {
 
             // 密度调低或者关掉交通时，多出来的车逐步清掉，不会一下子全消失
             while (vehicles.size() > target) {
-                vehicles.remove(vehicles.size() - 1);
+                releaseResident(vehicles.remove(vehicles.size() - 1));
             }
 
             for (int i = 0; i < MAX_SPAWNS_PER_STEP; i++) {
@@ -300,51 +399,80 @@ final class TrafficEngine {
                 Vehicle vehicle = vehicles.get(i);
 
                 if (!advance(vehicle, seconds, clock)) {
+                    releaseResident(vehicle);
                     vehicles.remove(i);
                 }
             }
         }
 
-        /** 生成一辆车：有住宅 POI 就从住宅出发去别的 POI，否则在任意路段随机生成 */
+        /** 生成一辆车：有居民时大部分是居民出门，少量是随机游走 */
         private void spawn(int target) {
             if (vehicles.size() >= target) {
                 return;
             }
 
-            if (!homes.isEmpty()) {
-                spawnTrip();
+            if (!residents.isEmpty() && random.nextDouble() >= WANDER_CHANCE) {
+                spawnResidentTrip();
             } else {
                 spawnWanderer();
             }
         }
 
         /**
-         * 从住宅 POI 生成一辆“出门”的车：随机挑一个非住宅 POI 作为目的地，
-         * 用最短路算出要走的车道。算不出路或者离别的车太近时，这一步先不生成。
+         * 让一个还宅在家的居民出门：先去上班（或去兴趣 POI），再顺路 / 直接回家。
          */
-        private void spawnTrip() {
-            if (destinations.isEmpty()) {
+        private void spawnResidentTrip() {
+            List<Resident> available = new ArrayList<>();
+
+            for (Resident resident : residents) {
+                if (!residentsAway.contains(resident.key())) {
+                    available.add(resident);
+                }
+            }
+
+            if (available.isEmpty()) {
                 spawnWanderer();
                 return;
             }
 
-            Poi home = homes.get(random.nextInt(homes.size()));
-            Poi destination = destinations.get(random.nextInt(destinations.size()));
+            Resident resident = available.get(random.nextInt(available.size()));
+            Poi first = pickStop(resident);
 
-            int from = network.nearestNode(home.position());
-            int to = network.nearestNode(destination.position());
-
-            if (from < 0 || to < 0) {
+            if (first == null) {
+                spawnWanderer();
                 return;
             }
 
-            List<TrafficNetwork.Lane> route = network.route(from, to);
+            int homeNode = network.nearestNode(resident.home().position());
+            int firstNode = network.nearestNode(first.position());
+
+            if (homeNode < 0 || firstNode < 0) {
+                return;
+            }
+
+            List<TrafficNetwork.Lane> route = network.route(homeNode, firstNode);
 
             if (route.isEmpty()) {
-                // 家和目的地之间走不通（例如 POI 在断开的路上）：随机游走，不要整条路空着
                 spawnWanderer();
                 return;
             }
+
+            // 到工作地点后，有一定概率顺路去常驻兴趣 POI，最后一定回家
+            ArrayDeque<Integer> stops = new ArrayDeque<>();
+
+            if (resident.workplace() != null
+                    && first == resident.workplace()
+                    && resident.interest() != null
+                    && !resident.interest().equals(resident.workplace())
+                    && random.nextDouble() < 0.3D) {
+                int interestNode = network.nearestNode(resident.interest().position());
+
+                if (interestNode >= 0 && interestNode != firstNode) {
+                    stops.add(interestNode);
+                }
+            }
+
+            stops.add(homeNode);
 
             TrafficNetwork.Lane lane = route.get(0);
 
@@ -352,16 +480,24 @@ final class TrafficEngine {
                 return;
             }
 
-            Vehicle vehicle = new Vehicle(
-                    UUID.randomUUID(),
-                    lane,
-                    0.05D,
-                    (7.0D + random.nextDouble() * 5.0D)
-            );
+            UUID vehicleId = UUID.randomUUID();
+            Vehicle vehicle = new Vehicle(vehicleId, lane, 0.05D, cruiseSpeed(vehicleId));
 
             vehicle.route = new ArrayDeque<>(route.subList(1, route.size()));
             vehicle.trip = true;
+            vehicle.residentKey = resident.key();
+            vehicle.remainingStops = stops;
+
+            residentsAway.add(resident.key());
             vehicles.add(vehicle);
+        }
+
+        /** 这趟出门先去哪：优先上班，其次去兴趣 POI */
+        private Poi pickStop(Resident resident) {
+            boolean work = resident.workplace() != null
+                    && (resident.interest() == null || random.nextDouble() < 0.7D);
+
+            return work ? resident.workplace() : resident.interest();
         }
 
         /** 没有住宅 POI 时，仍然在任意路段上随机生成（保持以前的行为） */
@@ -379,12 +515,18 @@ final class TrafficEngine {
                 return;
             }
 
-            vehicles.add(new Vehicle(
-                    UUID.randomUUID(),
-                    lane,
-                    t,
-                    (7.0D + random.nextDouble() * 5.0D)
-            ));
+            UUID id = UUID.randomUUID();
+
+            vehicles.add(new Vehicle(id, lane, t, cruiseSpeed(id)));
+        }
+
+        /** 不同车型的巡航速度：货车慢、轿车快 */
+        private double cruiseSpeed(UUID id) {
+            return switch (TrafficVehicle.typeOf(id)) {
+                case TrafficVehicle.TYPE_VAN -> 6.0D + random.nextDouble() * 3.0D;
+                case TrafficVehicle.TYPE_TRUCK -> 5.0D + random.nextDouble() * 2.0D;
+                default -> 8.0D + random.nextDouble() * 4.0D;
+            };
         }
 
         private boolean tooClose(Vec3 position) {
@@ -545,8 +687,8 @@ final class TrafficEngine {
                     next = chooseNext(current);
                 }
             } else if (vehicle.trip) {
-                // 到目的地 POI 了，像“进楼”一样消失
-                return false;
+                // 到站了：去下一站（上班 -> 兴趣 -> 回家），到家后人才“进屋”
+                return arriveAtStop(vehicle, current.to());
             } else {
                 next = chooseNext(current);
             }
@@ -569,6 +711,41 @@ final class TrafficEngine {
             vehicle.t = Math.min(overflow / next.length(), 0.999D);
 
             return true;
+        }
+
+        /**
+         * 到达一个停靠点：还有下一站就规划下一段路线并停一下；
+         * 所有站都走完了就说明到家了，居民进屋、车消失。
+         */
+        private boolean arriveAtStop(Vehicle vehicle, int node) {
+            while (!vehicle.remainingStops.isEmpty()) {
+                int next = vehicle.remainingStops.peekFirst();
+
+                // 下一站就是当前节点（比如住址和工作地点在同一个路口）
+                if (next == node) {
+                    vehicle.remainingStops.removeFirst();
+                    continue;
+                }
+
+                List<TrafficNetwork.Lane> route = network.route(node, next);
+
+                if (route.isEmpty()) {
+                    break;
+                }
+
+                vehicle.remainingStops.removeFirst();
+                vehicle.lane = route.get(0);
+                vehicle.t = 0.0D;
+                vehicle.route = new ArrayDeque<>(route.subList(1, route.size()));
+                vehicle.pauseSteps = TRIP_PAUSE_STEPS;
+                vehicle.speed = 0.0D;
+
+                return true;
+            }
+
+            releaseResident(vehicle);
+
+            return false;
         }
 
         /**
@@ -699,6 +876,12 @@ final class TrafficEngine {
 
         /** 这辆车是不是从住宅出发、要去某个 POI 的“行程车” */
         private boolean trip;
+
+        /** 行程车对应哪个居民（到家后要把“出门”标记清掉） */
+        private String residentKey;
+
+        /** 这趟行程还要停靠的节点（目的地、兴趣点、最后的家） */
+        private ArrayDeque<Integer> remainingStops = new ArrayDeque<>();
 
         private Vehicle(UUID id, TrafficNetwork.Lane lane, double t, double cruiseSpeed) {
             this.id = id;

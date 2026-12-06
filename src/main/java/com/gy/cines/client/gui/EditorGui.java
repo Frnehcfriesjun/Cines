@@ -1,5 +1,6 @@
 package com.gy.cines.client.gui;
 
+import com.gy.cines.data.Poi;
 import com.gy.cines.server.data.DataValidator;
 import com.gy.cines.util.RoadUtil;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
@@ -208,9 +209,26 @@ public final class EditorGui {
         }
     }
 
-    /** @return 合法宽度，非法时返回 null */
-    public static Float parseWidth(String raw) {
+    /**
+     * 预计居住人数：0 ~ {@link Poi#MAX_RESIDENTS} 的整数。
+     * 输入非法时返回 fallback，也就是保留原来的值。
+     */
+    public static int parseResidents(String raw, int fallback) {
         try {
+            int residents = Integer.parseInt(raw.trim());
+
+            if (residents < 0 || residents > Poi.MAX_RESIDENTS) {
+                return fallback;
+            }
+
+            return residents;
+        } catch (NumberFormatException ignored) {
+            return fallback;
+        }
+    }
+
+    /** @return 合法宽度，非法时返回 null */
+    public static Float parseWidth(String raw) {        try {
             float width = Float.parseFloat(raw.trim());
 
             if (!Float.isFinite(width)

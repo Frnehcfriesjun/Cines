@@ -11,8 +11,8 @@ import java.util.UUID;
  * 位置固定在道路节点上（见 PoiPlacement），渲染成朝向玩家的圆形图标。
  *
  * label 是显示名称；navigable 表示玩家能不能把它作为导航目的地。
- * 名称和 “是否可导航” 一起构成 POI 的显示 / 导航属性，
- * 老存档里没有这个布尔值时按 “不可导航” 读入。
+ * residents 是“预计居住人数”，只对住宅（HOUSE）有意义：
+ * 每个居民会有一个固定的工作地点和一个常驻的兴趣 POI，出门时开车往返。
  */
 public record Poi(
         Vec3 position,
@@ -20,14 +20,40 @@ public record Poi(
         String label,
         int color,
         UUID id,
-        boolean navigable
+        boolean navigable,
+        int residents
 ) {
+
+    /** 新建住宅时默认几口人；其它类型默认 0 */
+    public static final int DEFAULT_HOUSE_RESIDENTS = 4;
+
+    /** 单个 POI 的居住人数上限 */
+    public static final int MAX_RESIDENTS = 64;
 
     public Poi {
         Objects.requireNonNull(position, "position");
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(label, "label");
         Objects.requireNonNull(id, "id");
+
+        residents = Math.max(0, Math.min(MAX_RESIDENTS, residents));
+    }
+
+    /** 不带居住人数的构造：住宅默认 {@value #DEFAULT_HOUSE_RESIDENTS} 口人，其它类型 0 */
+    public Poi(
+            Vec3 position,
+            Type type,
+            String label,
+            int color,
+            UUID id,
+            boolean navigable
+    ) {
+        this(position, type, label, color, id, navigable, defaultResidents(type));
+    }
+
+    /** 某种类型没有写居住人数时的默认值 */
+    public static int defaultResidents(Type type) {
+        return type == Type.HOUSE ? DEFAULT_HOUSE_RESIDENTS : 0;
     }
 
     public enum Type {

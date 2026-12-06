@@ -81,15 +81,28 @@ public record FullSyncPayload(
                     )
             );
 
+    // POI 现在有 7 个字段，超过 composite 的重载数量，所以手写编解码。
+    // 读写顺序必须和 Poi 的参数顺序完全一致。
     public static final StreamCodec<ByteBuf, Poi> POI_CODEC =
-            StreamCodec.composite(
-                    VEC3_CODEC, Poi::position,
-                    POI_TYPE_CODEC, Poi::type,
-                    ByteBufCodecs.STRING_UTF8, Poi::label,
-                    ByteBufCodecs.INT, Poi::color,
-                    UUIDUtil.STREAM_CODEC, Poi::id,
-                    ByteBufCodecs.BOOL, Poi::navigable,
-                    Poi::new
+            StreamCodec.of(
+                    (buffer, poi) -> {
+                        VEC3_CODEC.encode(buffer, poi.position());
+                        POI_TYPE_CODEC.encode(buffer, poi.type());
+                        ByteBufCodecs.STRING_UTF8.encode(buffer, poi.label());
+                        ByteBufCodecs.INT.encode(buffer, poi.color());
+                        UUIDUtil.STREAM_CODEC.encode(buffer, poi.id());
+                        ByteBufCodecs.BOOL.encode(buffer, poi.navigable());
+                        ByteBufCodecs.INT.encode(buffer, poi.residents());
+                    },
+                    buffer -> new Poi(
+                            VEC3_CODEC.decode(buffer),
+                            POI_TYPE_CODEC.decode(buffer),
+                            ByteBufCodecs.STRING_UTF8.decode(buffer),
+                            ByteBufCodecs.INT.decode(buffer),
+                            UUIDUtil.STREAM_CODEC.decode(buffer),
+                            ByteBufCodecs.BOOL.decode(buffer),
+                            ByteBufCodecs.INT.decode(buffer)
+                    )
             );
 
     public static final StreamCodec<RegistryFriendlyByteBuf, FullSyncPayload> STREAM_CODEC =

@@ -455,6 +455,7 @@ public class CinesDataManager extends SavedData {
             entry.putInt("color", poi.color());
             entry.putUUID("id", poi.id());
             entry.putBoolean("navigable", poi.navigable());
+            entry.putInt("residents", poi.residents());
 
             poiList.add(entry);
         }
@@ -540,14 +541,18 @@ public class CinesDataManager extends SavedData {
 
                 Poi.Type type = Poi.Type.byName(entry.getString("type"));
 
-                // 老存档没有 navigable 字段：默认不可导航
+                // 老存档没有 navigable 字段：默认不可导航；
+                // 没有 residents 字段：住宅按默认人数补齐，其它类型 0
                 Poi poi = new Poi(
                         position,
                         type,
                         entry.getString("label"),
                         entry.getInt("color"),
                         entry.getUUID("id"),
-                        entry.getBoolean("navigable")
+                        entry.getBoolean("navigable"),
+                        entry.contains("residents")
+                                ? entry.getInt("residents")
+                                : Poi.defaultResidents(type)
                 );
 
                 manager.pois.put(poi.id(), poi);

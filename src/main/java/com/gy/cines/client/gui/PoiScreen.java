@@ -34,7 +34,7 @@ import java.util.UUID;
 public final class PoiScreen {
 
     private static final int PANEL_WIDTH = 250;
-    private static final int PANEL_HEIGHT = 172;
+    private static final int PANEL_HEIGHT = 190;
     private static final int LABEL_WIDTH = 34;
     private static final int FIELD_WIDTH = 100;
 
@@ -137,18 +137,38 @@ public final class PoiScreen {
                 8 + LABEL_WIDTH, 68, FIELD_WIDTH, EditorGui.ROW_HEIGHT
         ));
 
+        // ----- 居住人数（只对住宅有意义） -----
+        TextField residentsField = EditorGui.field(String.valueOf(
+                existing != null ? existing.residents() : Poi.defaultResidents(types[typeIndex[0]])
+        ));
+        residentsField.setAnyString();
+
+        root.addChild(EditorGui.at(
+                EditorGui.text("cines.gui.poi.residents"),
+                8, 90, LABEL_WIDTH + 20, EditorGui.ROW_HEIGHT
+        ));
+        root.addChild(EditorGui.at(
+                residentsField,
+                8 + LABEL_WIDTH + 20, 88, FIELD_WIDTH - 20, EditorGui.ROW_HEIGHT
+        ));
+
+        // 换类型时居住人数保持用户填的值，不自动改，避免把输入覆盖掉
+
         // ----- 可导航开关 -----
         boolean[] navigable = {existing != null && existing.navigable()};
 
         root.addChild(EditorGui.at(
                 EditorGui.toggleButton("cines.gui.poi.navigable", navigable),
-                8, 88, FIELD_WIDTH + LABEL_WIDTH, 16
+                8, 110, FIELD_WIDTH + LABEL_WIDTH, 16
         ));
 
         // ----- 按钮 -----
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.road.save", () -> {
-                    Poi poi = build(position, existing, nameField, colorField, types[typeIndex[0]], navigable[0]);
+                    Poi poi = build(
+                            position, existing, nameField, colorField,
+                            types[typeIndex[0]], navigable[0], residentsField
+                    );
 
                     if (poi == null) {
                         return;
@@ -162,7 +182,7 @@ public final class PoiScreen {
 
                     close();
                 }),
-                8, 144, 54, 16
+                8, 160, 54, 16
         ));
 
         root.addChild(EditorGui.at(
@@ -174,13 +194,16 @@ public final class PoiScreen {
 
                     close();
                 }),
-                68, 144, 54, 16
+                68, 160, 54, 16
         ));
 
         // 导航用的是界面上当前填的值，不必先保存
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.poi.navigate", () -> {
-                    Poi poi = build(position, existing, nameField, colorField, types[typeIndex[0]], navigable[0]);
+                    Poi poi = build(
+                            position, existing, nameField, colorField,
+                            types[typeIndex[0]], navigable[0], residentsField
+                    );
 
                     if (poi == null) {
                         return;
@@ -189,12 +212,12 @@ public final class PoiScreen {
                     Navigation.start(poi);
                     close();
                 }),
-                128, 144, 54, 16
+                128, 160, 54, 16
         ));
 
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.road.close", PoiScreen::close),
-                188, 144, 54, 16
+                188, 160, 54, 16
         ));
 
         return root;
@@ -207,7 +230,8 @@ public final class PoiScreen {
             TextField nameField,
             TextField colorField,
             Poi.Type type,
-            boolean navigable
+            boolean navigable,
+            TextField residentsField
     ) {
         String label = nameField.getValue().trim();
 
@@ -220,13 +244,23 @@ public final class PoiScreen {
                 existing != null ? existing.color() : DEFAULT_COLOR
         );
 
+        int defaultResidents = existing != null && existing.type() == type
+                ? existing.residents()
+                : Poi.defaultResidents(type);
+
+        int residents = EditorGui.parseResidents(
+                residentsField.getValue(),
+                defaultResidents
+        );
+
         return new Poi(
                 position,
                 type,
                 label,
                 color,
                 existing != null ? existing.id() : UUID.randomUUID(),
-                navigable
+                navigable,
+                residents
         );
     }
 

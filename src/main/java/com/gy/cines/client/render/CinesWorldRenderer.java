@@ -879,40 +879,86 @@ public final class CinesWorldRenderer {
 
         int body = vehicleColor(vehicle.id());
         int roof = brighten(body);
+        int type = TrafficVehicle.typeOf(vehicle.id());
 
-        // 车身：下半截
+        // 车型尺寸：轿车 / 面包车 / 货车
+        double halfLength = switch (type) {
+            case TrafficVehicle.TYPE_TRUCK -> 1.30D;
+            case TrafficVehicle.TYPE_VAN -> 1.05D;
+            default -> 0.85D;
+        };
+        double halfWidth = switch (type) {
+            case TrafficVehicle.TYPE_TRUCK -> 0.52D;
+            case TrafficVehicle.TYPE_VAN -> 0.48D;
+            default -> 0.42D;
+        };
+        double bodyHeight = switch (type) {
+            case TrafficVehicle.TYPE_TRUCK -> 0.30D;
+            case TrafficVehicle.TYPE_VAN -> 0.26D;
+            default -> 0.22D;
+        };
+
+        double bottom = 0.08D;
+        double bodyCenterY = bottom + bodyHeight;
+        double bodyTop = bottom + 2.0D * bodyHeight;
+
+        // 车身（下半截）
         addOrientedBox(
                 consumer, matrix,
-                base.add(0.0D, 0.30D, 0.0D),
+                base.add(0.0D, bodyCenterY, 0.0D),
                 forward, side, up,
-                0.85D, 0.42D, 0.22D,
+                halfLength, halfWidth, bodyHeight,
                 body
         );
 
-        // 驾驶舱：深色玻璃，稍微靠后一点
-        addOrientedBox(
-                consumer, matrix,
-                base.add(0.0D, 0.60D, 0.0D).subtract(forward.scale(0.06D)),
-                forward, side, up,
-                0.42D, 0.36D, 0.15D,
-                GLASS_COLOR
-        );
+        if (type == TrafficVehicle.TYPE_TRUCK) {
+            // 货车：前面小驾驶舱 + 后面大货箱
+            addOrientedBox(
+                    consumer, matrix,
+                    base.add(0.0D, bodyTop + 0.22D, 0.0D)
+                            .add(forward.scale(halfLength - 0.28D)),
+                    forward, side, up,
+                    0.28D, halfWidth - 0.04D, 0.22D,
+                    GLASS_COLOR
+            );
 
-        // 车顶：一圈车身色，看起来是有顶的车而不是纯盒子
-        addOrientedBox(
-                consumer, matrix,
-                base.add(0.0D, 0.73D, 0.0D).subtract(forward.scale(0.06D)),
-                forward, side, up,
-                0.34D, 0.30D, 0.03D,
-                roof
-        );
+            addOrientedBox(
+                    consumer, matrix,
+                    base.add(0.0D, bodyTop + 0.30D, 0.0D)
+                            .subtract(forward.scale(0.32D)),
+                    forward, side, up,
+                    0.82D, halfWidth + 0.04D, 0.30D,
+                    roof
+            );
+        } else {
+            // 轿车 / 面包车：深色玻璃驾驶舱 + 车顶
+            double cabinHalfHeight = type == TrafficVehicle.TYPE_VAN ? 0.16D : 0.15D;
+
+            addOrientedBox(
+                    consumer, matrix,
+                    base.add(0.0D, bodyTop + cabinHalfHeight, 0.0D)
+                            .subtract(forward.scale(0.06D)),
+                    forward, side, up,
+                    halfLength * 0.5D, halfWidth - 0.06D, cabinHalfHeight,
+                    GLASS_COLOR
+            );
+
+            addOrientedBox(
+                    consumer, matrix,
+                    base.add(0.0D, bodyTop + 2.0D * cabinHalfHeight + 0.03D, 0.0D)
+                            .subtract(forward.scale(0.06D)),
+                    forward, side, up,
+                    halfLength * 0.4D, halfWidth - 0.10D, 0.03D,
+                    roof
+            );
+        }
 
         // 四个轮子
         for (int front = -1; front <= 1; front += 2) {
             for (int left = -1; left <= 1; left += 2) {
                 Vec3 wheel = base.add(0.0D, 0.17D, 0.0D)
-                        .add(forward.scale(0.52D * front))
-                        .add(side.scale(0.44D * left));
+                        .add(forward.scale(halfLength * 0.62D * front))
+                        .add(side.scale((halfWidth + 0.02D) * left));
 
                 addOrientedBox(
                         consumer, matrix,
@@ -928,8 +974,10 @@ public final class CinesWorldRenderer {
         Vec3 lightHalfSide = side.scale(0.07D);
         Vec3 lightHalfUp = new Vec3(0.0D, 0.06D, 0.0D);
 
-        Vec3 frontFace = base.add(forward.scale(0.88D)).add(0.0D, 0.34D, 0.0D);
-        Vec3 rearFace = base.subtract(forward.scale(0.88D)).add(0.0D, 0.34D, 0.0D);
+        Vec3 frontFace = base.add(forward.scale(halfLength + 0.02D))
+                .add(0.0D, bodyCenterY, 0.0D);
+        Vec3 rearFace = base.subtract(forward.scale(halfLength + 0.02D))
+                .add(0.0D, bodyCenterY, 0.0D);
 
         for (int sideSign = -1; sideSign <= 1; sideSign += 2) {
             Vec3 offset = side.scale(0.22D * sideSign);

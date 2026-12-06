@@ -78,6 +78,11 @@ public final class DataValidator {
             return "cines.edit.rejected.label";
         }
 
+        // 居住人数：住宅才有意义，范围由 Poi 自己夹住，这里再挡一次越界请求
+        if (poi.residents() < 0 || poi.residents() > Poi.MAX_RESIDENTS) {
+            return "cines.edit.rejected.residents";
+        }
+
         return null;
     }
 
