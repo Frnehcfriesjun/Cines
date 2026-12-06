@@ -62,5 +62,6 @@
 
   "cines.nav.started": "开始导航：%s",
   "cines.nav.arrived": "已到达 %s 附近",
+  "cines.nav.hud": "导航：%s　剩余 %sm",
   "cines.nav.unreachable": "无法沿道路到达该 POI"
 }

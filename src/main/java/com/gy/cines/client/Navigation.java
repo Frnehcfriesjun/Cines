@@ -9,6 +9,7 @@ import com.gy.cines.path.PathGraph;
 import com.gy.cines.path.PathResult;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -34,6 +35,9 @@ import java.util.UUID;
  * {@link #points()} 每次都会把玩家当前位置接在最前面，所以人往前走线也跟着走。
  * 玩家离 POI 够近后会自动结束导航，不用再手动按停止。
  *
+ * 剩余距离由寻路结果里的真实路线长度（{@link PathResult#length()}）减去已经走过的那一段得到，
+ * 每 tick 更新一次，HUD 直接读这个值显示。
+ *
  * 寻路只在客户端做，因为它只是 “显示给你看”，不改变任何世界数据；
  * 真正写数据仍然走服务端校验。
  *
@@ -58,8 +62,20 @@ public final class Navigation {
     /** 正在导航的 POI；null 表示没有导航 */
     private static UUID targetPoi;
 
+    /** 导航目标的显示名称；HUD 用 */
+    private static String targetName;
+
     /** 从最近节点到 POI 的路线（不含玩家自己那一段） */
     private static List<Vec3> route = List.of();
+
+    /** 这条路线沿道路走的真实长度，来自寻路结果 */
+    private static double routeLength;
+
+    /** 路线折线上每个点离起点的累计长度，用来把玩家投影到路线中段 */
+    private static double[] cumulative = new double[0];
+
+    /** 沿道路还要走多远（方块），每 tick 更新一次 */
+    private static double remaining;
 
     /** 算这条路线时玩家的位置，用来判断人有没有走远 */
     private static Vec3 routeOrigin;
@@ -84,7 +100,7 @@ public final class Navigation {
 
         Vec3 origin = minecraft.player.position();
         List<LineSegment> lines = ClientDataCache.getLines();
-        List<Vec3> built = route(origin, poi.position(), lines);
+        BuiltRoute built = build(origin, poi.position(), lines);
 
         if (built == null) {
             message(minecraft, "cines.nav.unreachable");
@@ -92,9 +108,9 @@ public final class Navigation {
         }
 
         targetPoi = poi.id();
-        route = built;
-        routeOrigin = origin;
-        cachedLines = lines;
+        targetName = poi.label();
+        apply(built, origin, lines);
+        remaining = remaining(origin);
         message(minecraft, "cines.nav.started", poi.label());
 
         return true;
@@ -102,13 +118,27 @@ public final class Navigation {
 
     public static void stop() {
         targetPoi = null;
+        targetName = null;
         route = List.of();
+        routeLength = 0.0D;
+        cumulative = new double[0];
+        remaining = 0.0D;
         routeOrigin = null;
         cachedLines = null;
     }
 
     public static boolean isNavigating() {
         return targetPoi != null;
+    }
+
+    /** 导航目标的显示名称；没有导航时返回 null */
+    public static String targetName() {
+        return targetName;
+    }
+
+    /** 沿道路到导航点还剩多少方块；没有导航时返回 0 */
+    public static double remainingDistance() {
+        return remaining;
     }
 
     /**
@@ -179,25 +209,82 @@ public final class Navigation {
         boolean moved = routeOrigin == null
                 || origin.distanceToSqr(routeOrigin) >= REBUILD_DISTANCE * REBUILD_DISTANCE;
 
-        if (!dataChanged && !moved) {
-            return;
+        if (dataChanged || moved) {
+            BuiltRoute rebuilt = build(origin, poi.position(), lines);
+
+            if (rebuilt == null) {
+                stop();
+                message(minecraft, "cines.nav.unreachable");
+                return;
+            }
+
+            targetName = poi.label();
+            apply(rebuilt, origin, lines);
         }
 
-        List<Vec3> rebuilt = route(origin, poi.position(), lines);
+        // 就算没重算路线，玩家也在动，剩余距离每 tick 都要刷新
+        remaining = remaining(origin);
+    }
 
-        if (rebuilt == null) {
-            stop();
-            message(minecraft, "cines.nav.unreachable");
-            return;
-        }
-
-        route = rebuilt;
+    private static void apply(BuiltRoute built, Vec3 origin, List<LineSegment> lines) {
+        route = built.points();
+        routeLength = built.length();
+        cumulative = cumulative(route);
         routeOrigin = origin;
         cachedLines = lines;
     }
 
+    private static double[] cumulative(List<Vec3> points) {
+        double[] cumulative = new double[points.size()];
+
+        for (int i = 1; i < points.size(); i++) {
+            cumulative[i] = cumulative[i - 1] + points.get(i - 1).distanceTo(points.get(i));
+        }
+
+        return cumulative;
+    }
+
+    /**
+     * 剩余路程：把玩家投影到路线上，算出已经走过多少，
+     * 剩下的部分按寻路长度等比例换算，再加上玩家到路线的横向距离。
+     */
+    private static double remaining(Vec3 origin) {
+        if (route.isEmpty()) {
+            return 0.0D;
+        }
+
+        // 起点就是终点，或者路线短到没有长度：直接按直线距离算
+        if (route.size() < 2 || cumulative[cumulative.length - 1] <= 1.0E-6D) {
+            return routeLength + origin.distanceTo(route.get(0));
+        }
+
+        double total = cumulative[cumulative.length - 1];
+        double bestDistanceSqr = Double.MAX_VALUE;
+        double bestAlong = 0.0D;
+
+        for (int i = 0; i + 1 < route.size(); i++) {
+            Vec3 from = route.get(i);
+            Vec3 to = route.get(i + 1);
+            Vec3 segment = to.subtract(from);
+            double segmentSqr = segment.lengthSqr();
+            double t = segmentSqr <= 1.0E-9D
+                    ? 0.0D
+                    : Mth.clamp(origin.subtract(from).dot(segment) / segmentSqr, 0.0D, 1.0D);
+            double distanceSqr = from.add(segment.scale(t)).distanceToSqr(origin);
+
+            if (distanceSqr < bestDistanceSqr) {
+                bestDistanceSqr = distanceSqr;
+                bestAlong = cumulative[i] + Math.sqrt(segmentSqr) * t;
+            }
+        }
+
+        double travelled = Mth.clamp(bestAlong / total, 0.0D, 1.0D);
+
+        return Math.max(0.0D, routeLength * (1.0D - travelled) + Math.sqrt(bestDistanceSqr));
+    }
+
     /** 玩家附近节点 -> POI 节点；走不通返回 null */
-    private static List<Vec3> route(
+    private static BuiltRoute build(
             Vec3 from,
             Vec3 goal,
             List<LineSegment> lines
@@ -212,7 +299,13 @@ public final class Navigation {
 
         PathResult result = DijkstraPathfinder.INSTANCE.findPath(graph, start, end);
 
-        return result.found() ? result.points(graph) : null;
+        if (!result.found()) {
+            return null;
+        }
+
+        List<Vec3> points = result.points(graph);
+
+        return points.isEmpty() ? null : new BuiltRoute(points, result.length());
     }
 
     private static Poi find(UUID id) {
@@ -234,5 +327,9 @@ public final class Navigation {
                 Component.translatable(key, args),
                 true
         );
+    }
+
+    /** 一条算好的路线：折线点 + 寻路给出的真实长度 */
+    private record BuiltRoute(List<Vec3> points, double length) {
     }
 }

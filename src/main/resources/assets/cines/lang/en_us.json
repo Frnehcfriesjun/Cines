@@ -62,5 +62,6 @@
 
   "cines.nav.started": "Navigating to %s",
   "cines.nav.arrived": "Arrived near %s",
+  "cines.nav.hud": "Navigating: %s - %sm left",
   "cines.nav.unreachable": "No road route to that POI"
 }

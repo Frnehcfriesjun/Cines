@@ -42,12 +42,31 @@ public class CinesDataManager extends SavedData {
     private final Map<UUID, LineSegment> lines = new LinkedHashMap<>();
     private final Map<UUID, Poi> pois = new LinkedHashMap<>();
 
+    /** 每次数据变化 +1；交通模拟靠它判断要不要重建快照，比逐条通知简单也不容易漏 */
+    private long revision;
+
     public CinesDataManager() {
     }
 
     // 获取当前维度的数据管理器
     public static CinesDataManager get(ServerLevel level) {
         return level.getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
+    }
+
+    /** 和 {@link #get} 一样，但这个维度还没有数据时返回 null，不会新建存档 */
+    public static CinesDataManager peek(ServerLevel level) {
+        return level.getDataStorage().get(FACTORY, DATA_NAME);
+    }
+
+    /** 数据版本号，每改一次 +1 */
+    public long revision() {
+        return revision;
+    }
+
+    @Override
+    public void setDirty() {
+        revision++;
+        super.setDirty();
     }
 
     // -------------------- LineSegment --------------------
