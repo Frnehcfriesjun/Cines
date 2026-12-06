@@ -87,9 +87,13 @@ public final class TrafficSimulation {
         return frame;
     }
 
-    /** 当前模拟里的车辆总数（所有维度），给调试命令用 */
+    /**
+     * 当前模拟里的车辆总数（所有维度），给调试命令用。
+     *
+     * 读的是已经发布的不可变帧，不直接碰模拟线程的车辆表，避免和线程抢数据。
+     */
     public static int vehicleCount() {
-        return ENGINE.vehicleCount();
+        return frame.vehicles().size();
     }
 
     private static void loop() {
