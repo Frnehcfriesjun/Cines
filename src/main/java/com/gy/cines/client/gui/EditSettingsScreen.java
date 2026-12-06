@@ -1,6 +1,7 @@
 package com.gy.cines.client.gui;
 
 import com.gy.cines.client.CinesClientRequests;
+import com.gy.cines.client.ClientDisplaySettings;
 import com.gy.cines.client.ClientEditDefaults;
 import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
@@ -24,7 +25,7 @@ import net.minecraft.network.chat.Component;
 public final class EditSettingsScreen {
 
     private static final int PANEL_WIDTH = 200;
-    private static final int PANEL_HEIGHT = 178;
+    private static final int PANEL_HEIGHT = 220;
     private static final int LABEL_WIDTH = 32;
     private static final int FIELD_WIDTH = 90;
 
@@ -136,6 +137,29 @@ public final class EditSettingsScreen {
                 8, 130, 150, 16
         ));
 
+        // ----- 显示开关（只影响客户端渲染，立刻生效） -----
+        boolean[] showRoads = {ClientDisplaySettings.showRoads()};
+
+        root.addChild(EditorGui.at(
+                EditorGui.toggleButton(
+                        "cines.gui.settings.show_roads",
+                        showRoads,
+                        ClientDisplaySettings::setShowRoads
+                ),
+                8, 150, 150, 16
+        ));
+
+        boolean[] showTraffic = {ClientDisplaySettings.showTraffic()};
+
+        root.addChild(EditorGui.at(
+                EditorGui.toggleButton(
+                        "cines.gui.settings.show_traffic",
+                        showTraffic,
+                        ClientDisplaySettings::setShowTraffic
+                ),
+                8, 170, 150, 16
+        ));
+
         // ----- 按钮 -----
         root.addChild(EditorGui.at(
                 EditorGui.button(
@@ -145,11 +169,11 @@ public final class EditSettingsScreen {
                                 centerLine, oneWay, laneChange
                         )
                 ),
-                8, 152, 64, 16
+                8, 194, 64, 16
         ));
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.road.close", EditSettingsScreen::close),
-                78, 152, 64, 16
+                78, 194, 64, 16
         ));
 
         return root;

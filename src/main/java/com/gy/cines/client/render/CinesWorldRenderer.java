@@ -1,6 +1,7 @@
 package com.gy.cines.client.render;
 
 import com.gy.cines.Cines;
+import com.gy.cines.client.ClientDisplaySettings;
 import com.gy.cines.client.Navigation;
 import com.gy.cines.data.LineSegment;
 import com.gy.cines.data.Poi;
@@ -144,7 +145,7 @@ public final class CinesWorldRenderer {
     private static final double POI_ICON_HEIGHT = 0.9D;
 
     /** 圆形图标半径 */
-    private static final double POI_ICON_RADIUS = 0.32D;
+    private static final double POI_ICON_RADIUS = 0.38D;
 
     /** 外圈描边的厚度 */
     private static final double POI_ICON_RING = 0.06D;
@@ -198,14 +199,11 @@ public final class CinesWorldRenderer {
             0xFF3FBFC0
     };
 
-    /** 每辆车当前的显示位置（渲染线程私有），把 5Hz 的快照平滑成连续移动 */
-    private static final Map<UUID, Vec3> smoothedVehiclePositions = new HashMap<>();
+    /** 服务端大约每 4 tick（200ms）发一次车辆位置；插值就按这个周期走 */
+    private static final long VEHICLE_UPDATE_NANOS = 200_000_000L;
 
-    /** 每辆车当前的显示朝向，拐弯时也是逐渐转过去，不会“啪”一下掉头 */
-    private static final Map<UUID, Double> smoothedVehicleHeadings = new HashMap<>();
-
-    /** 上一次画车辆的时间，用来算平滑系数 */
-    private static long lastTrafficFrameNanos;
+    /** 每辆车的插值状态（渲染线程私有），把 5Hz 的快照插成连续移动 */
+    private static final Map<UUID, VehicleInterp> vehicleInterps = new HashMap<>();
 
     private CinesWorldRenderer() {
     }
@@ -265,49 +263,60 @@ public final class CinesWorldRenderer {
         MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
         VertexConsumer consumer = buffers.getBuffer(RenderType.DEBUG_QUADS);
 
-        for (LineSegment line : lines) {
-            if (!isVisible(camera, line)) {
-                continue;
-            }
+        boolean showRoads = ClientDisplaySettings.showRoads();
+        boolean showTraffic = ClientDisplaySettings.showTraffic();
 
-            renderSegment(consumer, matrix, line, line.color());
+        if (showRoads) {
+            for (LineSegment line : lines) {
+                if (!isVisible(camera, line)) {
+                    continue;
+                }
 
-            // 单向道路画一组箭头；双向道路按“两条单向车道”来画，两侧各一组、
-            // 分别指向自己那个方向，看起来就是并排的两条单行道
-            if (line.isOneWay()) {
-                renderDirectionArrows(consumer, matrix, line, 0.0D, false);
-            } else {
-                double quarter = line.width() * 0.25D;
+                renderSegment(consumer, matrix, line, line.color());
 
-                renderDirectionArrows(consumer, matrix, line, quarter, false);
-                renderDirectionArrows(consumer, matrix, line, -quarter, true);
+                // 单向道路画一组箭头；双向道路按“两条单向车道”来画，两侧各一组、
+                // 分别指向自己那个方向，看起来就是并排的两条单行道
+                if (line.isOneWay()) {
+                    renderDirectionArrows(consumer, matrix, line, 0.0D, false);
+                } else {
+                    double quarter = line.width() * 0.25D;
+
+                    renderDirectionArrows(consumer, matrix, line, quarter, false);
+                    renderDirectionArrows(consumer, matrix, line, -quarter, true);
+                }
             }
         }
 
         // 车辆：服务端模拟出来的位置，客户端只画一个小盒子
-        renderVehicles(consumer, matrix, vehicles, camera);
+        if (showTraffic) {
+            renderVehicles(consumer, matrix, vehicles, camera);
+        }
 
         // 路口信号灯：颜色由服务端下发的模拟时钟决定，和服务端放行一致
-        renderSignals(consumer, matrix, lines, camera, trafficTime);
+        if (showRoads) {
+            renderSignals(consumer, matrix, lines, camera, trafficTime);
+        }
 
         // 同一个节点上两条路的末端是各自垂直的平口，角度一变就会露出楔形缝。
         // 以前靠节点圆点盖着，现在圆点平时不画，所以这里自己把缝补上。
-        for (Junction junction : junctions(lines)) {
-            if (isWithinRenderDistance(camera, junction.first(), 2.0D)) {
-                addJunction(
-                        consumer, matrix,
-                        junction.first(),
-                        junction.second(),
-                        junction.center(),
-                        junction.firstColor(),
-                        junction.secondColor()
-                );
+        if (showRoads) {
+            for (Junction junction : junctions(lines)) {
+                if (isWithinRenderDistance(camera, junction.first(), 2.0D)) {
+                    addJunction(
+                            consumer, matrix,
+                            junction.first(),
+                            junction.second(),
+                            junction.center(),
+                            junction.firstColor(),
+                            junction.secondColor()
+                    );
+                }
             }
         }
 
         // 节点单独画：同一个路口只画一个圆点。
         // 不拿任何编辑物品时节点全部隐藏，避免平时画面里飘着一堆圆点。
-        if (minecraft.player != null && ModItems.isHoldingTool(minecraft.player)) {
+        if (showRoads && minecraft.player != null && ModItems.isHoldingTool(minecraft.player)) {
             for (RoadNetwork.Node node : nodesOf(lines)) {
                 if (isWithinRenderDistance(camera, node.position(), 2.0D)) {
                     renderDot(consumer, matrix, node.position(), node.width(), node.color());
@@ -317,7 +326,7 @@ public final class CinesWorldRenderer {
 
         for (Poi poi : pois) {
             if (isWithinRenderDistance(camera, poi.position(), POI_ICON_HEIGHT)) {
-                renderPoi(consumer, matrix, poi, billboardRight, billboardUp);
+                renderPoi(consumer, matrix, poi, billboardRight, billboardUp, look);
             }
         }
 
@@ -796,9 +805,9 @@ public final class CinesWorldRenderer {
     /**
      * 画服务端模拟出来的车辆。
      *
-     * 车辆只在服务端算，客户端每 4 tick 收到一次位置快照，这里按快照画一个朝向行驶方向的小盒子。
-     * 服务端 5Hz 的更新如果直接拿来画，车会一格一格跳；所以这里对每辆车做指数平滑，
-     * 追着最新位置走，看上去就是连续的。新出现的车直接落在目标点，不会从原点飞过来。
+     * 服务端每 4 tick（200ms）才发一次位置，直接画会“一顿一顿”。这里给每辆车做
+     * **两点插值**：收到新位置时记下“当前显示位置 → 新位置”，在下一个更新周期内
+     * 匀速走过去，所以看上去是连续移动而不是跳一下停一下。
      */
     private static void renderVehicles(
             VertexConsumer consumer,
@@ -807,38 +816,69 @@ public final class CinesWorldRenderer {
             Vec3 camera
     ) {
         long now = System.nanoTime();
-        double delta = lastTrafficFrameNanos == 0L
-                ? 0.05D
-                : Math.min(0.25D, (now - lastTrafficFrameNanos) / 1.0E9D);
-        lastTrafficFrameNanos = now;
+        Map<UUID, VehicleInterp> previous = new HashMap<>(vehicleInterps);
 
-        double blend = Math.min(1.0D, delta * 12.0D);
-        Map<UUID, Vec3> previous = new HashMap<>(smoothedVehiclePositions);
-        Map<UUID, Double> previousHeadings = new HashMap<>(smoothedVehicleHeadings);
-
-        smoothedVehiclePositions.clear();
-        smoothedVehicleHeadings.clear();
+        vehicleInterps.clear();
 
         for (TrafficVehicle vehicle : vehicles) {
-            Vec3 target = vehicle.position();
-            Vec3 current = previous.get(vehicle.id());
-            Vec3 shown = current == null
-                    ? target
-                    : current.add(target.subtract(current).scale(blend));
+            VehicleInterp interp = previous.get(vehicle.id());
 
-            Double currentHeading = previousHeadings.get(vehicle.id());
-            double shownHeading = currentHeading == null
-                    ? vehicle.heading()
-                    : currentHeading + wrapAngle(vehicle.heading() - currentHeading) * blend;
+            if (interp == null) {
+                // 新出现的车直接落在目标点
+                interp = new VehicleInterp(vehicle.position(), vehicle.position(), vehicle.heading(), vehicle.heading(), now);
+            } else if (!interp.toPos.equals(vehicle.position())
+                    || interp.toHeading != vehicle.heading()) {
+                // 新的一帧到了：从“当前显示位置”重新起一段插值，避免回跳
+                double progress = Math.min(1.0D, (now - interp.startNanos) / (double) VEHICLE_UPDATE_NANOS);
+                Vec3 shown = interp.fromPos.add(
+                        interp.toPos.subtract(interp.fromPos).scale(progress)
+                );
+                double shownHeading = interp.fromHeading
+                        + wrapAngle(interp.toHeading - interp.fromHeading) * progress;
 
-            smoothedVehiclePositions.put(vehicle.id(), shown);
-            smoothedVehicleHeadings.put(vehicle.id(), shownHeading);
+                interp.fromPos = shown;
+                interp.fromHeading = shownHeading;
+                interp.toPos = vehicle.position();
+                interp.toHeading = vehicle.heading();
+                interp.startNanos = now;
+            }
+
+            vehicleInterps.put(vehicle.id(), interp);
+
+            double progress = Math.min(1.0D, (now - interp.startNanos) / (double) VEHICLE_UPDATE_NANOS);
+            Vec3 shown = interp.fromPos.add(interp.toPos.subtract(interp.fromPos).scale(progress));
+            double shownHeading = interp.fromHeading
+                    + wrapAngle(interp.toHeading - interp.fromHeading) * progress;
 
             if (!isWithinRenderDistance(camera, shown, 2.0D)) {
                 continue;
             }
 
             renderVehicle(consumer, matrix, vehicle, shown, shownHeading);
+        }
+    }
+
+    /** 一辆车的插值状态：从 from 匀速走到 to，时长一个更新周期 */
+    private static final class VehicleInterp {
+
+        private Vec3 fromPos;
+        private Vec3 toPos;
+        private double fromHeading;
+        private double toHeading;
+        private long startNanos;
+
+        private VehicleInterp(
+                Vec3 fromPos,
+                Vec3 toPos,
+                double fromHeading,
+                double toHeading,
+                long startNanos
+        ) {
+            this.fromPos = fromPos;
+            this.toPos = toPos;
+            this.fromHeading = fromHeading;
+            this.toHeading = toHeading;
+            this.startNanos = startNanos;
         }
     }
 
@@ -1257,17 +1297,17 @@ public final class CinesWorldRenderer {
     // -------------------- POI 图标 --------------------
 
     /**
-     * 一个 POI 画成一个悬在节点上方、始终面向相机的圆形图标。
-     *
-     * 圆盘顶点落在相机平面的 right / up 两个方向上，所以无论玩家从哪个角度看，
-     * 它都是一个正圆而不是被压扁的椭圆。外圈用一半亮度描边，深色背景下也看得清。
+     * 一个 POI 画成一个悬在节点上方、始终面向相机的圆形徽标：
+     * 圆底 + 描边 + 一个按类型画的小图案（房子 / 写字楼 / 工厂 / 兴趣点 / 定位），
+     * 这样不看名字也能一眼分出是什么 POI。
      */
     private static void renderPoi(
             VertexConsumer consumer,
             Matrix4f matrix,
             Poi poi,
             Vec3 right,
-            Vec3 up
+            Vec3 up,
+            Vec3 look
     ) {
         Vec3 center = poi.position().add(
                 0.0D,
@@ -1291,6 +1331,153 @@ public final class CinesWorldRenderer {
 
             // 内部实心圆（中心两个顶点重合的四边形 = 三角形）
             addQuad(consumer, matrix, center, inner0, inner1, center, color);
+        }
+
+        // 图案稍微往相机方向挪一点，避免和圆底 z-fighting
+        Vec3 glyphCenter = center.subtract(look.scale(0.02D));
+        int glyph = arrowColor(color);
+
+        switch (poi.type()) {
+            case HOUSE -> {
+                addBillboardRect(consumer, matrix, glyphCenter, right, up, -0.12, -0.15, 0.12, 0.01, glyph);
+                addBillboardTriangle(consumer, matrix, glyphCenter, right, up, -0.17, 0.01, 0.17, 0.01, 0.0, 0.17, glyph);
+            }
+
+            case OFFICE -> {
+                addBillboardRect(consumer, matrix, glyphCenter, right, up, -0.10, -0.17, 0.10, 0.17, glyph);
+
+                // 两层窗带，用底色“挖”出来
+                addBillboardRect(consumer, matrix, glyphCenter, right, up, -0.07, -0.09, 0.07, -0.04, color);
+                addBillboardRect(consumer, matrix, glyphCenter, right, up, -0.07, 0.03, 0.07, 0.08, color);
+            }
+
+            case FACTORY -> {
+                addBillboardRect(consumer, matrix, glyphCenter, right, up, -0.17, -0.15, 0.10, 0.02, glyph);
+                addBillboardRect(consumer, matrix, glyphCenter, right, up, 0.02, 0.02, 0.09, 0.18, glyph);
+            }
+
+            case LOCATION -> {
+                addBillboardDisc(consumer, matrix, glyphCenter, right, up, 0.0D, 0.05D, 0.10D, glyph);
+                addBillboardTriangle(consumer, matrix, glyphCenter, right, up, -0.10, 0.02, 0.10, 0.02, 0.0, -0.19, glyph);
+            }
+
+            default -> addBillboardQuad(
+                    consumer, matrix, glyphCenter, right, up,
+                    0.0D, 0.17D, 0.17D, 0.0D, 0.0D, -0.17D, -0.17D, 0.0D,
+                    glyph
+            );
+        }
+    }
+
+    /** 屏幕平面上的一个点：以 right / up 为横纵轴 */
+    private static Vec3 billboardPoint(
+            Vec3 center,
+            Vec3 right,
+            Vec3 up,
+            double x,
+            double y
+    ) {
+        return center.add(right.scale(x)).add(up.scale(y));
+    }
+
+    private static void addBillboardRect(
+            VertexConsumer consumer,
+            Matrix4f matrix,
+            Vec3 center,
+            Vec3 right,
+            Vec3 up,
+            double x0,
+            double y0,
+            double x1,
+            double y1,
+            int color
+    ) {
+        addQuad(
+                consumer, matrix,
+                billboardPoint(center, right, up, x0, y0),
+                billboardPoint(center, right, up, x1, y0),
+                billboardPoint(center, right, up, x1, y1),
+                billboardPoint(center, right, up, x0, y1),
+                color
+        );
+    }
+
+    private static void addBillboardTriangle(
+            VertexConsumer consumer,
+            Matrix4f matrix,
+            Vec3 center,
+            Vec3 right,
+            Vec3 up,
+            double x0,
+            double y0,
+            double x1,
+            double y1,
+            double x2,
+            double y2,
+            int color
+    ) {
+        Vec3 a = billboardPoint(center, right, up, x0, y0);
+        Vec3 b = billboardPoint(center, right, up, x1, y1);
+        Vec3 c = billboardPoint(center, right, up, x2, y2);
+
+        addQuad(consumer, matrix, a, b, c, c, color);
+    }
+
+    private static void addBillboardQuad(
+            VertexConsumer consumer,
+            Matrix4f matrix,
+            Vec3 center,
+            Vec3 right,
+            Vec3 up,
+            double x0,
+            double y0,
+            double x1,
+            double y1,
+            double x2,
+            double y2,
+            double x3,
+            double y3,
+            int color
+    ) {
+        addQuad(
+                consumer, matrix,
+                billboardPoint(center, right, up, x0, y0),
+                billboardPoint(center, right, up, x1, y1),
+                billboardPoint(center, right, up, x2, y2),
+                billboardPoint(center, right, up, x3, y3),
+                color
+        );
+    }
+
+    private static void addBillboardDisc(
+            VertexConsumer consumer,
+            Matrix4f matrix,
+            Vec3 center,
+            Vec3 right,
+            Vec3 up,
+            double offsetX,
+            double offsetY,
+            double radius,
+            int color
+    ) {
+        Vec3 middle = billboardPoint(center, right, up, offsetX, offsetY);
+
+        for (int i = 0; i < CIRCLE_SEGMENTS; i++) {
+            double a0 = 2.0D * Math.PI * i / CIRCLE_SEGMENTS;
+            double a1 = 2.0D * Math.PI * (i + 1) / CIRCLE_SEGMENTS;
+
+            Vec3 p0 = billboardPoint(
+                    center, right, up,
+                    offsetX + Math.cos(a0) * radius,
+                    offsetY + Math.sin(a0) * radius
+            );
+            Vec3 p1 = billboardPoint(
+                    center, right, up,
+                    offsetX + Math.cos(a1) * radius,
+                    offsetY + Math.sin(a1) * radius
+            );
+
+            addQuad(consumer, matrix, middle, p0, p1, middle, color);
         }
     }
 

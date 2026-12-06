@@ -109,6 +109,15 @@ public final class EditorGui {
      * 通用开关按钮：点一下取反，文字是 “<翻译键>: 开 / 关”。
      */
     public static Button toggleButton(String translationKey, boolean[] state) {
+        return toggleButton(translationKey, state, ignored -> { });
+    }
+
+    /** 带回调的开关按钮：切换后立刻把新值交给调用方（例如即时生效的显示开关） */
+    public static Button toggleButton(
+            String translationKey,
+            boolean[] state,
+            java.util.function.Consumer<Boolean> onChange
+    ) {
         Button button = new Button();
 
         button.style(style -> style.background(new ColorRectTexture(COLOR_BUTTON)));
@@ -116,6 +125,7 @@ public final class EditorGui {
         button.setOnClick(event -> {
             state[0] = !state[0];
             setToggleText(button, translationKey, state[0]);
+            onChange.accept(state[0]);
         });
 
         return button;

@@ -30,6 +30,8 @@
   "cines.gui.settings.title": "Editor Settings",
   "cines.gui.settings.lanes": "Lanes per side",
   "cines.gui.settings.centerline": "Center line",
+  "cines.gui.settings.show_roads": "Show roads",
+  "cines.gui.settings.show_traffic": "Show traffic",
   "cines.gui.toggle.on": "On",
   "cines.gui.toggle.off": "Off",
   "cines.gui.road.title": "Road Properties",

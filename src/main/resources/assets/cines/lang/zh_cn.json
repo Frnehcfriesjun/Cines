@@ -30,6 +30,8 @@
   "cines.gui.settings.title": "编辑器设置",
   "cines.gui.settings.lanes": "每侧车道数",
   "cines.gui.settings.centerline": "中间线",
+  "cines.gui.settings.show_roads": "显示道路",
+  "cines.gui.settings.show_traffic": "显示交通",
   "cines.gui.toggle.on": "开",
   "cines.gui.toggle.off": "关",
   "cines.gui.road.title": "道路属性",
