@@ -77,8 +77,9 @@ final class TrafficEngine {
     /** 有住宅 POI 时，仍然有一定比例的车只是随机游走（“随便逛逛”） */
     static final double WANDER_CHANCE = 0.2D;
 
-    /** 到目的地后“停靠”的步数（20 步 = 1 秒） */
-    static final int TRIP_PAUSE_STEPS = 20;
+    /** 到目的地后“停靠”的时长：上班约 10 秒，逛街 / 顺路兴趣点约 5 秒（20 步 = 1 秒） */
+    static final int WORK_DWELL_STEPS = 200;
+    static final int INTEREST_DWELL_STEPS = 100;
 
     /** 到目的地后继续下一趟时，回住宅的概率 */
     static final double RETURN_HOME_CHANCE = 0.4D;
@@ -361,6 +362,22 @@ final class TrafficEngine {
 
                 vehicle.route = routeOk ? remapped : new ArrayDeque<>();
 
+                // 停靠节点也要按坐标映射到新路网，否则索引会错位
+                ArrayDeque<Integer> remappedStops = new ArrayDeque<>();
+
+                for (int oldNode : vehicle.remainingStops) {
+                    int newNode = network.nearestNode(old.network.node(oldNode));
+
+                    if (newNode < 0) {
+                        routeOk = false;
+                        break;
+                    }
+
+                    remappedStops.add(newNode);
+                }
+
+                vehicle.remainingStops = remappedStops;
+
                 if (!routeOk) {
                     // 目的地的路没了：这个人改成随机游走，不再占着“出门”名额
                     vehicle.trip = false;
@@ -487,6 +504,7 @@ final class TrafficEngine {
             vehicle.trip = true;
             vehicle.residentKey = resident.key();
             vehicle.remainingStops = stops;
+            vehicle.firstStopAtWork = first == resident.workplace();
 
             residentsAway.add(resident.key());
             vehicles.add(vehicle);
@@ -737,7 +755,12 @@ final class TrafficEngine {
                 vehicle.lane = route.get(0);
                 vehicle.t = 0.0D;
                 vehicle.route = new ArrayDeque<>(route.subList(1, route.size()));
-                vehicle.pauseSteps = TRIP_PAUSE_STEPS;
+
+                // 第一站是上班 / 逛街的目标，停久一点；顺路去的兴趣点停短一点
+                vehicle.pauseSteps = vehicle.firstStop
+                        ? (vehicle.firstStopAtWork ? WORK_DWELL_STEPS : INTEREST_DWELL_STEPS)
+                        : INTEREST_DWELL_STEPS;
+                vehicle.firstStop = false;
                 vehicle.speed = 0.0D;
 
                 return true;
@@ -882,6 +905,12 @@ final class TrafficEngine {
 
         /** 这趟行程还要停靠的节点（目的地、兴趣点、最后的家） */
         private ArrayDeque<Integer> remainingStops = new ArrayDeque<>();
+
+        /** 还没到过第一站？第一站是上班 / 逛街的目标，停得久一点 */
+        private boolean firstStop = true;
+
+        /** 第一站是不是工作地点 */
+        private boolean firstStopAtWork;
 
         private Vehicle(UUID id, TrafficNetwork.Lane lane, double t, double cruiseSpeed) {
             this.id = id;
