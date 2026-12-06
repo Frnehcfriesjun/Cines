@@ -32,7 +32,7 @@ import net.minecraft.world.phys.Vec3;
 public final class RoadPropertyScreen {
 
     private static final int PANEL_WIDTH = 220;
-    private static final int PANEL_HEIGHT = 182;
+    private static final int PANEL_HEIGHT = 206;
     private static final int LABEL_WIDTH = 34;
     private static final int FIELD_WIDTH = 84;
 
@@ -140,16 +140,31 @@ public final class RoadPropertyScreen {
                 8 + LABEL_WIDTH, 98, FIELD_WIDTH, EditorGui.ROW_HEIGHT
         ));
 
+        // ----- 限速（0 = 不限速，车辆按自己的速度开） -----
+        TextField speedField = EditorGui.field(
+                String.format("%.1f", line.speedLimit())
+        );
+        speedField.setNumbersOnlyDouble(0.0D, LineSegment.MAX_SPEED_LIMIT);
+
+        root.addChild(EditorGui.at(
+                EditorGui.text("cines.gui.road.speed_limit"),
+                8, 122, LABEL_WIDTH + 20, EditorGui.ROW_HEIGHT
+        ));
+        root.addChild(EditorGui.at(
+                speedField,
+                8 + LABEL_WIDTH + 20, 120, FIELD_WIDTH - 20, EditorGui.ROW_HEIGHT
+        ));
+
         // ----- 行驶方向（点击切换） -----
         boolean[] oneWay = {line.isOneWay()};
 
         root.addChild(EditorGui.at(
                 EditorGui.text("cines.gui.road.direction"),
-                8, 120, LABEL_WIDTH, EditorGui.ROW_HEIGHT
+                8, 142, LABEL_WIDTH, EditorGui.ROW_HEIGHT
         ));
         root.addChild(EditorGui.at(
                 EditorGui.directionButton(oneWay),
-                8 + LABEL_WIDTH, 118, FIELD_WIDTH, EditorGui.ROW_HEIGHT
+                8 + LABEL_WIDTH, 140, FIELD_WIDTH, EditorGui.ROW_HEIGHT
         ));
 
         // ----- 可变道开关 -----
@@ -157,7 +172,7 @@ public final class RoadPropertyScreen {
 
         root.addChild(EditorGui.at(
                 EditorGui.toggleButton("cines.gui.road.lane_change", laneChange),
-                8, 138, PANEL_WIDTH - 16, 16
+                8, 160, PANEL_WIDTH - 16, 16
         ));
 
         // ----- 按钮 -----
@@ -166,21 +181,21 @@ public final class RoadPropertyScreen {
                         "cines.gui.road.save",
                         () -> save(
                                 line, widthField, colorField, curveField,
-                                oneWay, laneChange
+                                speedField, oneWay, laneChange
                         )
                 ),
-                8, 160, 64, 16
+                8, 182, 64, 16
         ));
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.road.delete", () -> {
                     CinesClientRequests.removeLine(line.id());
                     close();
                 }),
-                78, 160, 64, 16
+                78, 182, 64, 16
         ));
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.road.close", RoadPropertyScreen::close),
-                148, 160, 64, 16
+                148, 182, 64, 16
         ));
 
         return root;
@@ -193,6 +208,7 @@ public final class RoadPropertyScreen {
             TextField widthField,
             TextField colorField,
             TextField curveField,
+            TextField speedField,
             boolean[] oneWay,
             boolean[] laneChange
     ) {
@@ -208,6 +224,11 @@ public final class RoadPropertyScreen {
                 ? original.curve()
                 : RoadNetwork.curveFor(original.start(), original.end(), offset);
 
+        float speedLimit = EditorGui.parseSpeedLimit(
+                speedField.getValue(),
+                original.speedLimit()
+        );
+
         LineSegment updated = new LineSegment(
                 original.start(),
                 original.end(),
@@ -218,7 +239,8 @@ public final class RoadPropertyScreen {
                         ? LineSegment.Direction.ONE_WAY
                         : LineSegment.Direction.TWO_WAY,
                 laneChange[0],
-                original.id()
+                original.id(),
+                speedLimit
         );
 
         CinesClientRequests.updateLine(updated);

@@ -437,6 +437,7 @@ public class CinesDataManager extends SavedData {
             entry.putString("direction", line.direction().name());
             entry.putBoolean("laneChange", line.laneChange());
             entry.putUUID("id", line.id());
+            entry.putFloat("speedLimit", line.speedLimit());
 
             lineList.add(entry);
         }
@@ -505,7 +506,7 @@ public class CinesDataManager extends SavedData {
                         )
                         : start.add(end).scale(0.5D);
 
-                // 老存档没有方向 / 可变道字段：按双向、可变道读入
+                // 老存档没有方向 / 可变道 / 限速字段：按双向、可变道、不限速读入
                 LineSegment line = new LineSegment(
                         start,
                         end,
@@ -514,7 +515,10 @@ public class CinesDataManager extends SavedData {
                         entry.getInt("color"),
                         LineSegment.Direction.byName(entry.getString("direction")),
                         !entry.contains("laneChange") || entry.getBoolean("laneChange"),
-                        entry.getUUID("id")
+                        entry.getUUID("id"),
+                        entry.contains("speedLimit")
+                                ? entry.getFloat("speedLimit")
+                                : LineSegment.DEFAULT_SPEED_LIMIT
                 );
 
                 manager.lines.put(line.id(), line);

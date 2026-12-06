@@ -33,7 +33,8 @@ public record LineSegment(
         int color,
         Direction direction,
         boolean laneChange,
-        UUID id
+        UUID id,
+        float speedLimit
 ) {
 
     /** 控制点离中点小于这个距离就算直线（平方值） */
@@ -47,6 +48,12 @@ public record LineSegment(
 
     /** 没有可变道字段的老数据，以及新建道路的默认值 */
     public static final boolean DEFAULT_LANE_CHANGE = true;
+
+    /** 0 = 不限速，车辆按自己的速度开；正数 = 这条路的限速（格 / 秒） */
+    public static final float DEFAULT_SPEED_LIMIT = 0.0F;
+
+    /** 限速上限（格 / 秒） */
+    public static final float MAX_SPEED_LIMIT = 64.0F;
 
     /**
      * 行驶方向。
@@ -80,9 +87,27 @@ public record LineSegment(
         if (!Float.isFinite(width) || width <= 0) {
             throw new IllegalArgumentException("Width must be positive and finite");
         }
+
+        if (!Float.isFinite(speedLimit) || speedLimit < 0) {
+            throw new IllegalArgumentException("Speed limit must be non negative and finite");
+        }
     }
 
-    /** 不带方向 / 可变道的道路：按默认值（双向、可变道）创建 */
+    /** 不带限速的老构造：按默认值（0 = 不限速）创建 */
+    public LineSegment(
+            Vec3 start,
+            Vec3 end,
+            Vec3 curve,
+            float width,
+            int color,
+            Direction direction,
+            boolean laneChange,
+            UUID id
+    ) {
+        this(start, end, curve, width, color, direction, laneChange, id, DEFAULT_SPEED_LIMIT);
+    }
+
+    /** 不带方向 / 可变道 / 限速的道路：按默认值（双向、可变道、不限速）创建 */
     public LineSegment(
             Vec3 start,
             Vec3 end,
@@ -99,7 +124,8 @@ public record LineSegment(
                 color,
                 DEFAULT_DIRECTION,
                 DEFAULT_LANE_CHANGE,
-                id
+                id,
+                DEFAULT_SPEED_LIMIT
         );
     }
 
@@ -119,8 +145,14 @@ public record LineSegment(
                 color,
                 DEFAULT_DIRECTION,
                 DEFAULT_LANE_CHANGE,
-                id
+                id,
+                DEFAULT_SPEED_LIMIT
         );
+    }
+
+    /** 这条路的限速（格 / 秒）；0 表示不限速 */
+    public boolean hasSpeedLimit() {
+        return speedLimit > 0.0F;
     }
 
     public Vec3 midpoint() {

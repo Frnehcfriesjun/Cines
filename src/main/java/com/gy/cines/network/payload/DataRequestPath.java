@@ -25,7 +25,7 @@ public record DataRequestPath(
 ) implements CustomPacketPayload {
 
     /** 单次请求最多携带多少条线段（3 车道 × 折线切段，留足余量） */
-    public static final int MAX_SEGMENTS_PER_PATH = 256;
+    public static final int MAX_SEGMENTS_PER_PATH = 512;
 
     public static final Type<DataRequestPath> TYPE =
             new Type<>(ResourceLocation.fromNamespaceAndPath(

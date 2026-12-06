@@ -55,7 +55,7 @@ public record FullSyncPayload(
                             LineSegment.Direction.byName(ByteBufCodecs.STRING_UTF8.decode(buffer))
             );
 
-    // 线段有 8 个字段，超过 composite 的重载数量，所以手写编码 / 解码。
+    // 线段有 9 个字段，超过 composite 的重载数量，所以手写编码 / 解码。
     // 读写顺序必须和新 LineSegment 的参数顺序完全一致。
     public static final StreamCodec<ByteBuf, LineSegment> LINE_CODEC =
             StreamCodec.of(
@@ -68,6 +68,7 @@ public record FullSyncPayload(
                         LINE_DIRECTION_CODEC.encode(buffer, line.direction());
                         ByteBufCodecs.BOOL.encode(buffer, line.laneChange());
                         UUIDUtil.STREAM_CODEC.encode(buffer, line.id());
+                        ByteBufCodecs.FLOAT.encode(buffer, line.speedLimit());
                     },
                     buffer -> new LineSegment(
                             VEC3_CODEC.decode(buffer),
@@ -77,7 +78,8 @@ public record FullSyncPayload(
                             ByteBufCodecs.INT.decode(buffer),
                             LINE_DIRECTION_CODEC.decode(buffer),
                             ByteBufCodecs.BOOL.decode(buffer),
-                            UUIDUtil.STREAM_CODEC.decode(buffer)
+                            UUIDUtil.STREAM_CODEC.decode(buffer),
+                            ByteBufCodecs.FLOAT.decode(buffer)
                     )
             );
 

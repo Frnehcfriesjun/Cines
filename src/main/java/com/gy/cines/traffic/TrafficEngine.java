@@ -593,7 +593,10 @@ final class TrafficEngine {
             }
 
             double length = vehicle.lane.length();
-            double desired = vehicle.cruiseSpeed;
+
+            // 道路限速优先：设了限速就按限速开，没设才用车辆自己的速度
+            float roadLimit = vehicle.lane.line().speedLimit();
+            double desired = roadLimit > 0.0F ? roadLimit : vehicle.cruiseSpeed;
 
             double gap = gapAhead(vehicle);
 

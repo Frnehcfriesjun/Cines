@@ -32,7 +32,7 @@ public final class RoadUtil {
     public static final int DEFAULT_LANES_PER_SIDE = 1;
 
     /** 每侧车道数上限：再多了车道会宽得离谱，一次请求的线段数也容易超限 */
-    public static final int MAX_LANES_PER_SIDE = 4;
+    public static final int MAX_LANES_PER_SIDE = 8;
 
     /**
      * 默认是否带中间那条车道。

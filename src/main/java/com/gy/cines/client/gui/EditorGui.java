@@ -237,6 +237,26 @@ public final class EditorGui {
         }
     }
 
+    /**
+     * 道路限速：0 ~ {@link com.gy.cines.data.LineSegment#MAX_SPEED_LIMIT} 的浮点数，
+     * 非法时返回 fallback（保留原来的限速）。
+     */
+    public static float parseSpeedLimit(String raw, float fallback) {
+        try {
+            float value = Float.parseFloat(raw.trim());
+
+            if (!Float.isFinite(value)
+                    || value < 0.0F
+                    || value > com.gy.cines.data.LineSegment.MAX_SPEED_LIMIT) {
+                return fallback;
+            }
+
+            return value;
+        } catch (NumberFormatException ignored) {
+            return fallback;
+        }
+    }
+
     /** @return 合法宽度，非法时返回 null */
     public static Float parseWidth(String raw) {        try {
             float width = Float.parseFloat(raw.trim());

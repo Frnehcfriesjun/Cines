@@ -60,6 +60,13 @@ public final class DataValidator {
             return "cines.edit.rejected.width";
         }
 
+        // 限速：0 = 不限速，正数 = 这条路的限速（格 / 秒）
+        if (!Float.isFinite(line.speedLimit())
+                || line.speedLimit() < 0.0F
+                || line.speedLimit() > LineSegment.MAX_SPEED_LIMIT) {
+            return "cines.edit.rejected.speed_limit";
+        }
+
         return null;
     }
 
