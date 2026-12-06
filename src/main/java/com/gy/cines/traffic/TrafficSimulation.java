@@ -92,6 +92,11 @@ public final class TrafficSimulation {
         ENGINE.setDensityPercent(percent);
     }
 
+    /** 由服务端主线程调用：同步游戏内时间，用来做早晚高峰 */
+    public static void setTimeOfDay(long dayTime) {
+        ENGINE.setTimeOfDay(dayTime);
+    }
+
     public static boolean isEnabled() {
         return ENGINE.isEnabled();
     }

@@ -90,6 +90,9 @@ final class TrafficEngine {
     private volatile boolean enabled = true;
     private volatile int densityPercent = 100;
 
+    /** 当前游戏内时间（0 ~ 23999，0 = 早上 6 点），用来区分早晚高峰 / 夜间 */
+    private volatile long timeOfDay = 6000L;
+
     private TrafficWorld world = TrafficWorld.EMPTY;
     private final Map<ResourceLocation, Dimension> dimensions = new LinkedHashMap<>();
 
@@ -159,6 +162,39 @@ final class TrafficEngine {
 
     int densityPercent() {
         return densityPercent;
+    }
+
+    /** 服务端每 tick 同步一次游戏内时间；0 = 早上 6 点，12000 = 傍晚 */
+    void setTimeOfDay(long dayTime) {
+        this.timeOfDay = Math.floorMod(dayTime, 24000L);
+    }
+
+    long timeOfDay() {
+        return timeOfDay;
+    }
+
+    /** 当前是几点（0 ~ 23），Minecraft 的 0 tick 对应早上 6 点 */
+    private int hourOfDay() {
+        return (int) ((timeOfDay / 1000L + 6L) % 24L);
+    }
+
+    /**
+     * 早晚高峰 / 夜间的车流系数。
+     *
+     * 早上 7~9 点、傍晚 17~19 点是高峰（1.5 倍），深夜 22~5 点只有三成车。
+     */
+    private double timeOfDayFactor() {
+        int hour = hourOfDay();
+
+        if ((hour >= 7 && hour < 9) || (hour >= 17 && hour < 19)) {
+            return 1.5D;
+        }
+
+        if (hour >= 22 || hour < 5) {
+            return 0.3D;
+        }
+
+        return 1.0D;
     }
 
     int vehicleCount() {
@@ -316,9 +352,10 @@ final class TrafficEngine {
             }
 
             double spacing = SPAWN_SPACING * 100.0D / densityPercent;
+            double scaled = totalLength / spacing * timeOfDayFactor();
             int roadTarget = (int) Math.min(
                     MAX_VEHICLES,
-                    Math.max(4.0D, totalLength / spacing)
+                    Math.max(2.0D, scaled)
             );
 
             // 有人住的维度：最多同时出门这么多居民，路上不会有“凭空多出来的人”
@@ -510,10 +547,19 @@ final class TrafficEngine {
             vehicles.add(vehicle);
         }
 
-        /** 这趟出门先去哪：优先上班，其次去兴趣 POI */
+        /** 这趟出门先去哪：早晚高峰更偏向上班，傍晚以后更偏向去兴趣点 */
         private Poi pickStop(Resident resident) {
+            int hour = hourOfDay();
+            double workChance = hour >= 5 && hour < 10
+                    ? 0.85D
+                    : hour >= 10 && hour < 16
+                            ? 0.55D
+                            : hour >= 16 && hour < 22
+                                    ? 0.25D
+                                    : 0.4D;
+
             boolean work = resident.workplace() != null
-                    && (resident.interest() == null || random.nextDouble() < 0.7D);
+                    && (resident.interest() == null || random.nextDouble() < workChance);
 
             return work ? resident.workplace() : resident.interest();
         }

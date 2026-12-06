@@ -78,6 +78,9 @@ public final class TrafficManager {
         TrafficSimulation.setEnabled(CinesConfig.TRAFFIC_ENABLED.get());
         TrafficSimulation.setDensityPercent(CinesConfig.TRAFFIC_DENSITY_PERCENT.get());
 
+        // 游戏内时间：早晚高峰车多、深夜车少
+        TrafficSimulation.setTimeOfDay(server.overworld().getDayTime());
+
         Set<ResourceLocation> present = new HashSet<>();
         boolean changed = false;
 
