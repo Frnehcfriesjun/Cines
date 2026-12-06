@@ -1,6 +1,7 @@
 package com.gy.cines.traffic;
 
 import com.gy.cines.Cines;
+import com.gy.cines.CinesConfig;
 import com.gy.cines.network.payload.TrafficStatePayload;
 import com.gy.cines.server.data.CinesDataManager;
 import net.minecraft.resources.ResourceLocation;
@@ -72,6 +73,11 @@ public final class TrafficManager {
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
+
+        // 配置改了下一 tick 就生效：交通总开关 + 密度
+        TrafficSimulation.setEnabled(CinesConfig.TRAFFIC_ENABLED.get());
+        TrafficSimulation.setDensityPercent(CinesConfig.TRAFFIC_DENSITY_PERCENT.get());
+
         Set<ResourceLocation> present = new HashSet<>();
         boolean changed = false;
 

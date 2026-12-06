@@ -65,7 +65,14 @@ final class TrafficEngine {
     /** 离停车线多远开始按信号灯减速；太远就不管，免得整条路都提前刹车 */
     static final double SIGNAL_LOOKAHEAD = 8.0D;
 
+    /** 黄灯时离停车线还有这么远就停下；已经贴近的直接过去 */
+    static final double YELLOW_CLEAR_DISTANCE = 3.0D;
+
     private final Random random;
+
+    /** 交通总开关与密度，由服务端每 tick 从配置同步进来 */
+    private volatile boolean enabled = true;
+    private volatile int densityPercent = 100;
 
     private TrafficWorld world = TrafficWorld.EMPTY;
     private final Map<ResourceLocation, Dimension> dimensions = new LinkedHashMap<>();
@@ -116,6 +123,28 @@ final class TrafficEngine {
         elapsedSeconds = 0.0D;
     }
 
+    /** 开关交通；关掉后已有的车会在后续几步里被清空 */
+    void setEnabled(boolean value) {
+        this.enabled = value;
+    }
+
+    /**
+     * 车辆密度百分比：100 = 默认（约每 45 格一辆），0 = 不生成，上限 400。
+     *
+     * 密度调低时超出的车会被逐步移除，不会一下子全部消失。
+     */
+    void setDensityPercent(int value) {
+        this.densityPercent = Math.max(0, Math.min(400, value));
+    }
+
+    boolean isEnabled() {
+        return enabled;
+    }
+
+    int densityPercent() {
+        return densityPercent;
+    }
+
     int vehicleCount() {
         int total = 0;
 
@@ -160,19 +189,29 @@ final class TrafficEngine {
         private final TrafficNetwork network;
         private final List<Vehicle> vehicles = new ArrayList<>();
         private final Map<String, TrafficNetwork.Lane> lanesByKey = new HashMap<>();
-        private final int target;
+        private final double totalLength;
 
         private Dimension(ResourceLocation id, TrafficNetwork network) {
             this.id = id;
             this.network = network;
+            this.totalLength = network.totalLength();
 
             for (TrafficNetwork.Lane lane : network.lanes()) {
                 lanesByKey.put(laneKey(lane.line(), lane.forward()), lane);
             }
+        }
 
-            this.target = (int) Math.min(
+        /** 当前配置下这个维度应该有多少辆车 */
+        private int targetVehicles() {
+            if (!enabled || densityPercent <= 0 || totalLength <= 0.0D) {
+                return 0;
+            }
+
+            double spacing = SPAWN_SPACING * 100.0D / densityPercent;
+
+            return (int) Math.min(
                     MAX_VEHICLES,
-                    Math.max(4.0D, network.totalLength() / SPAWN_SPACING)
+                    Math.max(4.0D, totalLength / spacing)
             );
         }
 
@@ -194,8 +233,15 @@ final class TrafficEngine {
         }
 
         private void tick(double seconds, double clock) {
+            int target = targetVehicles();
+
+            // 密度调低或者关掉交通时，多出来的车逐步清掉，不会一下子全消失
+            while (vehicles.size() > target) {
+                vehicles.remove(vehicles.size() - 1);
+            }
+
             for (int i = 0; i < MAX_SPAWNS_PER_STEP; i++) {
-                spawn();
+                spawn(target);
             }
 
             for (int i = vehicles.size() - 1; i >= 0; i--) {
@@ -208,7 +254,7 @@ final class TrafficEngine {
         }
 
         /** 生成一辆车；位置离已有车太近就这一步先不生成 */
-        private void spawn() {
+        private void spawn(int target) {
             if (vehicles.size() >= target) {
                 return;
             }
@@ -324,7 +370,17 @@ final class TrafficEngine {
                     clock
             );
 
-            return state == TrafficSignals.RED ? stopT : -1.0D;
+            if (state == TrafficSignals.RED) {
+                return stopT;
+            }
+
+            // 黄灯：离得远就停，已经贴近停车线的继续通过
+            if (state == TrafficSignals.YELLOW
+                    && (stopT - vehicle.t) * length > YELLOW_CLEAR_DISTANCE) {
+                return stopT;
+            }
+
+            return -1.0D;
         }
 
         /** 到终点：换到下一条边；单向断头返回 false */

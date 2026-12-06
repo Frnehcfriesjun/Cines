@@ -8,6 +8,7 @@ import com.mojang.logging.LogUtils;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.ModContainer;
+import net.neoforged.fml.config.ModConfig;
 
 @Mod(Cines.MODID)
 public class Cines {
@@ -17,5 +18,8 @@ public class Cines {
     public Cines(IEventBus modEventBus, ModContainer modContainer) {
         // 物品注册：必须挂在 mod 事件总线上，注册事件期间才会真正执行
         ModItems.register(modEventBus);
+
+        // 服务端配置：交通开关 / 密度，跟着存档保存在 serverconfig/cines-server.toml
+        modContainer.registerConfig(ModConfig.Type.SERVER, CinesConfig.SPEC);
     }
 }

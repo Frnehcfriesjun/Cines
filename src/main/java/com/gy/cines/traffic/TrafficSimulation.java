@@ -82,6 +82,24 @@ public final class TrafficSimulation {
         world = snapshot;
     }
 
+    /** 由服务端主线程调用：按配置打开 / 关闭交通 */
+    public static void setEnabled(boolean enabled) {
+        ENGINE.setEnabled(enabled);
+    }
+
+    /** 由服务端主线程调用：按配置调整车辆密度（百分比） */
+    public static void setDensityPercent(int percent) {
+        ENGINE.setDensityPercent(percent);
+    }
+
+    public static boolean isEnabled() {
+        return ENGINE.isEnabled();
+    }
+
+    public static int densityPercent() {
+        return ENGINE.densityPercent();
+    }
+
     /** 最新的一帧结果；还没有模拟数据时返回空帧 */
     public static TrafficFrame frame() {
         return frame;

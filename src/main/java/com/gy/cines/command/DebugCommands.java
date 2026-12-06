@@ -64,10 +64,14 @@ public class DebugCommands {
                                 .executes(context -> {
                                     int count = com.gy.cines.traffic.TrafficSimulation.vehicleCount();
                                     boolean running = com.gy.cines.traffic.TrafficSimulation.isRunning();
+                                    boolean enabled = com.gy.cines.traffic.TrafficSimulation.isEnabled();
+                                    int density = com.gy.cines.traffic.TrafficSimulation.densityPercent();
 
                                     context.getSource().sendSuccess(
                                             () -> Component.literal(
                                                     "Traffic simulation: running=" + running
+                                                            + ", enabled=" + enabled
+                                                            + ", density=" + density + "%"
                                                             + ", vehicles=" + count
                                             ),
                                             false
