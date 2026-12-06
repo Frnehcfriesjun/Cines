@@ -17,6 +17,8 @@ import java.util.UUID;
  * 拖动出来的路是一条二次贝塞尔曲线：起点 -> 控制点 -> 终点。
  * - 单轴拖动（只走 x 或只走 z）时控制点放在中点，也就是直线；
  * - 斜着拖动时控制点放在折角上，得到一条平滑的弯，而不是两个 90° 直角。
+ *   折角有两个（路线左右各一个），以前按哪个轴拖得多自动挑，
+ *   现在由调用处传进来的 bendRight 决定，玩家按键就能换边。
  *
  * 长路会按 {@link #MAX_SEGMENT_LENGTH} 切成多段，切分用 de Casteljau 的
  * 子曲线公式，切完之后每一段的首尾和形状加起来仍然等于原来那条曲线。
@@ -86,6 +88,8 @@ public final class RoadUtil {
     /**
      * from -> to 的曲线骨架，端点取方块中心。
      *
+     * @param bendRight true = 往行进方向的右手边弯，false = 往左手边弯
+     *
      * 为什么端点要落在方块中心上？
      * 车道中线和玩家脚下的方块中心对齐时，3 格宽的路正好压在一排方块中间；
      * 落在格角上会横跨两排方块，看起来整体偏半格。
@@ -94,8 +98,8 @@ public final class RoadUtil {
      *
      * 两个点在同一格时返回 null（没有可画的东西）。
      */
-    public static Curve curve(Vec3 from, Vec3 to) {
-        return curveBetween(blockCenter(from), blockCenter(to));
+    public static Curve curve(Vec3 from, Vec3 to, boolean bendRight) {
+        return curveBetween(blockCenter(from), blockCenter(to), bendRight);
     }
 
     /**
@@ -105,8 +109,12 @@ public final class RoadUtil {
      * 再吸附一次会把接缝推开，于是路口就断开了。
      *
      * 两个点重合时返回 null。
+     *
+     * 斜拖时有两个 “折角” 可以放控制点：先沿 x 走到终点再拐向 z，或者先沿 z 再拐向 x。
+     * 这两个折角正好分在路线的两侧，所以 bendRight 直接决定用哪一个：
+     * 以前按 |dx| / |dz| 谁大自动挑，玩家没法选；现在由按键决定。
      */
-    public static Curve curveBetween(Vec3 start, Vec3 end) {
+    public static Curve curveBetween(Vec3 start, Vec3 end, boolean bendRight) {
         if (start.distanceTo(end) < POINT_EPSILON) {
             return null;
         }
@@ -121,10 +129,12 @@ public final class RoadUtil {
             return new Curve(start, middle, end);
         }
 
-        // 斜拖：控制点放在折角上，曲线会从起点平滑地拐向终点
-        Vec3 elbow = Math.abs(dx) >= Math.abs(dz)
-                ? new Vec3(end.x, start.y, start.z)
-                : new Vec3(start.x, start.y, end.z);
+        Vec3 alongX = new Vec3(end.x, start.y, start.z);
+        Vec3 alongZ = new Vec3(start.x, start.y, end.z);
+
+        // 先看两个折角哪个在行进方向的右手边，再按 bendRight 选
+        boolean alongXIsRight = alongX.subtract(middle).dot(perpendicular(start, end)) > 0.0D;
+        Vec3 elbow = alongXIsRight == bendRight ? alongX : alongZ;
 
         return new Curve(start, elbow, end);
     }
@@ -147,15 +157,17 @@ public final class RoadUtil {
      *
      * 端点原样使用（不取整），这样单条拖拽吸到的路口节点不会因为取整而错开。
      *
+     * @param bendRight true = 往右手边弯，false = 往左手边弯
      * @return 首尾相接的曲线段；两点重合时返回空列表
      */
     public static List<LineSegment> route(
             Vec3 from,
             Vec3 to,
             float width,
-            int color
+            int color,
+            boolean bendRight
     ) {
-        Curve base = curveBetween(from, to);
+        Curve base = curveBetween(from, to, bendRight);
 
         if (base == null) {
             return List.of();
@@ -190,6 +202,7 @@ public final class RoadUtil {
      *
      * @param laneCount       每侧车道数，会被夹到 0 ~ {@link #MAX_LANES_PER_SIDE}
      * @param includeCenterLine 是否放中间那条；关掉就是偶数车道
+     * @param bendRight       整组车道往行进方向的哪边弯
      * @return 按偏移量从小到大排列的线段（最负的一侧 → 最正的一侧）
      */
     public static List<LineSegment> lanes(
@@ -199,9 +212,10 @@ public final class RoadUtil {
             int color,
             int laneCount,
             double offset,
-            boolean includeCenterLine
+            boolean includeCenterLine,
+            boolean bendRight
     ) {
-        Curve base = curve(from, to);
+        Curve base = curve(from, to, bendRight);
 
         if (base == null) {
             return List.of();

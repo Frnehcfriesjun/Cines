@@ -8,9 +8,12 @@
 
   "key.categories.cines": "Cines",
   "key.cines.open_settings": "打开编辑器设置",
+  "key.cines.toggle_curve_side": "切换弯道方向",
   "key.cines.navigate": "打开 POI 导航",
 
   "cines.road.too_short": "两个点离得太近了",
+  "cines.curve.right": "弯道：向右",
+  "cines.curve.left": "弯道：向左",
 
   "cines.edit.rejected.permission": "你没有修改 Cines 数据的权限",
   "cines.edit.rejected.too_frequent": "请求太频繁，请稍后再试",

@@ -8,9 +8,12 @@
 
   "key.categories.cines": "Cines",
   "key.cines.open_settings": "Open editor settings",
+  "key.cines.toggle_curve_side": "Toggle curve direction",
   "key.cines.navigate": "Open POI navigation",
 
   "cines.road.too_short": "The two points are too close",
+  "cines.curve.right": "Curve: right",
+  "cines.curve.left": "Curve: left",
 
   "cines.edit.rejected.permission": "You do not have permission to edit Cines data",
   "cines.edit.rejected.too_frequent": "Too many requests, slow down",

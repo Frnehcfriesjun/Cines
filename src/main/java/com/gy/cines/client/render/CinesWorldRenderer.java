@@ -18,7 +18,11 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 世界里的道路渲染。
@@ -86,6 +90,23 @@ public final class CinesWorldRenderer {
     /** ClientDataCache 每次更新都会换一个新列表，比较引用就知道要不要重算节点 */
     private static List<LineSegment> cachedLines;
     private static List<RoadNetwork.Node> cachedNodes = List.of();
+
+    // ----- 路口补缝 -----
+
+    /**
+     * 补缝三角形比路面再抬高一点点。
+     * 共面重绘会闪烁（z-fighting），抬 0.004 格肉眼看不出高低，却能把缝盖干净。
+     */
+    private static final double JUNCTION_LIFT = 0.004D;
+
+    /** 三角形面积小于这个值就当作没有缝（两条路正好接成一条直线） */
+    private static final double MIN_JUNCTION_AREA = 1.0E-4D;
+
+    /** 节点坐标量化倍数，和 RoadNetwork 一致：0.01 格以内算同一个节点 */
+    private static final double NODE_QUANTIZE = 100.0D;
+
+    private static List<LineSegment> cachedJunctionLines;
+    private static List<Junction> cachedJunctions = List.of();
 
     /** 拖拽中的预览道路（单条拖拽是 1 条，批量 / 车道是一整组），空表示没在拖 */
     private static List<LineSegment> previewLines = List.of();
@@ -196,6 +217,21 @@ public final class CinesWorldRenderer {
             renderSegment(consumer, matrix, line, line.color());
         }
 
+        // 同一个节点上两条路的末端是各自垂直的平口，角度一变就会露出楔形缝。
+        // 以前靠节点圆点盖着，现在圆点平时不画，所以这里自己把缝补上。
+        for (Junction junction : junctions(lines)) {
+            if (isWithinRenderDistance(camera, junction.first(), 2.0D)) {
+                addJunction(
+                        consumer, matrix,
+                        junction.first(),
+                        junction.second(),
+                        junction.center(),
+                        junction.firstColor(),
+                        junction.secondColor()
+                );
+            }
+        }
+
         // 节点单独画：同一个路口只画一个圆点。
         // 不拿任何编辑物品时节点全部隐藏，避免平时画面里飘着一堆圆点。
         if (minecraft.player != null && ModItems.isHoldingTool(minecraft.player)) {
@@ -212,17 +248,16 @@ public final class CinesWorldRenderer {
             }
         }
 
-        // 导航路线：沿节点画一条亮色带子，比道路高一点，不会被路面盖住
-        for (int i = 0; i + 1 < navigation.size(); i++) {
-            Vec3 from = navigation.get(i).add(0.0D, NAVIGATION_LIFT, 0.0D);
-            Vec3 to = navigation.get(i + 1).add(0.0D, NAVIGATION_LIFT, 0.0D);
+        // 导航路线：这些点已经是沿真实道路曲线采样出来的，整条一次画完。
+        // 若两点一段各画各的，弯道上相邻两段的横截面方向不同，外侧会裂开小缝。
+        if (navigation.size() >= 2) {
+            Vec3[] route = new Vec3[navigation.size()];
 
-            renderRibbon(
-                    consumer, matrix,
-                    new Vec3[]{from, to},
-                    NAVIGATION_WIDTH,
-                    NAVIGATION_COLOR
-            );
+            for (int i = 0; i < route.length; i++) {
+                route[i] = navigation.get(i).add(0.0D, NAVIGATION_LIFT, 0.0D);
+            }
+
+            renderRibbon(consumer, matrix, route, NAVIGATION_WIDTH, NAVIGATION_COLOR);
         }
 
         // 拖拽预览：和正式道路一样的形状，但用白色
@@ -258,6 +293,179 @@ public final class CinesWorldRenderer {
         }
 
         return cachedNodes;
+    }
+
+    // -------------------- 路口补缝 --------------------
+
+    /**
+     * 一个补缝三角形：first / second 是相邻道路的末端角点，center 是节点本身。
+     * 两个角点各自带着自己道路的颜色，绘制时用渐变过渡，两条颜色不同的路拼在一起也不会突然变色。
+     */
+    private record Junction(Vec3 first, Vec3 second, Vec3 center, int firstColor, int secondColor) {
+    }
+
+    /** 某个节点上一条道路的末端 */
+    private record RoadEnd(Vec3 position, Vec3 outward, float width, int color, int owner) {
+    }
+
+    /** 排序用：道路末端横截面的一个角点，以及它属于哪条路 */
+    private record Corner(Vec3 position, int color, int owner) {
+    }
+
+    private record NodeKey(int x, int y, int z) {
+
+        static NodeKey of(Vec3 position) {
+            return new NodeKey(
+                    (int) Math.round(position.x * NODE_QUANTIZE),
+                    (int) Math.round(position.y * NODE_QUANTIZE),
+                    (int) Math.round(position.z * NODE_QUANTIZE)
+            );
+        }
+    }
+
+    /**
+     * 算出所有路口需要补的三角形。
+     *
+     * 节点上每条路贡献两个末端角点（各自宽度的一半）。把这些角点按绕节点的角度
+     * 排一圈，相邻两个角点分属不同道路时，中间那块楔形就是两条路之间的缝，
+     * 从节点画一个三角形补上。
+     *
+     * 两条路正好接成一条直线时，两个角点角度重合，三角形面积为 0，会被跳过，
+     * 不会在笔直的路上多画一层。
+     *
+     * 数据没变就复用上次的结果，渲染每帧都在跑，不能每次都重新分组。
+     */
+    private static List<Junction> junctions(List<LineSegment> lines) {
+        if (lines == cachedJunctionLines) {
+            return cachedJunctions;
+        }
+
+        cachedJunctionLines = lines;
+
+        Map<NodeKey, List<RoadEnd>> ends = new HashMap<>();
+        int owner = 0;
+
+        for (LineSegment line : lines) {
+            collectEnd(ends, line.start(), startDirection(line), line, owner);
+            collectEnd(ends, line.end(), endDirection(line), line, owner);
+            owner++;
+        }
+
+        List<Junction> junctions = new ArrayList<>();
+
+        for (List<RoadEnd> group : ends.values()) {
+            if (group.size() < 2) {
+                continue;
+            }
+
+            Vec3 center = group.get(0).position().add(0.0D, SURFACE_OFFSET + JUNCTION_LIFT, 0.0D);
+            List<Corner> corners = new ArrayList<>(group.size() * 2);
+
+            for (RoadEnd end : group) {
+                Vec3 side = perpendicular(end.outward()).scale(end.width() / 2.0D);
+
+                corners.add(new Corner(end.position().add(side), end.color(), end.owner()));
+                corners.add(new Corner(end.position().subtract(side), end.color(), end.owner()));
+            }
+
+            corners.sort(Comparator.comparingDouble(corner -> angle(center, corner.position())));
+
+            for (int i = 0; i < corners.size(); i++) {
+                Corner first = corners.get(i);
+                Corner second = corners.get((i + 1) % corners.size());
+
+                if (first.owner() == second.owner()) {
+                    continue;
+                }
+
+                // 补丁是水平的：y 统一取节点高度
+                Vec3 a = new Vec3(first.position().x, center.y, first.position().z);
+                Vec3 b = new Vec3(second.position().x, center.y, second.position().z);
+
+                if (triangleArea(center, a, b) < MIN_JUNCTION_AREA) {
+                    continue;
+                }
+
+                junctions.add(new Junction(a, b, center, first.color(), second.color()));
+            }
+        }
+
+        cachedJunctions = List.copyOf(junctions);
+
+        return cachedJunctions;
+    }
+
+    private static void collectEnd(
+            Map<NodeKey, List<RoadEnd>> ends,
+            Vec3 position,
+            Vec3 outward,
+            LineSegment line,
+            int owner
+    ) {
+        if (outward.lengthSqr() < 1.0E-7D) {
+            return;
+        }
+
+        ends.computeIfAbsent(NodeKey.of(position), key -> new ArrayList<>())
+                .add(new RoadEnd(position, outward, line.width(), line.color(), owner));
+    }
+
+    /**
+     * 从起点指向路内的水平单位向量。
+     *
+     * 特意用第一个采样点到起点的方向，和 {@link #renderRibbon} 算端点横截面的
+     * 方向完全一致；用控制点方向会和画出来的平口差一点点，补丁就对不齐了。
+     */
+    private static Vec3 startDirection(LineSegment line) {
+        Vec3 direction = horizontalUnit(
+                line.pointAt(1.0D / CURVE_SEGMENTS).subtract(line.start())
+        );
+
+        return direction.lengthSqr() < 1.0E-7D
+                ? horizontalUnit(line.end().subtract(line.start()))
+                : direction;
+    }
+
+    /** 从路内指向终点的水平单位向量，同样和末端平口的方向对齐 */
+    private static Vec3 endDirection(LineSegment line) {
+        Vec3 direction = horizontalUnit(
+                line.end().subtract(line.pointAt(1.0D - 1.0D / CURVE_SEGMENTS))
+        );
+
+        return direction.lengthSqr() < 1.0E-7D
+                ? horizontalUnit(line.end().subtract(line.start()))
+                : direction;
+    }
+
+    /** 水平方向归一化；竖直（没有水平分量）时返回零向量 */
+    private static Vec3 horizontalUnit(Vec3 direction) {
+        double horizontal = Math.sqrt(
+                direction.x * direction.x + direction.z * direction.z
+        );
+
+        return horizontal < 1.0E-6D
+                ? Vec3.ZERO
+                : new Vec3(direction.x / horizontal, 0.0D, direction.z / horizontal);
+    }
+
+    /** 水平右手法向：(-z, 0, x) */
+    private static Vec3 perpendicular(Vec3 direction) {
+        return new Vec3(-direction.z, 0.0D, direction.x);
+    }
+
+    /** 角点在 XZ 平面上相对节点的角度，只用来排序 */
+    private static double angle(Vec3 center, Vec3 position) {
+        return Math.atan2(position.z - center.z, position.x - center.x);
+    }
+
+    /** XZ 平面上三角形的面积 */
+    private static double triangleArea(Vec3 a, Vec3 b, Vec3 c) {
+        double abx = b.x - a.x;
+        double abz = b.z - a.z;
+        double acx = c.x - a.x;
+        double acz = c.z - a.z;
+
+        return Math.abs(abx * acz - abz * acx) / 2.0D;
     }
 
     // -------------------- 线段主体 --------------------
@@ -518,6 +726,38 @@ public final class CinesWorldRenderer {
 
     // -------------------- 顶点工具 --------------------
 
+    /**
+     * 补缝用的三角形：两个角点各自用自己的道路颜色，中心取两色平均，
+     * 两条颜色不同的路接在一起时是渐变而不是硬边。
+     */
+    private static void addJunction(
+            VertexConsumer consumer,
+            Matrix4f matrix,
+            Vec3 first,
+            Vec3 second,
+            Vec3 center,
+            int firstColor,
+            int secondColor
+    ) {
+        int middle = blend(firstColor, secondColor);
+
+        // 两个中心顶点重合，三角形用四边形画也不会多出来
+        addVertex(consumer, matrix, center, middle);
+        addVertex(consumer, matrix, first, firstColor);
+        addVertex(consumer, matrix, second, secondColor);
+        addVertex(consumer, matrix, center, middle);
+    }
+
+    /** 两个颜色按通道取平均 */
+    private static int blend(int first, int second) {
+        int alpha = (((first >>> 24) & 0xFF) + ((second >>> 24) & 0xFF)) / 2;
+        int red = (((first >>> 16) & 0xFF) + ((second >>> 16) & 0xFF)) / 2;
+        int green = (((first >>> 8) & 0xFF) + ((second >>> 8) & 0xFF)) / 2;
+        int blue = ((first & 0xFF) + (second & 0xFF)) / 2;
+
+        return (alpha << 24) | (red << 16) | (green << 8) | blue;
+    }
+
     private static void addQuad(
             VertexConsumer consumer,
             Matrix4f matrix,
@@ -550,10 +790,15 @@ public final class CinesWorldRenderer {
     // -------------------- 剔除 --------------------
 
     private static boolean isVisible(Vec3 camera, LineSegment line) {
-        // 用 “中点到相机的距离 - 线长的一半” 粗略判断，长线不会被误剔除
+        // 用 “中点到相机的距离 - 线长的一半” 粗略判断，长线不会被误剔除。
+        // 这里用端点距离而不是 length()：只是剔除，不值得每帧为每条路采样 32 次。
         Vec3 middle = line.start().add(line.end()).scale(0.5D);
 
-        return isWithinRenderDistance(camera, middle, line.start().distanceTo(line.end()) / 2.0D);
+        return isWithinRenderDistance(
+                camera,
+                middle,
+                line.start().distanceTo(line.end()) / 2.0D
+        );
     }
 
     private static boolean isWithinRenderDistance(Vec3 camera, Vec3 center, double radius) {

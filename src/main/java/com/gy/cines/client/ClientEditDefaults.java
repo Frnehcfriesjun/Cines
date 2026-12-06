@@ -16,6 +16,14 @@ public final class ClientEditDefaults {
     private static int lanesPerSide = RoadUtil.DEFAULT_LANES_PER_SIDE;
     private static boolean centerLine = RoadUtil.DEFAULT_INCLUDE_CENTER_LINE;
 
+    /**
+     * 弯道往哪边拐：true = 行进方向的右手边。
+     *
+     * 这只是玩家自己的手感偏好，不属于服务端下发的设置，
+     * 也不会往服务端存；reset() 里故意不重置它，跨维度后还保持上次的选择。
+     */
+    private static boolean curveRight = true;
+
     private ClientEditDefaults() {
     }
 
@@ -35,6 +43,18 @@ public final class ClientEditDefaults {
     /** 批量车道是否带中间那条；false = 偶数车道 */
     public static boolean hasCenterLine() {
         return centerLine;
+    }
+
+    /** 新建弯道是否往右手边弯 */
+    public static boolean isCurveRight() {
+        return curveRight;
+    }
+
+    /** 切换左右弯，返回切换后是不是右手边 */
+    public static boolean toggleCurveSide() {
+        curveRight = !curveRight;
+
+        return curveRight;
     }
 
     public static void update(

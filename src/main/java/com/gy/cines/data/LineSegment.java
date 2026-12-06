@@ -32,6 +32,9 @@ public record LineSegment(
     /** 控制点离中点小于这个距离就算直线（平方值） */
     private static final double STRAIGHT_EPSILON_SQR = 1.0E-4D;
 
+    /** 估算弯道长度时切多少段；直线只取首尾两个点 */
+    private static final int LENGTH_SAMPLES = 32;
+
     public LineSegment {
         Objects.requireNonNull(start, "start");
         Objects.requireNonNull(end, "end");
@@ -79,5 +82,31 @@ public record LineSegment(
         return start.scale(u * u)
                 .add(curve.scale(2.0D * u * t))
                 .add(end.scale(t * t));
+    }
+
+    /**
+     * 这条道路的真实长度。
+     *
+     * 弯道不能拿两端直线距离代替：同样的两个端点，弯得越厉害实际要走的路越长。
+     * 寻路代价用它，玩家才会被带到真正近的那条路上，而不是看起来近的弯道。
+     *
+     * 用采样折线累加，32 段对 8 格以内的线段来说误差远小于 1%。
+     */
+    public double length() {
+        if (isStraight()) {
+            return start.distanceTo(end);
+        }
+
+        double total = 0.0D;
+        Vec3 previous = start;
+
+        for (int i = 1; i <= LENGTH_SAMPLES; i++) {
+            Vec3 next = pointAt((double) i / LENGTH_SAMPLES);
+
+            total += previous.distanceTo(next);
+            previous = next;
+        }
+
+        return total;
     }
 }

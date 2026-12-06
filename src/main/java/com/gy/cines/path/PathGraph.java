@@ -13,7 +13,11 @@ import java.util.Map;
  *
  * 节点就是道路端点：坐标量化后相同的端点算同一个节点，
  * 和 {@link com.gy.cines.util.RoadNetwork} 用的判定一致。
- * 每条线段给两端各加一条双向边，代价是线段的长度。
+ * 每条线段给两端各加一条双向边，代价是这条曲线的真实长度（采样累加），
+ * 不是两端之间的直线距离 —— 弯道绕出去的那部分也要算进路程里。
+ *
+ * 边还记住自己对应哪条道路、朝哪个方向走，这样 {@link PathResult#points}
+ * 能沿真实的贝塞尔曲线采样出路线，画出来的导航线才贴着路面。
  *
  * 为什么每次都从线段重新构建？
  * 道路会被拖动、拆分、删除，单独维护一张节点表很容易和真实数据不同步；
@@ -49,10 +53,11 @@ public final class PathGraph {
                 continue;
             }
 
-            double cost = line.start().distanceTo(line.end());
+            // 用曲线长度当代价：弯道比看上去的直线距离更长
+            double cost = line.length();
 
-            edges.get(start).add(new PathEdge(end, cost));
-            edges.get(end).add(new PathEdge(start, cost));
+            edges.get(start).add(new PathEdge(end, cost, line, true));
+            edges.get(end).add(new PathEdge(start, cost, line, false));
         }
 
         return new PathGraph(positions, edges);

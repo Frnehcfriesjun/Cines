@@ -29,7 +29,8 @@ import java.util.List;
  * - 右键 + 左键一起按 → 这里接管，并让 RoadPlacement 暂时让出控制权。
  *
  * 拖动出来的路是二次贝塞尔曲线：斜着拖时控制点落在折角上，得到一个平滑的弯
- * 而不是 90° 直角；单轴拖动仍然是直线。起终点吸到方块中心
+ * 而不是 90° 直角；往左还是往右弯由按键切换（ClientEditDefaults.isCurveRight），
+ * 不再是按拖动方向自动挑。单轴拖动仍然是直线。起终点吸到方块中心
  * （{@link RoadUtil#curve}），所以一组车道形状完全一致、不会互相穿插。
  */
 @EventBusSubscriber(
@@ -147,7 +148,8 @@ public final class BatchRoadPlacement {
                 ClientEditDefaults.getColor(),
                 ClientEditDefaults.getLanesPerSide(),
                 LANE_SPACING,
-                ClientEditDefaults.hasCenterLine()
+                ClientEditDefaults.hasCenterLine(),
+                ClientEditDefaults.isCurveRight()
         );
 
         if (segments.isEmpty()) {
@@ -169,7 +171,8 @@ public final class BatchRoadPlacement {
                 ClientEditDefaults.getColor(),
                 ClientEditDefaults.getLanesPerSide(),
                 LANE_SPACING,
-                ClientEditDefaults.hasCenterLine()
+                ClientEditDefaults.hasCenterLine(),
+                ClientEditDefaults.isCurveRight()
         ));
     }
 

@@ -32,7 +32,8 @@ import java.util.List;
  * 3. 松开右键 —— 把这条道路发给服务端。
  *
  * 和批量模式一样，拖出来的是二次贝塞尔曲线：斜着拖会平滑地拐弯，
- * 单轴拖动仍然是直线。长路会被切成多段，整组一次性发给服务端。
+ * 单轴拖动仍然是直线。往左还是往右拐由按键切换（B），不再自动挑。
+ * 长路会被切成多段，整组一次性发给服务端。
  *
  * 全部位置都在客户端算，但客户端只负责 “提议”：
  * 服务端会再校验权限、坐标范围、数量上限，然后才真正写入并广播。
@@ -158,7 +159,8 @@ public final class RoadPlacement {
                 start,
                 end,
                 ClientEditDefaults.getWidth(),
-                ClientEditDefaults.getColor()
+                ClientEditDefaults.getColor(),
+                ClientEditDefaults.isCurveRight()
         );
 
         if (route.isEmpty()) {
@@ -182,7 +184,8 @@ public final class RoadPlacement {
                 start,
                 end,
                 ClientEditDefaults.getWidth(),
-                ClientEditDefaults.getColor()
+                ClientEditDefaults.getColor(),
+                ClientEditDefaults.isCurveRight()
         ));
     }
 
