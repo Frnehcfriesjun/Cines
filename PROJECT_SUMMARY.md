@@ -1,0 +1,204 @@
+# Cines 项目总结
+
+> 生成日期：2026-12-06
+> 分支：`freebuff/370140a119ebd08229e47afd`
+> 版本：`cines 1.0.0`（NeoForge 21.1.267 / Minecraft 1.21.1 / Java 21）
+
+## 1. 项目定位
+
+Cines 是一个 Minecraft NeoForge 模组，在游戏里做城市道路规划与交通导航：
+
+- 像 Cities: Skylines 一样按住右键拖出带宽度、可弯曲的道路；
+- 端点自动吸附、自动拆分成路口节点；
+- 每条道路有宽度、颜色、曲率、行驶方向（单向 / 双向）和“可变道”属性；
+- 世界里的道路节点可以放 POI，并支持沿真实道路曲线寻路的导航；
+- 内置一个独立线程的交通模拟框架（目前只有时钟推进，模拟公式尚未实现）。
+
+包名 `com.gy.cines`，Mod ID `cines`，仅客户端渲染 + 服务端权威编辑。
+
+## 2. 技术栈
+
+| 项目 | 内容 |
+| --- | --- |
+| 加载器 | NeoForge 21.1.267（neomoddev 2.0.148） |
+| Minecraft | 1.21.1（Parchment 2024.11.17 映射） |
+| Java | 21 |
+| UI | LDLib2（`curse.maven:ldlib-626676`）+ taffy / yoga 布局 |
+| 渲染 | 原版 `VertexConsumer` / `RenderType.DEBUG_QUADS`，Veil 已引入依赖但当前道路渲染未使用 |
+| 构建 | Gradle（`gradlew`），依赖通过 CurseMaven / BlameJared / 本地 `local-maven` |
+
+## 3. 已实现功能
+
+### 3.1 道路编辑
+
+- **单条拖拽**：手持道路管理器，按住右键拖到目标位置，松开后生成道路；拖动中有白色预览。
+- **批量 / 车道**：右键 + 左键同时按住拖动，一次生成两侧各 `laneCount` 条平行车道，可开关中间线（奇数 / 偶数车道）。
+- **曲线**：拖动生成二次贝塞尔曲线，长路按 8 格切成多段（de Casteljau 子曲线），斜拖自动平滑拐弯；按 `B` 切换向左 / 向右弯。
+- **吸附与分叉**：端点优先吸附到已有节点，否则吸附到已有道路中线上；服务端在端点落到旧路中间时把旧路拆成两段，形成真正的 T 字路口。
+- **曲线编辑器**：手持曲线编辑器右键对准道路拖动，只改控制点、两端节点不动。
+- **道路删除器**：左 / 右键点中道路即删除。
+- **属性面板**：左键点道路打开，可改宽度、ARGB 颜色、曲率、行驶方向（双向 / 单向）、是否可变道，并可删除。
+- **编辑器设置（G）**：新建道路的默认宽度、默认颜色、每侧车道数、中间线开关、默认行驶方向、默认可变道；设置由服务端保存并同步，重登仍保留。
+
+默认值：宽度 3.0 格，颜色 `0xFFB0B0B0`，每侧 1 条车道，带中间线，双向、可变道。
+
+### 3.2 行驶方向与变道
+
+- `LineSegment` 增加 `Direction { TWO_WAY, ONE_WAY }`：单向只允许 `start -> end`。
+- 单向道路在寻路图中只加正向边，导航不会逆行。
+- `laneChange` 控制该车道能否变道；只有两条路都允许、走向夹角小于 20°、端点距离在允许范围内时才连变道边（`PathGraph`）。
+- **变道距离跟随道路宽度**：阈值为两条路半宽之和 + 1 格余量（默认 2 格宽的两条路仍是原来 3 格），所以 7 格宽的大车道并排（中心相距 7 格）也能变道；空间分桶边长也按最宽车道自动放大。
+- 刻意不把“双向道路两侧各自画出的反向车道”当成同向，避免横穿对向车流。
+- 变道只发生在道路分段端点（默认每 8 格一段），不能在段中间换道。
+
+### 3.3 单向道路箭头
+
+- 单向道路在路面上叠加指向 `start -> end` 的箭头，沿曲线每隔约 6 格一个，箭杆和头部跟随弯道，大小随道路宽度缩放。
+- 箭头颜色按路面颜色亮度选择：深色路面用白色箭头，浅色路面用黑色箭头，保证在路面上看得清。
+- 双向道路不画箭头。
+
+### 3.4 POI
+
+- POI 工具右键把 POI 放到最近的道路节点（3 格内），节点上已有 POI 则打开编辑。
+- POI 属性：名称、颜色、类型（住宅 / 办公 / 工厂 / 其它 / 定位点）、是否可导航。
+- 节点被移除（线段删除或移动）后，服务端会清理孤儿 POI 并广播；读档时静默清理。
+- 无节点的残留 POI 仍可用视线直接点中图标（`PoiPlacement.pickPoi`）打开删除。
+
+### 3.5 导航
+
+- 按 `N` 打开 POI 导航列表（不需要手持物品），选择可导航 POI 后开始导航。
+- `DijkstraPathfinder` 在 `PathGraph` 上求最短路线，边权为曲线真实长度。
+- 路线沿每条贝塞尔曲线采样，弯道不会切角；起点每 tick 接上玩家实时位置。
+- 世界内用亮青色高亮带子绘制路线，HUD 显示目标名称与沿道路的剩余距离；靠近 POI 4 格内自动结束。
+
+### 3.6 渲染
+
+- 道路画成真实世界宽度的连续四边形带子，弯道用 miter 接缝，避免外弯裂缝。
+- 路口用三角形补缝，两条颜色不同的道路之间渐变过渡。
+- 节点圆点 + 外环，只在手持任意 Cines 编辑物品时显示。
+- POI 画成朝向相机的圆形 billboard 图标。
+- 拖拽预览、曲线编辑器预览用白色显示。
+- 超过 256 格的道路 / POI 不渲染；渲染数据来自 `ClientDataCache`，每帧不重新构建道路列表。
+
+## 4. 架构概览
+
+```
+com.gy.cines
+├── Cines                   Mod 入口，注册物品与创造页签
+├── data                    LineSegment（道路）、Poi（兴趣点）
+├── item                    RoadManager / CurveEditor / RoadEraser / PoiTool
+├── client
+│   ├── RoadPlacement       单条拖拽
+│   ├── BatchRoadPlacement  批量 / 车道拖拽
+│   ├── CurveEditorPlacement曲线编辑器交互
+│   ├── PoiPlacement        POI 放置与拾取
+│   ├── ClientEditDefaults  客户端默认编辑属性缓存
+│   ├── ClientKeyMappings   G / B / N 按键
+│   ├── Navigation          客户端导航状态
+│   ├── NavigationHud       导航 HUD
+│   ├── gui/                LDLib2 界面（设置、道路属性、POI、导航列表）
+│   └── render/             世界渲染与客户端数据缓存
+├── path                    PathGraph / PathEdge / PathResult / DijkstraPathfinder
+├── traffic                 独立线程交通模拟框架
+├── network                 payload 与客户端 / 服务端 handler
+├── server                  ServerRoadInteractions（权限与请求校验）
+│   └── data                CinesDataManager（SavedData）、DataValidator、RoadEditSettings
+├── command                 /cines addline、/cines removeline 调试命令
+└── util                    RoadNetwork、RoadPicker、RoadUtil 几何工具
+```
+
+### 4.1 数据与持久化
+
+- 每个维度一份 `CinesDataManager`（`SavedData`，名字 `cines_data`），内部用 `LinkedHashMap<UUID, ...>` 保存线段和 POI。
+- 每次修改 `revision++`，交通模拟用它判断是否需要重建快照。
+- 线段 NBT 字段：起点 / 终点 / 控制点、宽度、颜色、方向（按名字存储）、可变道、UUID；缺少新字段的旧存档按默认值读入（控制点=中点、双向、可变道）。
+- POI NBT：位置、类型（按名字存储，未知类型退成 OTHER）、名称、颜色、UUID、是否可导航。
+
+### 4.2 网络与安全
+
+- 客户端只“提议”编辑，所有写操作都发请求给服务端；服务端校验权限、频率、坐标范围、宽度、长度、名称和数量上限（每维度 4096 条线段 / 4096 个 POI）后才落库并广播。
+- Payload：
+  - 服务端 → 客户端：`FullSyncPayload`、`DataUpdatePayload`、`EditDefaultsSyncPayload`
+  - 客户端 → 服务端：`DataRequestPayload`、`DataRequestPath`、`EditDefaultsPayload`
+- 因 `StreamCodec.composite` 最多 6 个字段，8 字段的 `LINE_CODEC` 为手写编解码，读写顺序必须与 record 参数顺序一致。
+
+### 4.3 寻路
+
+- 节点 = 坐标量化（×100 取整）后相同的道路端点，与 `RoadNetwork` 判定一致。
+- 边权为曲线采样长度（32 段），弯道不会被低估。
+- 单向只连正向；变道边用空间分桶避免 O(n²)，同向判定用起点→终点方向的点积 ≥ cos20°。
+- `PathEdge.laneChange` 标记变道边，`PathResult.points` 对变道边直接接目标节点、不采样曲线。
+- 图每次按需从线段重建（毫秒级），避免维护容易失步的节点表。
+
+### 4.4 交通模拟
+
+- `TrafficSimulation` 在服务端启动一条守护线程 `cines-traffic`，固定 50ms 一步。
+- 服务端主线程按 `revision` 变化构建不可变 `TrafficWorld` 快照发布；模拟线程计算 `TrafficFrame`；双方只通过 volatile 引用交换不可变对象，无需加锁。
+- 当前 `step` 只推进时钟，`TrafficVehicle` 只有数据形状，尚无生成 / 跟车 / 路口让行公式。
+
+## 5. 操作速查
+
+| 操作 | 效果 |
+| --- | --- |
+| 手持道路管理器 + 按住右键拖动 | 放一条道路 |
+| 手持道路管理器 + 右键 + 左键拖动 | 批量放平行车道 |
+| 手持道路管理器 + `B` | 切换弯道向左 / 向右 |
+| 手持道路管理器 + `G` | 打开编辑器设置（新建道路默认值） |
+| 左键点道路 | 打开道路属性面板 |
+| 手持曲线编辑器 + 右键对准道路拖动 | 调整曲率 |
+| 手持道路删除器 + 点击道路 | 删除道路 |
+| 手持 POI 工具 + 右键节点 | 新建 / 编辑 POI |
+| `N` | 打开 POI 导航列表 |
+| `/cines addline`、`/cines removeline <id>` | 调试用增删线段（需要权限 2） |
+
+## 6. 构建与验证
+
+```bash
+# 编译（离线）
+JAVA_HOME=/tmp/jdk sh ./gradlew compileJava --offline --no-build-cache
+
+# 启动客户端 / 服务端（需要完整依赖）
+JAVA_HOME=/tmp/jdk sh ./gradlew runClient
+JAVA_HOME=/tmp/jdk sh ./gradlew runServer
+```
+
+临时寻路回归测试放在 `build/pathtest/`（被 `.gitignore` 忽略，不会提交）：
+
+- `PathTest`：38 项基础寻路 / 几何检查；
+- `RoadAttrTest`：12 项单向、变道、宽度自适应变道检查。
+
+运行方式：
+
+```bash
+CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:$(find <gradle-cache>/modules-2 -name '*.jar' | tr '\n' ':')"
+/tmp/jdk/bin/javac -cp "$CP" -d build/pathtest/out build/pathtest/*.java
+/tmp/jdk/bin/java -cp "$CP:build/pathtest/out" RoadAttrTest
+/tmp/jdk/bin/java -cp "$CP:build/pathtest/out" PathTest
+```
+
+当前状态：`compileJava` 通过，`RoadAttrTest` 12 项、`PathTest` 38 项全部通过；中英文 lang JSON 校验通过。
+
+## 7. 已知限制 / 待办
+
+- 交通模拟只有框架与时序，没有车辆生成、跟车、路口让行、红绿灯等公式。
+- 变道只在道路分段端点生效（默认 8 格一段），段中间不能换道。
+- 单向道路不禁止玩家逆向行驶，只在寻路 / 导航时生效。
+- 道路渲染使用 `RenderType.DEBUG_QUADS`，Veil 依赖已引入但尚未用于自定义着色器。
+- POI 只依附道路节点；节点被删除后 POI 会被清理。
+- 无游戏内自动化测试；POI 点击、GUI 布局、导航高亮、单向箭头与变道路线尚未在真实客户端实测。
+
+## 8. 近期提交
+
+```
+2e36434 Make lane-change range follow road width and draw one-way arrows.
+9ae7a52 Give roads a direction and lane-change flag, and prune orphaned POIs
+5cc402f Show the live remaining road distance in a navigation HUD.
+ebf9108 Start navigation from the live player position and stop it at the POI.
+b555a6b Route navigation along road curves and let players choose bend direction
+0db2fd2 Add node-anchored POIs with navigation and pathfinding
+131754c Center new roads on blocks and add a road eraser item
+e04c3fb Stop editor gestures from breaking blocks and add curve editing
+5e9f7f8 Make lane count adjustable, curve the drag, and close the ribbon seams
+10f25aa Add batch lane placement with a grid-aligned polyline
+8896e18 Add curved roads, automatic segment splitting and drag placement
+```
