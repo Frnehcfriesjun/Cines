@@ -33,7 +33,7 @@ Cines 是一个 Minecraft NeoForge 模组，在游戏里做城市道路规划与
 ### 3.1 道路编辑
 
 - **单条拖拽**：手持道路管理器，按住右键拖到目标位置，松开后生成道路；拖动中有白色预览。
-- **批量 / 车道**：右键 + 左键同时按住拖动，一次生成两侧各 `laneCount` 条平行车道，可开关中间线（奇数 / 偶数车道）。
+- **批量 / 车道**：右键 + 左键同时按住拖动，一次生成两侧各 `laneCount` 条平行车道（每侧最多 **8** 条，带中间线时一共 17 条），可开关中间线（奇数 / 偶数车道）。
   车道之间的间距等于当前道路宽度（`BatchRoadPlacement.laneSpacing()`），宽车道并排时正好边缘相接，
   不会再像固定 2 格时代那样整组叠在一起。
 - **曲线**：拖动生成二次贝塞尔曲线，长路按 8 格切成多段（de Casteljau 子曲线），斜拖自动平滑拐弯；按 `B` 切换向左 / 向右弯。
@@ -137,6 +137,15 @@ Cines 是一个 Minecraft NeoForge 模组，在游戏里做城市道路规划与
 - 密度调低时多出来的车会逐步移除，不会一瞬间全部消失。
 - `/cines traffic` 会显示 `enabled`、`density` 与当前车辆数。
 
+### 3.10 道路限速
+
+- 每条道路多了一个**限速**属性（`LineSegment.speedLimit`，单位格 / 秒）：
+  - `0` = 不限速，车辆按自己的巡航速度开；
+  - 正数 = 这条路的目标速度，交通模拟会按这个速度行驶（最高 64 格/秒）。
+- 在道路属性面板（左键点道路）里改，保存后服务端校验并广播，客户端和交通模拟都立刻用新值。
+- 老存档没有这个字段时按“不限速”读入；限速也进 NBT 和网络编解码。
+- 转弯 / 红灯 / 跟车仍然会在限速基础上继续减速，限速只是上限目标。
+
 ## 4. 架构概览
 
 ```
@@ -168,7 +177,7 @@ com.gy.cines
 
 - 每个维度一份 `CinesDataManager`（`SavedData`，名字 `cines_data`），内部用 `LinkedHashMap<UUID, ...>` 保存线段和 POI。
 - 每次修改 `revision++`，交通模拟用它判断是否需要重建快照。
-- 线段 NBT 字段：起点 / 终点 / 控制点、宽度、颜色、方向（按名字存储）、可变道、UUID；缺少新字段的旧存档按默认值读入（控制点=中点、双向、可变道）。
+- 线段 NBT 字段：起点 / 终点 / 控制点、宽度、颜色、方向（按名字存储）、可变道、UUID、限速；缺少新字段的旧存档按默认值读入（控制点=中点、双向、可变道、不限速）。
 - POI NBT：位置、类型（按名字存储，未知类型退成 OTHER）、名称、颜色、UUID、是否可导航、居住人数（老存档缺这个字段时住宅补默认 4、其它类型 0）。
 
 ### 4.2 网络与安全
@@ -177,7 +186,7 @@ com.gy.cines
 - Payload：
   - 服务端 → 客户端：`FullSyncPayload`、`DataUpdatePayload`、`EditDefaultsSyncPayload`、`TrafficStatePayload`（每 4 tick 一帧车辆位置 + 模拟时钟）
   - 客户端 → 服务端：`DataRequestPayload`、`DataRequestPath`、`EditDefaultsPayload`
-- 因 `StreamCodec.composite` 最多 6 个字段，8 字段的 `LINE_CODEC` 和 7 字段的 `POI_CODEC` 都为手写编解码，读写顺序必须与 record 参数顺序一致。
+- 因 `StreamCodec.composite` 最多 6 个字段，9 字段的 `LINE_CODEC` 和 7 字段的 `POI_CODEC` 都为手写编解码，读写顺序必须与 record 参数顺序一致。
 
 ### 4.3 寻路
 
@@ -231,7 +240,7 @@ JAVA_HOME=/tmp/jdk sh ./gradlew runServer
 - `LaneChangeWidthTest`：7 项：7 格宽车道在 7 格 / 2 格间距下能变道、30 格间距不能；2 格宽车道在 3 格间距能、4 格不能；单向道路只有正向边；
 - `ArrowStyleTest`：10 项：深色路面白箭头、浅色路面黑箭头，以及路面颜色带透明度时箭头仍为不透明色；
 - `TrafficNetworkTest`：13 项：双向道路拆成两条方向相反、各偏半幅的单向车道（横向间隔 = 宽度 / 2），单向道路只有一条居中车道；最短路按道路顺序给出车道、单向不能倒着走。
-- `TrafficEngineTest`：13 组用例（含逐车循环断言，实测 1500+ 项）：没有 POI 就没有车、居民从住宅开车且贴着路面、单向不逆行、双向靠右、红灯停车、直角弯减速、能开到目的地、到办公楼后开回家、停进 POI 的车不渲染而计入人数、早晚高峰 / 夜间车流差异、密度 / 开关控制、空世界、删路后车消失；
+- `TrafficEngineTest`：15 组用例（含逐车循环断言，实测 1400+ 项）：没有 POI 就没有车、居民从住宅开车且贴着路面、单向不逆行、双向靠右、红灯停车、直角弯减速、能开到目的地、到办公楼后开回家、停进 POI 的车不渲染而计入人数、早晚高峰 / 夜间车流差异、密度 / 开关控制、道路限速（3 / 20 格每秒）、每侧 8 条车道生成 17 条、空世界、删路后车消失；
 - `TrafficSignalsTest`：11 项：只有 3 条以上道路交汇才有灯（T 字 3 个、十字 4 个）、普通路段没有灯、对向同时同色、垂直方向不同时绿、一轮里红黄绿都会出现且结果确定。
 
 运行方式：
@@ -277,6 +286,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 ## 8. 近期提交
 
 ```
+4131337 Allow up to eight lanes per side and give roads an editable speed limit
 c8923ac Render real traffic lights, gate traffic on residents, hide parked cars and label POIs
 923a6a4 Draw dashed centre lines on two-way roads and persist the client display toggles
 26763b0 Scale traffic with the in-game time of day and prefer work trips in the morning
