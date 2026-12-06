@@ -59,7 +59,7 @@ Cines 是一个 Minecraft NeoForge 模组，在游戏里做城市道路规划与
 
 - 单向道路在路面上叠加指向 `start -> end` 的箭头，沿曲线每隔约 6 格一个，箭杆和头部跟随弯道，大小随道路宽度缩放。
 - 箭头颜色按路面颜色亮度选择：深色路面用白色箭头，浅色路面用黑色箭头，保证在路面上看得清。
-- 双向道路按“两条单向车道”处理：左右半幅各画一组箭头，分别指向 `start -> end` 和 `end -> start`。
+- 双向道路按“两条单向车道”处理：左右半幅各画一组箭头，分别指向 `start -> end` 和 `end -> start`，中间再补一条沿曲线的虚线中线（长度 / 间隔各 1.6 格）。
 - 配色规则（`arrowColor`，包内可见）由本地回归测试 `ArrowStyleTest` 覆盖，不需要启动客户端。
 
 ### 3.4 POI
@@ -85,7 +85,7 @@ Cines 是一个 Minecraft NeoForge 模组，在游戏里做城市道路规划与
 - POI 画成朝向相机的圆形徽标：圆底 + 描边 + 按类型画的小图案（房子 / 写字楼 / 工厂 / 菱形“其它” / 定位针），不看名字也能分出是什么 POI。
 - 拖拽预览、曲线编辑器预览用白色显示。
 - 超过 256 格的道路 / POI 不渲染；渲染数据来自 `ClientDataCache`，每帧不重新构建道路列表。
-- 编辑器设置（G）里新增两个只影响客户端的显示开关：**显示道路**、**显示交通**（`ClientDisplaySettings`），点了立即生效；关闭道路时连同箭头、路口补缝、节点圆点、信号灯一起隐藏，车辆单独由“显示交通”控制。
+- 编辑器设置（G）里新增两个只影响客户端的显示开关：**显示道路**、**显示交通**（`ClientDisplaySettings`），点了立即生效，并写入 `config/cines-client.json`，下次进游戏还是上次的选择；关闭道路时连同箭头、路口补缝、节点圆点、信号灯一起隐藏，车辆单独由“显示交通”控制。
 - 车辆由服务端模拟后按维度下发（`TrafficStatePayload`，5Hz），客户端用 `ClientTrafficCache` 存快照，每辆车画成按行驶方向旋转的小盒子，颜色由车辆 UUID 决定。
 
 ### 3.7 交通车辆
@@ -251,6 +251,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 - 另复制了一份 `CinesTest` 世界、在出生点附近加了一个丁字路口再进游戏：路口确实生成了信号灯（红 / 黄都看到了），车辆在路口排队；顺带确认道路属性面板能正确读出线段的起终点 / 宽度 / 颜色 / 方向。测完已删除 `CinesTest`，`Dev` 存档未被改动。
 - 第一版信号灯是竖直薄片，俯视时会缩成一条线，已改成小方块。
 - 另用带住宅（默认 4 人）+ 办公 POI 的副本世界确认：路上正好 4 辆车（受居民数限制），轿车 / 货车的大小与座舱、轮子都正常显示，车辆在住宅—办公之间往返。
+- 再进同一个副本世界确认新渲染：双向路中间的黑色虚线、左右两组方向箭头、车头灯 / 车窗 / 轮子，以及住宅 POI 的红色房子图标都正常。
 
 ## 7. 已知限制 / 待办
 
@@ -268,6 +269,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 ## 8. 近期提交
 
 ```
+923a6a4 Draw dashed centre lines on two-way roads and persist the client display toggles
 26763b0 Scale traffic with the in-game time of day and prefer work trips in the morning
 b209990 Interpolate vehicle motion between updates, add road/traffic display toggles and type icons for POIs
 b69c2dc Make residents stay about ten seconds at their workplace before driving home
