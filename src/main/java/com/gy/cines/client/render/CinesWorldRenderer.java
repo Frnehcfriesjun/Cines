@@ -283,6 +283,9 @@ public final class CinesWorldRenderer {
 
                     renderDirectionArrows(consumer, matrix, line, quarter, false);
                     renderDirectionArrows(consumer, matrix, line, -quarter, true);
+
+                    // 双向路中间补一条虚线，两边的行车方向一眼能分开
+                    renderCenterDashes(consumer, matrix, line);
                 }
             }
         }
@@ -798,6 +801,59 @@ public final class CinesWorldRenderer {
         ) / 255.0D;
 
         return luminance < ARROW_DARK_LUMINANCE ? 0xFFFFFFFF : 0xFF000000;
+    }
+
+    // -------------------- 双向路中线 --------------------
+
+    /** 中线虚线的长度、间隔、宽度（格） */
+    private static final double CENTER_DASH_LENGTH = 1.6D;
+    private static final double CENTER_DASH_GAP = 1.6D;
+    private static final double CENTER_DASH_HALF_WIDTH = 0.06D;
+
+    /**
+     * 双向道路中间的白色 / 黑色虚线。
+     *
+     * 颜色和箭头一样按路面亮度选（深色路面白线、浅色路面黑线），
+     * 虚线沿真实曲线走，弯道上也是贴着路面的。
+     */
+    private static void renderCenterDashes(
+            VertexConsumer consumer,
+            Matrix4f matrix,
+            LineSegment line
+    ) {
+        double length = line.length();
+
+        if (length < CENTER_DASH_LENGTH + CENTER_DASH_GAP) {
+            return;
+        }
+
+        int color = arrowColor(line.color());
+        double span = CENTER_DASH_LENGTH + CENTER_DASH_GAP;
+        double start = CENTER_DASH_GAP * 0.5D;
+
+        while (start + CENTER_DASH_LENGTH <= length) {
+            double t0 = start / length;
+            double t1 = (start + CENTER_DASH_LENGTH) / length;
+
+            Vec3 normal0 = arrowNormal(line, t0);
+            Vec3 normal1 = arrowNormal(line, t1);
+
+            if (normal0 != null && normal1 != null) {
+                Vec3 p0 = arrowPoint(line, t0);
+                Vec3 p1 = arrowPoint(line, t1);
+
+                addQuadBothWays(
+                        consumer, matrix,
+                        p0.add(normal0.scale(CENTER_DASH_HALF_WIDTH)),
+                        p0.subtract(normal0.scale(CENTER_DASH_HALF_WIDTH)),
+                        p1.subtract(normal1.scale(CENTER_DASH_HALF_WIDTH)),
+                        p1.add(normal1.scale(CENTER_DASH_HALF_WIDTH)),
+                        color
+                );
+            }
+
+            start += span;
+        }
     }
 
     // -------------------- 交通车辆 --------------------
