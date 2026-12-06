@@ -157,6 +157,20 @@ public final class CinesWorldRenderer {
     /** 导航路线再抬高一点，压住道路不闪 (z-fighting) */
     private static final double NAVIGATION_LIFT = 0.05D;
 
+    // ----- 单向道路的方向箭头 -----
+
+    /** 箭头沿路每隔多少格画一个 */
+    private static final double ARROW_SPACING = 6.0D;
+
+    /** 每个箭头多长（格） */
+    private static final double ARROW_LENGTH = 2.0D;
+
+    /** 箭头比路面再抬高一点，压在道路上面不闪 */
+    private static final double ARROW_LIFT = 0.015D;
+
+    /** 路面颜色亮度低于这个值就用白色箭头，否则用黑色，保证在路面上看得清 */
+    private static final double ARROW_DARK_LUMINANCE = 0.5D;
+
     private CinesWorldRenderer() {
     }
 
@@ -215,6 +229,11 @@ public final class CinesWorldRenderer {
             }
 
             renderSegment(consumer, matrix, line, line.color());
+
+            // 单向道路叠一层指向 start -> end 的箭头，双向道路不画
+            if (line.isOneWay()) {
+                renderDirectionArrows(consumer, matrix, line);
+            }
         }
 
         // 同一个节点上两条路的末端是各自垂直的平口，角度一变就会露出楔形缝。
@@ -575,6 +594,131 @@ public final class CinesWorldRenderer {
 
             addQuad(consumer, matrix, left[i], right[i], right[i + 1], left[i + 1], color);
         }
+    }
+
+    // -------------------- 单向道路箭头 --------------------
+
+    /**
+     * 单向道路上的箭头：沿曲线每隔 {@link #ARROW_SPACING} 格画一个，
+     * 方向就是这条路的行驶方向（start -> end）。
+     *
+     * 箭头颜色看路面颜色的亮度：深色路面用白色，浅色路面用黑色，
+     * 不和路面糊在一起；大小跟着道路宽度走，窄路不会画出一个比路还宽的箭头。
+     */
+    private static void renderDirectionArrows(
+            VertexConsumer consumer,
+            Matrix4f matrix,
+            LineSegment line
+    ) {
+        double length = line.length();
+
+        if (length < 0.5D) {
+            return;
+        }
+
+        int count = Math.max(1, (int) Math.round(length / ARROW_SPACING));
+        double arrowLength = Math.min(ARROW_LENGTH, length * 0.6D);
+        int color = arrowColor(line.color());
+
+        for (int i = 0; i < count; i++) {
+            renderDirectionArrow(
+                    consumer,
+                    matrix,
+                    line,
+                    (i + 0.5D) / count,
+                    arrowLength,
+                    color
+            );
+        }
+    }
+
+    /**
+     * 画一个箭头：箭杆 + 三角形头部，都平铺在路面上、跟着曲线走。
+     *
+     * @param centerT 箭头中心在曲线上的位置（0 = 起点，1 = 终点）
+     */
+    private static void renderDirectionArrow(
+            VertexConsumer consumer,
+            Matrix4f matrix,
+            LineSegment line,
+            double centerT,
+            double arrowLength,
+            int color
+    ) {
+        double curveLength = line.length();
+
+        if (curveLength < 1.0E-4D) {
+            return;
+        }
+
+        // 箭头按长度折算成曲线上的参数范围，头部占 40%
+        double tSpan = Math.min(arrowLength / curveLength, 0.8D);
+        double startT = Math.min(
+                Math.max(centerT - tSpan / 2.0D, 0.0D),
+                1.0D - tSpan
+        );
+        double headT = startT + tSpan * 0.6D;
+        double tipT = startT + tSpan;
+
+        Vec3 startNormal = arrowNormal(line, startT);
+        Vec3 endNormal = arrowNormal(line, headT);
+
+        if (startNormal == null || endNormal == null) {
+            return;
+        }
+
+        double halfThickness = Math.min(Math.max(line.width() * 0.07D, 0.04D), 0.12D);
+        double headHalfWidth = Math.min(Math.max(line.width() * 0.3D, 0.16D), 0.6D);
+
+        Vec3 start = arrowPoint(line, startT);
+        Vec3 base = arrowPoint(line, headT);
+        Vec3 tip = arrowPoint(line, tipT);
+
+        // 箭杆：两端按各自的法线撑开，弯道上箭杆也跟着弯
+        addQuad(
+                consumer, matrix,
+                start.add(startNormal.scale(halfThickness)),
+                start.subtract(startNormal.scale(halfThickness)),
+                base.subtract(endNormal.scale(halfThickness)),
+                base.add(endNormal.scale(halfThickness)),
+                color
+        );
+
+        // 头部：底边两个角点 + 尖端（尖端两个顶点重合，四边形当三角形用）
+        addQuad(
+                consumer, matrix,
+                base.add(endNormal.scale(headHalfWidth)),
+                tip,
+                tip,
+                base.subtract(endNormal.scale(headHalfWidth)),
+                color
+        );
+    }
+
+    /** 曲线上的点，再抬高到路面上方 */
+    private static Vec3 arrowPoint(LineSegment line, double t) {
+        return line.pointAt(t).add(0.0D, SURFACE_OFFSET + ARROW_LIFT, 0.0D);
+    }
+
+    /** 曲线的水平法线；竖直段没有水平宽度，返回 null */
+    private static Vec3 arrowNormal(LineSegment line, double t) {
+        double delta = 0.01D;
+        Vec3 before = line.pointAt(Math.max(0.0D, t - delta));
+        Vec3 after = line.pointAt(Math.min(1.0D, t + delta));
+        Vec3 tangent = horizontalUnit(after.subtract(before));
+
+        return tangent.lengthSqr() < 1.0E-7D ? null : perpendicular(tangent);
+    }
+
+    /** 按路面颜色亮度选箭头颜色：深色路面白箭头，浅色路面黑箭头 */
+    private static int arrowColor(int roadColor) {
+        double luminance = (
+                0.299D * ((roadColor >>> 16) & 0xFF)
+                        + 0.587D * ((roadColor >>> 8) & 0xFF)
+                        + 0.114D * (roadColor & 0xFF)
+        ) / 255.0D;
+
+        return luminance < ARROW_DARK_LUMINANCE ? 0xFFFFFFFF : 0xFF000000;
     }
 
     // -------------------- 两端节点 --------------------

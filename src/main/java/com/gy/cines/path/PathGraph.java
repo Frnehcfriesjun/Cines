@@ -23,8 +23,10 @@ import java.util.Set;
  * 能沿真实的贝塞尔曲线采样出路线，画出来的导航线才贴着路面。
  *
  * 除了沿路走的边，还会在符合条件的相邻车道之间加 “变道边”：
- * 两个端点离得足够近（默认车道间距 2 格）、两条路都允许变道、
- * 走向夹角小于 20° 时，玩家 / 交通导航就可以在这一段换到旁边那条车道。
+ * 两个端点离得足够近、两条路都允许变道、走向夹角小于 20° 时，
+ * 玩家 / 交通导航就可以在这一段换到旁边那条车道。
+ * “足够近” 的距离跟着道路宽度走：两条路半宽之和再加 1 格余量，
+ * 所以 7 格宽的大车道并排时中心相距 7 格也能变道，窄车道则不会连到远处。
  * 变道边只连端点，所以最多每段道路（8 格）换一次道，不会出现半路瞬移。
  *
  * 为什么每次都从线段重新构建？
@@ -38,8 +40,14 @@ public final class PathGraph {
     /** 坐标量化：×100 后取整，和 RoadNetwork 的节点去重规则保持一致 */
     private static final double QUANTIZE = 100.0D;
 
-    /** 两条车道端点离这么近才可能变道（格）；默认车道间距是 2 格，留一点余量 */
-    private static final double LANE_CHANGE_MAX_DISTANCE = 3.0D;
+    /**
+     * 变道距离余量（格）：两条车道边缘刚好相接时再放宽这么多。
+     * 默认宽度的两条路（各 2 格）中心相距 2 格，加上余量正好是原来的 3 格阈值。
+     */
+    private static final double LANE_CHANGE_MARGIN = 1.0D;
+
+    /** 变道候选分桶格边长的下限；出现更宽的车道时会按最大宽度自动放大 */
+    private static final double LANE_CHANGE_MIN_CELL = 3.0D;
 
     /** 比这还近的端点分不出是两条车道，不连变道边 */
     private static final double LANE_CHANGE_MIN_DISTANCE = 0.05D;
@@ -63,11 +71,11 @@ public final class PathGraph {
     /** 变道候选的空间分桶，避免所有端点两两比较（几千条路时那是几千万次） */
     private record Cell(int x, int y, int z) {
 
-        static Cell of(Vec3 position) {
+        static Cell of(Vec3 position, double size) {
             return new Cell(
-                    (int) Math.floor(position.x / LANE_CHANGE_MAX_DISTANCE),
-                    (int) Math.floor(position.y / LANE_CHANGE_MAX_DISTANCE),
-                    (int) Math.floor(position.z / LANE_CHANGE_MAX_DISTANCE)
+                    (int) Math.floor(position.x / size),
+                    (int) Math.floor(position.y / size),
+                    (int) Math.floor(position.z / size)
             );
         }
     }
@@ -143,11 +151,13 @@ public final class PathGraph {
             return;
         }
 
+        // 桶要装得下最宽的一对车道：阈值最大是 最大宽度 + 余量
+        double bucketSize = bucketSize(endpoints);
         Map<Cell, List<Integer>> buckets = new HashMap<>();
 
         for (int i = 0; i < endpoints.size(); i++) {
             buckets.computeIfAbsent(
-                    Cell.of(endpoints.get(i).position()),
+                    Cell.of(endpoints.get(i).position(), bucketSize),
                     ignored -> new ArrayList<>()
             ).add(i);
         }
@@ -162,7 +172,7 @@ public final class PathGraph {
                 continue;
             }
 
-            Cell base = Cell.of(from.position());
+            Cell base = Cell.of(from.position(), bucketSize);
 
             for (int dx = -1; dx <= 1; dx++) {
                 for (int dy = -1; dy <= 1; dy++) {
@@ -229,7 +239,7 @@ public final class PathGraph {
         double distance = from.position().distanceTo(to.position());
 
         if (distance < LANE_CHANGE_MIN_DISTANCE
-                || distance > LANE_CHANGE_MAX_DISTANCE) {
+                || distance > laneChangeDistance(from.line(), to.line())) {
             return false;
         }
 
@@ -238,6 +248,27 @@ public final class PathGraph {
         }
 
         return visited.add(pairKey(i, j));
+    }
+
+    /**
+     * 两条车道最多离多远还能变道：两条路半宽之和，再加 1 格余量。
+     *
+     * 宽度一样的两条车道并排、边缘贴在一起时，中心距离正好是宽度，
+     * 所以 7 格宽的大车道中心离 7 格也能换道；窄车道不会把很远的路连进来。
+     */
+    private static double laneChangeDistance(LineSegment first, LineSegment second) {
+        return (first.width() + second.width()) / 2.0D + LANE_CHANGE_MARGIN;
+    }
+
+    /** 空间分桶的格边长：按最宽的车道放大，保证阈值内的端点在相邻桶里 */
+    private static double bucketSize(List<Endpoint> endpoints) {
+        double maxWidth = 0.0D;
+
+        for (Endpoint endpoint : endpoints) {
+            maxWidth = Math.max(maxWidth, endpoint.line().width());
+        }
+
+        return Math.max(LANE_CHANGE_MIN_CELL, maxWidth + LANE_CHANGE_MARGIN);
     }
 
     /**
