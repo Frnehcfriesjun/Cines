@@ -400,6 +400,18 @@ final class TrafficEngine {
                 Vec3 position = vehicle.lane.pointAt(vehicle.t);
                 Vec3 direction = vehicle.lane.directionAt(vehicle.t);
 
+                // 双向道路靠右行驶：两个方向各占一侧，迎面不会叠在一起。
+                // 单向道路本来就只有一个方向，居中走即可。
+                if (!vehicle.lane.line().isOneWay() && direction.lengthSqr() > 1.0E-7D) {
+                    double halfLane = vehicle.lane.line().width() * 0.25D;
+
+                    position = position.add(
+                            -direction.z * halfLane,
+                            0.0D,
+                            direction.x * halfLane
+                    );
+                }
+
                 result.add(new TrafficVehicle(
                         vehicle.id,
                         id,

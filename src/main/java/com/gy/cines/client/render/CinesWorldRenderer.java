@@ -194,6 +194,12 @@ public final class CinesWorldRenderer {
             0xFF3FBFC0
     };
 
+    /** 每辆车当前的显示位置（渲染线程私有），把 5Hz 的快照平滑成连续移动 */
+    private static final Map<UUID, Vec3> smoothedVehiclePositions = new HashMap<>();
+
+    /** 上一次画车辆的时间，用来算平滑系数 */
+    private static long lastTrafficFrameNanos;
+
     private CinesWorldRenderer() {
     }
 
@@ -761,6 +767,8 @@ public final class CinesWorldRenderer {
      * 画服务端模拟出来的车辆。
      *
      * 车辆只在服务端算，客户端每 4 tick 收到一次位置快照，这里按快照画一个朝向行驶方向的小盒子。
+     * 服务端 5Hz 的更新如果直接拿来画，车会一格一格跳；所以这里对每辆车做指数平滑，
+     * 追着最新位置走，看上去就是连续的。新出现的车直接落在目标点，不会从原点飞过来。
      */
     private static void renderVehicles(
             VertexConsumer consumer,
@@ -768,19 +776,39 @@ public final class CinesWorldRenderer {
             List<TrafficVehicle> vehicles,
             Vec3 camera
     ) {
+        long now = System.nanoTime();
+        double delta = lastTrafficFrameNanos == 0L
+                ? 0.05D
+                : Math.min(0.25D, (now - lastTrafficFrameNanos) / 1.0E9D);
+        lastTrafficFrameNanos = now;
+
+        double blend = Math.min(1.0D, delta * 12.0D);
+        Map<UUID, Vec3> previous = new HashMap<>(smoothedVehiclePositions);
+
+        smoothedVehiclePositions.clear();
+
         for (TrafficVehicle vehicle : vehicles) {
-            if (!isWithinRenderDistance(camera, vehicle.position(), 2.0D)) {
+            Vec3 target = vehicle.position();
+            Vec3 current = previous.get(vehicle.id());
+            Vec3 shown = current == null
+                    ? target
+                    : current.add(target.subtract(current).scale(blend));
+
+            smoothedVehiclePositions.put(vehicle.id(), shown);
+
+            if (!isWithinRenderDistance(camera, shown, 2.0D)) {
                 continue;
             }
 
-            renderVehicle(consumer, matrix, vehicle);
+            renderVehicle(consumer, matrix, vehicle, shown);
         }
     }
 
     private static void renderVehicle(
             VertexConsumer consumer,
             Matrix4f matrix,
-            TrafficVehicle vehicle
+            TrafficVehicle vehicle,
+            Vec3 position
     ) {
         Vec3 forward = new Vec3(
                 Math.sin(vehicle.heading()),
@@ -793,7 +821,7 @@ public final class CinesWorldRenderer {
         }
 
         Vec3 side = new Vec3(-forward.z, 0.0D, forward.x);
-        Vec3 base = vehicle.position().add(0.0D, VEHICLE_LIFT, 0.0D);
+        Vec3 base = position.add(0.0D, VEHICLE_LIFT, 0.0D);
 
         Vec3 halfLength = forward.scale(VEHICLE_LENGTH / 2.0D);
         Vec3 halfWidth = side.scale(VEHICLE_WIDTH / 2.0D);

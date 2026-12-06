@@ -45,11 +45,17 @@ final class TrafficNetwork {
 
         /** t 处的水平朝向（单位向量）；竖直路段退化成零向量 */
         Vec3 directionAt(double t) {
+            // 先把 t 换成曲线参数 u，注意 u 在反向车道上是递减的：
+            // 车沿 t 增大方向前进时，曲线参数是往回走的，所以切线要再翻转一次
             double u = forward ? t : 1.0D - t;
             double before = clamp01(u - 0.01D);
             double after = clamp01(u + 0.01D);
 
-            return horizontalUnit(line.pointAt(after).subtract(line.pointAt(before)));
+            Vec3 tangent = horizontalUnit(
+                    line.pointAt(after).subtract(line.pointAt(before))
+            );
+
+            return forward ? tangent : tangent.scale(-1.0D);
         }
 
         /** 反过来的同一条边（双向道路原地掉头） */
