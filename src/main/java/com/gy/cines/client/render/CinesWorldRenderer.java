@@ -1327,14 +1327,20 @@ public final class CinesWorldRenderer {
     private static final int SIGNAL_YELLOW_OFF_COLOR = 0xFF4A3C10;
     private static final int SIGNAL_GREEN_OFF_COLOR = 0xFF12401C;
 
-    /** 信号灯列表跟道路数据走，数据没换就不重算 */
+    /** 信号灯列表跟道路数据 / 信号灯配置走，没变就不重算 */
     private static List<TrafficSignals.Lamp> cachedLamps = List.of();
     private static List<LineSegment> cachedLampsSource;
+    private static long cachedSignalsVersion = -1L;
 
-    private static List<TrafficSignals.Lamp> lampsOf(List<LineSegment> lines) {
-        if (lines != cachedLampsSource) {
+    private static List<TrafficSignals.Lamp> lampsOf(
+            List<LineSegment> lines,
+            java.util.Set<String> signalKeys,
+            long signalsVersion
+    ) {
+        if (lines != cachedLampsSource || signalsVersion != cachedSignalsVersion) {
             cachedLampsSource = lines;
-            cachedLamps = TrafficSignals.lamps(lines);
+            cachedSignalsVersion = signalsVersion;
+            cachedLamps = TrafficSignals.lamps(lines, signalKeys);
         }
 
         return cachedLamps;
@@ -1354,7 +1360,10 @@ public final class CinesWorldRenderer {
             double yellowSeconds,
             net.minecraft.resources.ResourceLocation dimension
     ) {
-        for (TrafficSignals.Lamp lamp : lampsOf(lines)) {
+        java.util.Set<String> signalKeys = ClientSignalCache.keys(dimension);
+        long signalsVersion = ClientSignalCache.version();
+
+        for (TrafficSignals.Lamp lamp : lampsOf(lines, signalKeys, signalsVersion)) {
             if (!isWithinRenderDistance(camera, lamp.node(), 3.0D)) {
                 continue;
             }

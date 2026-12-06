@@ -4,10 +4,13 @@ import com.gy.cines.Cines;
 import com.gy.cines.client.gui.SignalScreen;
 import com.gy.cines.client.render.ClientDataCache;
 import com.gy.cines.client.render.ClientSignalCache;
+import com.gy.cines.client.render.ClientTrafficCache;
+import com.gy.cines.data.LineSegment;
 import com.gy.cines.item.ModItems;
 import com.gy.cines.traffic.SignalConfig;
 import com.gy.cines.traffic.TrafficSignals;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
@@ -18,9 +21,10 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 /**
  * 信号灯配置器的客户端交互。
  *
- * 右键点红绿灯（灯杆 / 灯头附近）就会打开这个路口的配置界面：
- * 相位（绿灯、黄灯、相位偏移、是否互换）和灯的位置（横向 / 纵向偏移、杆高）。
+ * 右键点已有的红绿灯 → 打开这个路口的配置界面；
+ * 右键点一个还没有灯的道路节点 → 在这里放一盏灯（默认相位），然后打开配置界面。
  *
+ * 路口不再自动生成红绿灯，全部由玩家手动放置。
  * 一次按下只处理一次，按住右键不会连续弹界面。
  */
 @EventBusSubscriber(
@@ -34,6 +38,9 @@ public final class SignalPlacement {
 
     /** 最远能点多远的灯（格） */
     private static final double PICK_DISTANCE = 32.0D;
+
+    /** 点地面时，离道路节点多近算选中这个节点（格） */
+    private static final double NODE_SNAP_RADIUS = 3.0D;
 
     /** 默认灯杆离路口中心的横向距离，和渲染保持一致 */
     private static final double LAMP_SIDE_OFFSET = 1.6D;
@@ -73,24 +80,58 @@ public final class SignalPlacement {
 
         Vec3 target = RoadPlacement.targetPoint(minecraft, 0.0D);
         TrafficSignals.Lamp picked = pickLamp(minecraft, target);
+        Vec3 node = picked != null ? picked.node() : nearestNode(target);
 
-        if (picked == null) {
+        if (node == null) {
+            if (target != null) {
+                minecraft.player.displayClientMessage(
+                        Component.translatable("cines.signal.no_node"),
+                        true
+                );
+            }
+
             return;
         }
 
-        SignalConfig config = ClientSignalCache.get(
-                minecraft.level.dimension().location(),
-                picked.node()
-        );
+        String key = SignalConfig.keyOf(node);
+        SignalConfig config;
 
-        SignalScreen.open(picked.node(), config);
+        if (ClientSignalCache.has(
+                minecraft.level.dimension().location(),
+                key
+        )) {
+            config = ClientSignalCache.get(minecraft.level.dimension().location(), key);
+        } else {
+            // 还没有灯：先放一盏默认的，服务端确认后就能看到
+            config = defaultConfig(minecraft);
+            CinesClientRequests.updateSignal(key, config);
+        }
+
+        SignalScreen.open(node, config);
     }
 
-    /**
-     * 准星指着的最靠前的信号灯；没指着返回 null。
-     *
-     * @param target 准星碰到的第一个方块点；有方块时只看这么远，免得隔着墙选中
-     */
+    /** 新灯的默认配置：绿灯 / 黄灯沿用服务端配置，位置全默认 */
+    private static SignalConfig defaultConfig(Minecraft minecraft) {
+        ClientTrafficCache.Snapshot snapshot = ClientTrafficCache.get(
+                minecraft.level.dimension().location()
+        );
+
+        try {
+            return new SignalConfig(
+                    Math.max(SignalConfig.MIN_GREEN, snapshot.signalGreenSeconds()),
+                    Math.max(SignalConfig.MIN_YELLOW, snapshot.signalYellowSeconds()),
+                    0.0D,
+                    0.0D,
+                    0.0D,
+                    SignalConfig.DEFAULT.poleHeight(),
+                    false
+            );
+        } catch (IllegalArgumentException ignored) {
+            return SignalConfig.DEFAULT;
+        }
+    }
+
+    /** 准星指着的最靠前的信号灯；没指着返回 null */
     private static TrafficSignals.Lamp pickLamp(Minecraft minecraft, Vec3 target) {
         Player player = minecraft.player;
 
@@ -107,7 +148,10 @@ public final class SignalPlacement {
         TrafficSignals.Lamp best = null;
         double bestAlong = limit;
 
-        for (TrafficSignals.Lamp lamp : TrafficSignals.lamps(ClientDataCache.getLines())) {
+        for (TrafficSignals.Lamp lamp : TrafficSignals.lamps(
+                ClientDataCache.getLines(),
+                ClientSignalCache.keys(minecraft.level.dimension().location())
+        )) {
             Vec3 center = lampCenter(minecraft, lamp);
             Vec3 offset = center.subtract(eye);
             double along = offset.dot(look);
@@ -124,6 +168,29 @@ public final class SignalPlacement {
 
             bestAlong = along;
             best = lamp;
+        }
+
+        return best;
+    }
+
+    /** 准星指着的地面附近最近的道路节点；太远就返回 null */
+    private static Vec3 nearestNode(Vec3 target) {
+        if (target == null) {
+            return null;
+        }
+
+        Vec3 best = null;
+        double bestDistance = NODE_SNAP_RADIUS;
+
+        for (LineSegment line : ClientDataCache.getLines()) {
+            for (Vec3 node : new Vec3[]{line.start(), line.end()}) {
+                double distance = node.distanceTo(target);
+
+                if (distance <= bestDistance) {
+                    bestDistance = distance;
+                    best = node;
+                }
+            }
         }
 
         return best;

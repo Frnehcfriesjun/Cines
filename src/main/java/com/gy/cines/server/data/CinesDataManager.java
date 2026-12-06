@@ -335,15 +335,24 @@ public class CinesDataManager extends SavedData {
     }
 
     /**
-     * 设置某个路口的信号灯配置；传 {@code null} 或默认值就删掉这条记录。
+     * 放 / 改某个节点的信号灯配置。放过就有灯；“恢复默认”请调用
+     * {@link #removeSignal(ServerLevel, String)} 把灯整个删掉。
      */
     public void setSignal(ServerLevel level, String key, SignalConfig config) {
-        if (config == null || config.isDefault()) {
-            if (signals.remove(key) == null) {
-                return;
-            }
-        } else {
-            signals.put(key, config);
+        if (config == null) {
+            removeSignal(level, key);
+            return;
+        }
+
+        signals.put(key, config);
+        setDirty();
+        ServerSyncHandler.broadcastSignals(level, this);
+    }
+
+    /** 删掉某个节点的信号灯（连配置一起），同步给客户端 */
+    public void removeSignal(ServerLevel level, String key) {
+        if (signals.remove(key) == null) {
+            return;
         }
 
         setDirty();

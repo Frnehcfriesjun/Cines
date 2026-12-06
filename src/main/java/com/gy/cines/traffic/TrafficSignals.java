@@ -4,10 +4,7 @@ import com.gy.cines.data.LineSegment;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -146,14 +143,24 @@ public final class TrafficSignals {
      * 每个能开进路口的来向给一个灯：双向道路两端都能进，单向道路只有终点能进。
      * 客户端按这份列表画，和 {@link #state} 配合就能显示当前灯色。
      */
-    public static List<Lamp> lamps(List<LineSegment> lines) {
-        Map<Long, Set<Integer>> groupsByNode = approachGroupsByNode(lines);
+    /**
+     * 玩家手动放过的信号灯。
+     *
+     * 不再自动判定路口：只有 {@code signalKeys} 里出现的节点才有灯（用信号灯配置器
+     * 右键节点生成），没配置过的路口就是普通的无灯路口。
+     *
+     * @param signalKeys 有信号灯的节点 key（{@link SignalConfig#keyOf}）
+     */
+    public static List<Lamp> lamps(List<LineSegment> lines, Set<String> signalKeys) {
+        if (signalKeys.isEmpty()) {
+            return List.of();
+        }
 
         List<Lamp> result = new ArrayList<>();
 
         for (LineSegment line : lines) {
             // 终止总能开进来；双向道路一条路拆成两条半幅车道，所以停止线只占半幅
-            if (isIntersection(groupsByNode, line.end())) {
+            if (signalKeys.contains(SignalConfig.keyOf(line.end()))) {
                 Vec3 approach = tangent(line, 1.0D);
 
                 if (approach.lengthSqr() > 1.0E-8D) {
@@ -168,7 +175,7 @@ public final class TrafficSignals {
             }
 
             // 起点只有双向道路才开得进来
-            if (!line.isOneWay() && isIntersection(groupsByNode, line.start())) {
+            if (!line.isOneWay() && signalKeys.contains(SignalConfig.keyOf(line.start()))) {
                 Vec3 approach = tangent(line, 0.0D).scale(-1.0D);
 
                 if (approach.lengthSqr() > 1.0E-8D) {
@@ -186,43 +193,6 @@ public final class TrafficSignals {
         return List.copyOf(result);
     }
 
-    /**
-     * 每个节点上“开进路口”的方向分组（0 ~ 3）。
-     *
-     * 和 {@link TrafficNetwork} 判定路口用的是同一套规则：3 个以上不同来向才算路口。
-     * 这样多车道道路交叉、或者两条双向路十字相交时也会有红绿灯。
-     */
-    private static Map<Long, Set<Integer>> approachGroupsByNode(List<LineSegment> lines) {
-        Map<Long, Set<Integer>> groupsByNode = new HashMap<>();
-
-        for (LineSegment line : lines) {
-            Vec3 endApproach = tangent(line, 1.0D);
-
-            if (endApproach.lengthSqr() > 1.0E-8D) {
-                groupsByNode
-                        .computeIfAbsent(key(line.end()), ignored -> new HashSet<>())
-                        .add(group(endApproach));
-            }
-
-            if (!line.isOneWay()) {
-                Vec3 startApproach = tangent(line, 0.0D).scale(-1.0D);
-
-                if (startApproach.lengthSqr() > 1.0E-8D) {
-                    groupsByNode
-                            .computeIfAbsent(key(line.start()), ignored -> new HashSet<>())
-                            .add(group(startApproach));
-                }
-            }
-        }
-
-        return groupsByNode;
-    }
-
-    private static boolean isIntersection(Map<Long, Set<Integer>> groupsByNode, Vec3 node) {
-        Set<Integer> groups = groupsByNode.get(key(node));
-
-        return groups != null && groups.size() >= 3;
-    }
 
     /** 曲线在 t 处沿 start -> end 方向的水平切线 */
     private static Vec3 tangent(LineSegment line, double t) {

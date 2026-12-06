@@ -24,7 +24,7 @@ import net.minecraft.world.phys.Vec3;
 public final class SignalScreen {
 
     private static final int PANEL_WIDTH = 250;
-    private static final int PANEL_HEIGHT = 236;
+    private static final int PANEL_HEIGHT = 232;
     private static final int LABEL_WIDTH = 70;
     private static final int FIELD_WIDTH = 80;
 
@@ -119,6 +119,7 @@ public final class SignalScreen {
                 8, 180, 72, 16
         ));
 
+        // 恢复默认：把相位 / 位置改回默认值，但灯还在
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.signal.reset", () -> {
                     CinesClientRequests.updateSignal(
@@ -133,6 +134,15 @@ public final class SignalScreen {
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.signal.close", SignalScreen::close),
                 164, 180, 72, 16
+        ));
+
+        // 移除红绿灯：把这个节点的灯整个删掉，回到普通无灯路口
+        root.addChild(EditorGui.at(
+                EditorGui.button("cines.gui.signal.remove", () -> {
+                    CinesClientRequests.removeSignal(SignalConfig.keyOf(node));
+                    close();
+                }),
+                8, 202, PANEL_WIDTH - 16, 16
         ));
 
         return root;

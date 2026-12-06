@@ -19,6 +19,9 @@ public final class ClientSignalCache {
 
     private static volatile Map<ResourceLocation, Map<String, SignalConfig>> byDimension = Map.of();
 
+    /** 每次收到新配置 +1；渲染端用它判断要不要重算灯的列表 */
+    private static volatile long version;
+
     private ClientSignalCache() {
     }
 
@@ -36,6 +39,7 @@ public final class ClientSignalCache {
 
         updated.put(dimension, Map.copyOf(configs));
         byDimension = Map.copyOf(updated);
+        version++;
     }
 
     /** 某个路口的配置；没配置过就是默认值 */
@@ -55,7 +59,31 @@ public final class ClientSignalCache {
         return config == null ? SignalConfig.DEFAULT : config;
     }
 
+    /** 这个路口有没有放信号灯（放过就有，哪怕配置全是默认值） */
+    public static boolean has(ResourceLocation dimension, Vec3 node) {
+        return has(dimension, SignalConfig.keyOf(node));
+    }
+
+    public static boolean has(ResourceLocation dimension, String key) {
+        Map<String, SignalConfig> configs = byDimension.get(dimension);
+
+        return configs != null && configs.containsKey(key);
+    }
+
+    /** 这个维度里有信号灯的节点 key，渲染时按它生成灯 */
+    public static java.util.Set<String> keys(ResourceLocation dimension) {
+        Map<String, SignalConfig> configs = byDimension.get(dimension);
+
+        return configs == null ? java.util.Set.of() : configs.keySet();
+    }
+
+    /** 配置版本号：每次同步 +1 */
+    public static long version() {
+        return version;
+    }
+
     public static void clear() {
         byDimension = Map.of();
+        version++;
     }
 }

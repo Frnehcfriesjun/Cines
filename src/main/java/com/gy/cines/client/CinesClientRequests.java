@@ -102,7 +102,24 @@ public final class CinesClientRequests {
         return send(new SignalConfigRequestPayload(
                 minecraft.level.dimension().location(),
                 Objects.requireNonNull(key),
-                Objects.requireNonNull(config)
+                Objects.requireNonNull(config),
+                false
+        ));
+    }
+
+    /** 删掉某个节点的信号灯 */
+    public static boolean removeSignal(String key) {
+        Minecraft minecraft = Minecraft.getInstance();
+
+        if (minecraft.level == null) {
+            return false;
+        }
+
+        return send(new SignalConfigRequestPayload(
+                minecraft.level.dimension().location(),
+                Objects.requireNonNull(key),
+                SignalConfig.DEFAULT,
+                true
         ));
     }
 

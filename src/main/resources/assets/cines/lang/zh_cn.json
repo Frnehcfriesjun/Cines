@@ -67,8 +67,10 @@
   "cines.gui.signal.save": "保存",
   "cines.gui.signal.reset": "恢复默认",
   "cines.gui.signal.close": "关闭",
+  "cines.gui.signal.remove": "移除红绿灯",
 
   "cines.poi.no_node": "附近没有道路节点",
+  "cines.signal.no_node": "附近没有道路节点，站近一点再右键",
   "cines.poi.type.house": "住宅",
   "cines.poi.type.office": "办公楼",
   "cines.poi.type.factory": "工厂",

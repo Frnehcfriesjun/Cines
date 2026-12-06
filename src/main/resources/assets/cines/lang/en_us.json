@@ -67,8 +67,10 @@
   "cines.gui.signal.save": "Save",
   "cines.gui.signal.reset": "Reset",
   "cines.gui.signal.close": "Close",
+  "cines.gui.signal.remove": "Remove traffic light",
 
   "cines.poi.no_node": "No road node nearby",
+  "cines.signal.no_node": "No road node nearby, stand closer",
   "cines.poi.type.house": "House",
   "cines.poi.type.office": "Office",
   "cines.poi.type.factory": "Factory",

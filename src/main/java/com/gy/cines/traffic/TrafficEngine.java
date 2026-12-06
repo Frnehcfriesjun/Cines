@@ -107,9 +107,6 @@ final class TrafficEngine {
     private volatile double signalGreenSeconds = TrafficSignals.GREEN_SECONDS;
     private volatile double signalYellowSeconds = TrafficSignals.YELLOW_SECONDS;
 
-    /** 没有单独配置的路口用的默认配置（绿灯 / 黄灯来自服务端配置） */
-    private volatile SignalConfig defaultSignal = SignalConfig.DEFAULT;
-
     private TrafficWorld world = TrafficWorld.EMPTY;
     private final Map<ResourceLocation, Dimension> dimensions = new LinkedHashMap<>();
 
@@ -195,15 +192,6 @@ final class TrafficEngine {
     void setSignalTiming(double greenSeconds, double yellowSeconds) {
         this.signalGreenSeconds = Math.max(1.0D, greenSeconds);
         this.signalYellowSeconds = Math.max(0.5D, yellowSeconds);
-        this.defaultSignal = new SignalConfig(
-                this.signalGreenSeconds,
-                this.signalYellowSeconds,
-                0.0D,
-                0.0D,
-                0.0D,
-                SignalConfig.DEFAULT.poleHeight(),
-                false
-        );
     }
 
     double signalGreenSeconds() {
@@ -823,7 +811,13 @@ final class TrafficEngine {
          * @return 需要停车时返回停车线所在的 t；不用停（绿灯 / 黄灯 / 不是路口 / 已经过线）返回 -1
          */
         private double signalStopT(Vehicle vehicle, double clock) {
-            if (!network.isIntersection(vehicle.lane.to())) {
+            Vec3 node = network.node(vehicle.lane.to());
+
+            // 只有玩家用信号灯配置器手动放过的节点才有红绿灯；
+            // 没放过灯的路口就是普通让行路口，不会莫名停车。
+            SignalConfig config = signals.get(SignalConfig.keyOf(node));
+
+            if (config == null) {
                 return -1.0D;
             }
 
@@ -837,13 +831,6 @@ final class TrafficEngine {
             if ((stopT - vehicle.t) * length > SIGNAL_LOOKAHEAD) {
                 return -1.0D;
             }
-
-            Vec3 node = network.node(vehicle.lane.to());
-
-            SignalConfig config = signals.getOrDefault(
-                    SignalConfig.keyOf(node),
-                    defaultSignal
-            );
 
             int state = TrafficSignals.state(
                     node,
