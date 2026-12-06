@@ -78,6 +78,19 @@ final class TrafficEngine {
     static final int WORK_DWELL_STEPS = 200;
     static final int INTEREST_DWELL_STEPS = 100;
 
+    /** 超车：前车小于这么近才考虑换道 */
+    static final double OVERTAKE_TRIGGER_GAP = 8.0D;
+
+    /** 换道时目标车道前后要空出多少（格） */
+    static final double OVERTAKE_CLEAR_AHEAD = 8.0D;
+    static final double OVERTAKE_CLEAR_BEHIND = 4.0D;
+
+    /** 换道后的冷却步数（40 步 = 2 秒），避免来回横跳 */
+    static final int LANE_CHANGE_COOLDOWN_STEPS = 40;
+
+    /** 离路口这么近就不再换道 */
+    static final double NO_OVERTAKE_DISTANCE = 3.0D;
+
     /** 到目的地后继续下一趟时，回住宅的概率 */
     static final double RETURN_HOME_CHANCE = 0.4D;
 
@@ -594,6 +607,9 @@ final class TrafficEngine {
 
             double length = vehicle.lane.length();
 
+            // 被前车挡住时尝试换到相邻车道超车
+            maybeOvertake(vehicle);
+
             // 道路限速优先：设了限速就按限速开，没设才用车辆自己的速度
             float roadLimit = vehicle.lane.line().speedLimit();
             double desired = roadLimit > 0.0F ? roadLimit : vehicle.cruiseSpeed;
@@ -864,9 +880,85 @@ final class TrafficEngine {
             return null;
         }
 
+        /**
+         * 被同车道前车挡住时，尝试换到相邻车道超车。
+         *
+         * 条件：这条路允许变道、多于 1 条车道、不在冷却里、前车够近、自己确实被压慢了、
+         * 目标车道前后留得出安全距离、离路口不是特别近。
+         */
+        private void maybeOvertake(Vehicle vehicle) {
+            if (vehicle.laneChangeCooldown > 0) {
+                vehicle.laneChangeCooldown--;
+                return;
+            }
+
+            TrafficNetwork.Lane current = vehicle.lane;
+            LineSegment line = current.line();
+
+            if (!line.laneChange() || line.lanesPerDirection() < 2) {
+                return;
+            }
+
+            if ((1.0D - vehicle.t) * current.length() < NO_OVERTAKE_DISTANCE) {
+                return;
+            }
+
+            double gap = gapAhead(vehicle);
+
+            // 前车还远、自己也没被压慢，就不用折腾
+            if (gap > OVERTAKE_TRIGGER_GAP || vehicle.speed > vehicle.cruiseSpeed * 0.9D) {
+                return;
+            }
+
+            for (int step = -1; step <= 1; step += 2) {
+                int index = current.laneIndex() + step;
+
+                if (index < 0 || index >= line.lanesPerDirection()) {
+                    continue;
+                }
+
+                TrafficNetwork.Lane target = lanesByKey.get(
+                        laneKey(line, current.forward(), index)
+                );
+
+                if (target == null || !isLaneClear(vehicle, target)) {
+                    continue;
+                }
+
+                vehicle.lane = target;
+                vehicle.laneChangeCooldown = LANE_CHANGE_COOLDOWN_STEPS;
+                return;
+            }
+        }
+
+        /** 目标车道在这个位置前后有没有车 */
+        private boolean isLaneClear(Vehicle vehicle, TrafficNetwork.Lane target) {
+            double length = target.length();
+
+            for (Vehicle other : vehicles) {
+                if (other == vehicle
+                        || !other.lane.line().id().equals(target.line().id())
+                        || other.lane.forward() != target.forward()
+                        || other.lane.laneIndex() != target.laneIndex()) {
+                    continue;
+                }
+
+                double ahead = (other.t - vehicle.t) * length;
+
+                if (ahead > 0.0D && ahead < OVERTAKE_CLEAR_AHEAD) {
+                    return false;
+                }
+
+                if (ahead < 0.0D && -ahead < OVERTAKE_CLEAR_BEHIND) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         /** 同一条路、同一条车道、同一方向上最近的前车距离；没有前车时返回正无穷 */
-        private double gapAhead(Vehicle vehicle) {
-            double length = vehicle.lane.length();
+        private double gapAhead(Vehicle vehicle) {            double length = vehicle.lane.length();
             double best = Double.MAX_VALUE;
 
             for (Vehicle other : vehicles) {
@@ -974,6 +1066,9 @@ final class TrafficEngine {
 
         /** 停进了哪个 POI（非 null 表示“停着”，不渲染、计入人数） */
         private UUID parkedPoi;
+
+        /** 换道冷却：> 0 时不考虑超车 */
+        private int laneChangeCooldown;
 
         private Vehicle(UUID id, TrafficNetwork.Lane lane, double t, double cruiseSpeed) {
             this.id = id;
