@@ -82,9 +82,10 @@ Cines 是一个 Minecraft NeoForge 模组，在游戏里做城市道路规划与
 - 道路画成真实世界宽度的连续四边形带子，弯道用 miter 接缝，避免外弯裂缝。
 - 路口用三角形补缝，两条颜色不同的道路之间渐变过渡。
 - 节点圆点 + 外环，只在手持任意 Cines 编辑物品时显示。
-- POI 画成朝向相机的圆形 billboard 图标。
+- POI 画成朝向相机的圆形徽标：圆底 + 描边 + 按类型画的小图案（房子 / 写字楼 / 工厂 / 菱形“其它” / 定位针），不看名字也能分出是什么 POI。
 - 拖拽预览、曲线编辑器预览用白色显示。
 - 超过 256 格的道路 / POI 不渲染；渲染数据来自 `ClientDataCache`，每帧不重新构建道路列表。
+- 编辑器设置（G）里新增两个只影响客户端的显示开关：**显示道路**、**显示交通**（`ClientDisplaySettings`），点了立即生效；关闭道路时连同箭头、路口补缝、节点圆点、信号灯一起隐藏，车辆单独由“显示交通”控制。
 - 车辆由服务端模拟后按维度下发（`TrafficStatePayload`，5Hz），客户端用 `ClientTrafficCache` 存快照，每辆车画成按行驶方向旋转的小盒子，颜色由车辆 UUID 决定。
 
 ### 3.7 交通车辆
@@ -103,7 +104,7 @@ Cines 是一个 Minecraft NeoForge 模组，在游戏里做城市道路规划与
 - 每辆车有一个巡航速度（按车型 5 ~ 12 格/秒）；快到路口时按转向角度限速（缓弯 8、直角 / 急弯 5），不会全速拐直角。
 - 客户端渲染：车身由车身、深色玻璃驾驶舱、车顶、四个轮子拼成（轿车约 1.7 × 0.85 格，货车更长更高），贴在路面上方 0.05 格；所有面正反都提交，绕序不会导致缺面。
 - 车灯：车头两盏暖白灯常亮，减速 / 停车时车尾两盏红灯，方向一眼能看出来。
-- 客户端对位置和朝向都做指数平滑：位置连续移动，拐弯时车头逐渐转过去，不会“啪”一下掉头。
+- 客户端对车辆做**两点插值**：服务端每 200ms 发一次位置，收到新位置后从“当前显示位置”匀速走到新位置，一个更新周期内走完，所以车是连续移动而不是一跳一跳；朝向也按最短弧插值。
 - **靠右行驶**：双向道路上车辆按行驶方向横向偏移 `宽度 × 0.25` 格，两个方向各占一侧，迎面不会叠在中线上。
 - `/cines traffic` 可以查看模拟是否在跑以及当前车辆数。
 
@@ -196,7 +197,7 @@ com.gy.cines
 | 手持道路管理器 + 按住右键拖动 | 放一条道路 |
 | 手持道路管理器 + 右键 + 左键拖动 | 批量放平行车道 |
 | 手持道路管理器 + `B` | 切换弯道向左 / 向右 |
-| 手持道路管理器 + `G` | 打开编辑器设置（新建道路默认值） |
+| 手持道路管理器 + `G` | 打开编辑器设置（新建道路默认值 / 显示道路 / 显示交通） |
 | 左键点道路 | 打开道路属性面板 |
 | 手持曲线编辑器 + 右键对准道路拖动 | 调整曲率 |
 | 手持道路删除器 + 点击道路 | 删除道路 |
@@ -266,6 +267,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 ## 8. 近期提交
 
 ```
+b209990 Interpolate vehicle motion between updates, add road/traffic display toggles and type icons for POIs
 b69c2dc Make residents stay about ten seconds at their workplace before driving home
 ad6bfdc Add POI residents with fixed workplaces and interest POIs, and make trips return home
 103f120 Spawn traffic from residential POIs, model cars properly and draw stop lines
