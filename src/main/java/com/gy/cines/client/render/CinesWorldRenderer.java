@@ -276,18 +276,38 @@ public final class CinesWorldRenderer {
 
                 renderSegment(consumer, matrix, line, line.color());
 
-                // 单向道路画一组箭头；双向道路按“两条单向车道”来画，两侧各一组、
-                // 分别指向自己那个方向，看起来就是并排的两条单行道
+                // 每条车道都画一组方向箭头，车道之间画虚线分隔
+                double laneWidth = line.laneWidth();
+                int perDirection = line.lanesPerDirection();
+                double halfWidth = line.width() / 2.0D;
+
                 if (line.isOneWay()) {
-                    renderDirectionArrows(consumer, matrix, line, 0.0D, false);
+                    for (int i = 0; i < perDirection; i++) {
+                        renderDirectionArrows(
+                                consumer, matrix, line,
+                                (i + 0.5D) * laneWidth - halfWidth,
+                                false
+                        );
+                    }
+
+                    for (int i = 1; i < perDirection; i++) {
+                        renderLaneDivider(consumer, matrix, line, -halfWidth + i * laneWidth);
+                    }
                 } else {
-                    double quarter = line.width() * 0.25D;
+                    for (int i = 0; i < perDirection; i++) {
+                        double offset = (i + 0.5D) * laneWidth;
 
-                    renderDirectionArrows(consumer, matrix, line, quarter, false);
-                    renderDirectionArrows(consumer, matrix, line, -quarter, true);
+                        renderDirectionArrows(consumer, matrix, line, offset, false);
+                        renderDirectionArrows(consumer, matrix, line, -offset, true);
+                    }
 
-                    // 双向路中间补一条虚线，两边的行车方向一眼能分开
-                    renderCenterDashes(consumer, matrix, line);
+                    // 中线（双向分隔）+ 每侧内部的车道分隔线
+                    renderLaneDivider(consumer, matrix, line, 0.0D);
+
+                    for (int i = 1; i < perDirection; i++) {
+                        renderLaneDivider(consumer, matrix, line, i * laneWidth);
+                        renderLaneDivider(consumer, matrix, line, -i * laneWidth);
+                    }
                 }
             }
         }
@@ -876,51 +896,54 @@ public final class CinesWorldRenderer {
         return luminance < ARROW_DARK_LUMINANCE ? 0xFFFFFFFF : 0xFF000000;
     }
 
-    // -------------------- 双向路中线 --------------------
+    // -------------------- 车道分隔虚线 --------------------
 
-    /** 中线虚线的长度、间隔、宽度（格） */
-    private static final double CENTER_DASH_LENGTH = 1.6D;
-    private static final double CENTER_DASH_GAP = 1.6D;
-    private static final double CENTER_DASH_HALF_WIDTH = 0.06D;
+    /** 分隔虚线的长度、间隔、宽度（格） */
+    private static final double LANE_DASH_LENGTH = 1.6D;
+    private static final double LANE_DASH_GAP = 1.6D;
+    private static final double LANE_DASH_HALF_WIDTH = 0.06D;
 
     /**
-     * 双向道路中间的白色 / 黑色虚线。
+     * 道路中间 / 车道之间的虚线。
+     *
+     * @param lateralOffset 相对道路中线的横向偏移：0 = 双向路中线，±车道宽 = 车道分隔线
      *
      * 颜色和箭头一样按路面亮度选（深色路面白线、浅色路面黑线），
      * 虚线沿真实曲线走，弯道上也是贴着路面的。
      */
-    private static void renderCenterDashes(
+    private static void renderLaneDivider(
             VertexConsumer consumer,
             Matrix4f matrix,
-            LineSegment line
+            LineSegment line,
+            double lateralOffset
     ) {
         double length = line.length();
 
-        if (length < CENTER_DASH_LENGTH + CENTER_DASH_GAP) {
+        if (length < LANE_DASH_LENGTH + LANE_DASH_GAP) {
             return;
         }
 
         int color = arrowColor(line.color());
-        double span = CENTER_DASH_LENGTH + CENTER_DASH_GAP;
-        double start = CENTER_DASH_GAP * 0.5D;
+        double span = LANE_DASH_LENGTH + LANE_DASH_GAP;
+        double start = LANE_DASH_GAP * 0.5D;
 
-        while (start + CENTER_DASH_LENGTH <= length) {
+        while (start + LANE_DASH_LENGTH <= length) {
             double t0 = start / length;
-            double t1 = (start + CENTER_DASH_LENGTH) / length;
+            double t1 = (start + LANE_DASH_LENGTH) / length;
 
             Vec3 normal0 = arrowNormal(line, t0);
             Vec3 normal1 = arrowNormal(line, t1);
 
             if (normal0 != null && normal1 != null) {
-                Vec3 p0 = arrowPoint(line, t0);
-                Vec3 p1 = arrowPoint(line, t1);
+                Vec3 p0 = arrowPoint(line, t0).add(normal0.scale(lateralOffset));
+                Vec3 p1 = arrowPoint(line, t1).add(normal1.scale(lateralOffset));
 
                 addQuadBothWays(
                         consumer, matrix,
-                        p0.add(normal0.scale(CENTER_DASH_HALF_WIDTH)),
-                        p0.subtract(normal0.scale(CENTER_DASH_HALF_WIDTH)),
-                        p1.subtract(normal1.scale(CENTER_DASH_HALF_WIDTH)),
-                        p1.add(normal1.scale(CENTER_DASH_HALF_WIDTH)),
+                        p0.add(normal0.scale(LANE_DASH_HALF_WIDTH)),
+                        p0.subtract(normal0.scale(LANE_DASH_HALF_WIDTH)),
+                        p1.subtract(normal1.scale(LANE_DASH_HALF_WIDTH)),
+                        p1.add(normal1.scale(LANE_DASH_HALF_WIDTH)),
                         color
                 );
             }

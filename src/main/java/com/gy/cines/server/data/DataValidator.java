@@ -67,6 +67,11 @@ public final class DataValidator {
             return "cines.edit.rejected.speed_limit";
         }
 
+        if (line.lanesPerDirection() < 1
+                || line.lanesPerDirection() > LineSegment.MAX_LANES_PER_DIRECTION) {
+            return "cines.edit.rejected.lanes";
+        }
+
         return null;
     }
 

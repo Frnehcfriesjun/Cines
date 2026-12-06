@@ -34,7 +34,8 @@ public record LineSegment(
         Direction direction,
         boolean laneChange,
         UUID id,
-        float speedLimit
+        float speedLimit,
+        int lanesPerDirection
 ) {
 
     /** 控制点离中点小于这个距离就算直线（平方值） */
@@ -54,6 +55,12 @@ public record LineSegment(
 
     /** 限速上限（格 / 秒） */
     public static final float MAX_SPEED_LIMIT = 64.0F;
+
+    /** 每个方向默认几条车道 */
+    public static final int DEFAULT_LANES_PER_DIRECTION = 1;
+
+    /** 每个方向最多几条车道 */
+    public static final int MAX_LANES_PER_DIRECTION = 8;
 
     /**
      * 行驶方向。
@@ -91,9 +98,31 @@ public record LineSegment(
         if (!Float.isFinite(speedLimit) || speedLimit < 0) {
             throw new IllegalArgumentException("Speed limit must be non negative and finite");
         }
+
+        if (lanesPerDirection < 1 || lanesPerDirection > MAX_LANES_PER_DIRECTION) {
+            throw new IllegalArgumentException("Lanes per direction must be 1.." + MAX_LANES_PER_DIRECTION);
+        }
     }
 
-    /** 不带限速的老构造：按默认值（0 = 不限速）创建 */
+    /** 不带车道数的老构造：每个方向 1 条车道 */
+    public LineSegment(
+            Vec3 start,
+            Vec3 end,
+            Vec3 curve,
+            float width,
+            int color,
+            Direction direction,
+            boolean laneChange,
+            UUID id,
+            float speedLimit
+    ) {
+        this(
+                start, end, curve, width, color, direction, laneChange, id,
+                speedLimit, DEFAULT_LANES_PER_DIRECTION
+        );
+    }
+
+    /** 不带限速 / 车道数的老构造：默认不限速、每方向 1 条车道 */
     public LineSegment(
             Vec3 start,
             Vec3 end,
@@ -104,10 +133,13 @@ public record LineSegment(
             boolean laneChange,
             UUID id
     ) {
-        this(start, end, curve, width, color, direction, laneChange, id, DEFAULT_SPEED_LIMIT);
+        this(
+                start, end, curve, width, color, direction, laneChange, id,
+                DEFAULT_SPEED_LIMIT, DEFAULT_LANES_PER_DIRECTION
+        );
     }
 
-    /** 不带方向 / 可变道 / 限速的道路：按默认值（双向、可变道、不限速）创建 */
+    /** 不带方向 / 可变道 / 限速 / 车道数的道路：按默认值创建 */
     public LineSegment(
             Vec3 start,
             Vec3 end,
@@ -117,15 +149,9 @@ public record LineSegment(
             UUID id
     ) {
         this(
-                start,
-                end,
-                curve,
-                width,
-                color,
-                DEFAULT_DIRECTION,
-                DEFAULT_LANE_CHANGE,
-                id,
-                DEFAULT_SPEED_LIMIT
+                start, end, curve, width, color,
+                DEFAULT_DIRECTION, DEFAULT_LANE_CHANGE, id,
+                DEFAULT_SPEED_LIMIT, DEFAULT_LANES_PER_DIRECTION
         );
     }
 
@@ -146,13 +172,26 @@ public record LineSegment(
                 DEFAULT_DIRECTION,
                 DEFAULT_LANE_CHANGE,
                 id,
-                DEFAULT_SPEED_LIMIT
+                DEFAULT_SPEED_LIMIT,
+                DEFAULT_LANES_PER_DIRECTION
         );
     }
 
     /** 这条路的限速（格 / 秒）；0 表示不限速 */
     public boolean hasSpeedLimit() {
         return speedLimit > 0.0F;
+    }
+
+    /** 每个方向实际分到的半幅宽度：双向路要除以 2，单向路整条都是一侧 */
+    public float halfRoadWidth() {
+        return isOneWay() ? width : width / 2.0F;
+    }
+
+    /** 一条车道有多宽：总宽 /（每方向车道数 × 方向数） */
+    public float laneWidth() {
+        int sides = isOneWay() ? 1 : 2;
+
+        return width / (lanesPerDirection * sides);
     }
 
     public Vec3 midpoint() {

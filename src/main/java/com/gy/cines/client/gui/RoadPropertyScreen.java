@@ -32,7 +32,7 @@ import net.minecraft.world.phys.Vec3;
 public final class RoadPropertyScreen {
 
     private static final int PANEL_WIDTH = 220;
-    private static final int PANEL_HEIGHT = 206;
+    private static final int PANEL_HEIGHT = 246;
     private static final int LABEL_WIDTH = 34;
     private static final int FIELD_WIDTH = 84;
 
@@ -140,6 +140,35 @@ public final class RoadPropertyScreen {
                 8 + LABEL_WIDTH, 98, FIELD_WIDTH, EditorGui.ROW_HEIGHT
         ));
 
+        // ----- 每方向车道数 / 车道宽度 -----
+        TextField lanesField = EditorGui.field(
+                String.valueOf(line.lanesPerDirection())
+        );
+        lanesField.setAnyString();
+
+        root.addChild(EditorGui.at(
+                EditorGui.text("cines.gui.road.lanes"),
+                8, 122, LABEL_WIDTH + 20, EditorGui.ROW_HEIGHT
+        ));
+        root.addChild(EditorGui.at(
+                lanesField,
+                8 + LABEL_WIDTH + 20, 120, FIELD_WIDTH - 20, EditorGui.ROW_HEIGHT
+        ));
+
+        TextField laneWidthField = EditorGui.field(
+                String.format("%.2f", line.laneWidth())
+        );
+        laneWidthField.setNumbersOnlyDouble(0.5D, 16.0D);
+
+        root.addChild(EditorGui.at(
+                EditorGui.text("cines.gui.road.lane_width"),
+                8, 142, LABEL_WIDTH + 20, EditorGui.ROW_HEIGHT
+        ));
+        root.addChild(EditorGui.at(
+                laneWidthField,
+                8 + LABEL_WIDTH + 20, 140, FIELD_WIDTH - 20, EditorGui.ROW_HEIGHT
+        ));
+
         // ----- 限速（0 = 不限速，车辆按自己的速度开） -----
         TextField speedField = EditorGui.field(
                 String.format("%.1f", line.speedLimit())
@@ -148,11 +177,11 @@ public final class RoadPropertyScreen {
 
         root.addChild(EditorGui.at(
                 EditorGui.text("cines.gui.road.speed_limit"),
-                8, 122, LABEL_WIDTH + 20, EditorGui.ROW_HEIGHT
+                8, 162, LABEL_WIDTH + 20, EditorGui.ROW_HEIGHT
         ));
         root.addChild(EditorGui.at(
                 speedField,
-                8 + LABEL_WIDTH + 20, 120, FIELD_WIDTH - 20, EditorGui.ROW_HEIGHT
+                8 + LABEL_WIDTH + 20, 160, FIELD_WIDTH - 20, EditorGui.ROW_HEIGHT
         ));
 
         // ----- 行驶方向（点击切换） -----
@@ -160,11 +189,11 @@ public final class RoadPropertyScreen {
 
         root.addChild(EditorGui.at(
                 EditorGui.text("cines.gui.road.direction"),
-                8, 142, LABEL_WIDTH, EditorGui.ROW_HEIGHT
+                8, 182, LABEL_WIDTH, EditorGui.ROW_HEIGHT
         ));
         root.addChild(EditorGui.at(
                 EditorGui.directionButton(oneWay),
-                8 + LABEL_WIDTH, 140, FIELD_WIDTH, EditorGui.ROW_HEIGHT
+                8 + LABEL_WIDTH, 180, FIELD_WIDTH, EditorGui.ROW_HEIGHT
         ));
 
         // ----- 可变道开关 -----
@@ -172,7 +201,7 @@ public final class RoadPropertyScreen {
 
         root.addChild(EditorGui.at(
                 EditorGui.toggleButton("cines.gui.road.lane_change", laneChange),
-                8, 160, PANEL_WIDTH - 16, 16
+                8, 200, PANEL_WIDTH - 16, 16
         ));
 
         // ----- 按钮 -----
@@ -181,21 +210,22 @@ public final class RoadPropertyScreen {
                         "cines.gui.road.save",
                         () -> save(
                                 line, widthField, colorField, curveField,
+                                lanesField, laneWidthField,
                                 speedField, oneWay, laneChange
                         )
                 ),
-                8, 182, 64, 16
+                8, 222, 64, 16
         ));
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.road.delete", () -> {
                     CinesClientRequests.removeLine(line.id());
                     close();
                 }),
-                78, 182, 64, 16
+                78, 222, 64, 16
         ));
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.road.close", RoadPropertyScreen::close),
-                148, 182, 64, 16
+                148, 222, 64, 16
         ));
 
         return root;
@@ -208,6 +238,8 @@ public final class RoadPropertyScreen {
             TextField widthField,
             TextField colorField,
             TextField curveField,
+            TextField lanesField,
+            TextField laneWidthField,
             TextField speedField,
             boolean[] oneWay,
             boolean[] laneChange
@@ -223,6 +255,26 @@ public final class RoadPropertyScreen {
         Vec3 curve = offset == null
                 ? original.curve()
                 : RoadNetwork.curveFor(original.start(), original.end(), offset);
+
+        int lanes = EditorGui.parseLanesPerDirection(
+                lanesField.getValue(),
+                original.lanesPerDirection()
+        );
+
+        float laneWidth = EditorGui.parseLaneWidth(
+                laneWidthField.getValue(),
+                original.laneWidth()
+        );
+
+        // 车道数 / 车道宽度改过时，总宽按 车道数 × 车道宽 × 方向数 重算
+        boolean lanesChanged = lanes != original.lanesPerDirection()
+                || Math.abs(laneWidth - original.laneWidth()) > 1.0E-3F;
+
+        if (lanesChanged) {
+            int directions = oneWay[0] ? 1 : 2;
+
+            width = lanes * laneWidth * directions;
+        }
 
         float speedLimit = EditorGui.parseSpeedLimit(
                 speedField.getValue(),
@@ -240,7 +292,8 @@ public final class RoadPropertyScreen {
                         : LineSegment.Direction.TWO_WAY,
                 laneChange[0],
                 original.id(),
-                speedLimit
+                speedLimit,
+                lanes
         );
 
         CinesClientRequests.updateLine(updated);

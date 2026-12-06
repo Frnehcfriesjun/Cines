@@ -305,7 +305,7 @@ final class TrafficEngine {
             this.residents = buildResidents(this.homes, this.destinations);
 
             for (TrafficNetwork.Lane lane : network.lanes()) {
-                lanesByKey.put(laneKey(lane.line(), lane.forward()), lane);
+                lanesByKey.put(laneKey(lane.line(), lane.forward(), lane.laneIndex()), lane);
             }
         }
 
@@ -383,14 +383,14 @@ final class TrafficEngine {
             return Math.min(roadTarget, residents.size());
         }
 
-        private String laneKey(LineSegment line, boolean forward) {
-            return line.id() + (forward ? "+" : "-");
+        private String laneKey(LineSegment line, boolean forward, int laneIndex) {
+            return line.id() + (forward ? "+" : "-") + "#" + laneIndex;
         }
 
         private void carryOver(Dimension old) {
             for (Vehicle vehicle : old.vehicles) {
                 TrafficNetwork.Lane lane = lanesByKey.get(
-                        laneKey(vehicle.lane.line(), vehicle.lane.forward())
+                        laneKey(vehicle.lane.line(), vehicle.lane.forward(), vehicle.lane.laneIndex())
                 );
 
                 if (lane == null) {
@@ -405,7 +405,7 @@ final class TrafficEngine {
 
                 for (TrafficNetwork.Lane oldLane : vehicle.route) {
                     TrafficNetwork.Lane mapped = lanesByKey.get(
-                            laneKey(oldLane.line(), oldLane.forward())
+                            laneKey(oldLane.line(), oldLane.forward(), oldLane.laneIndex())
                     );
 
                     if (mapped == null) {
@@ -864,7 +864,7 @@ final class TrafficEngine {
             return null;
         }
 
-        /** 同一条路、同一方向上最近的前车距离；没有前车时返回正无穷 */
+        /** 同一条路、同一条车道、同一方向上最近的前车距离；没有前车时返回正无穷 */
         private double gapAhead(Vehicle vehicle) {
             double length = vehicle.lane.length();
             double best = Double.MAX_VALUE;
@@ -872,7 +872,8 @@ final class TrafficEngine {
             for (Vehicle other : vehicles) {
                 if (other == vehicle
                         || !other.lane.line().id().equals(vehicle.lane.line().id())
-                        || other.lane.forward() != vehicle.lane.forward()) {
+                        || other.lane.forward() != vehicle.lane.forward()
+                        || other.lane.laneIndex() != vehicle.lane.laneIndex()) {
                     continue;
                 }
 

@@ -28,14 +28,23 @@ final class TrafficNetwork {
      *
      * 双向道路会被拆成两条单向车道（一条一个方向），各自向自己那一侧偏移
      * {@code lateralOffset}，所以一条车道永远不会同时跑两个方向的车。
+     * 一条路每个方向可以有多条车道，用 {@code laneIndex} 区分。
      *
      * @param line          对应的道路
      * @param forward       true = 从 start 走向 end，false = 从 end 走向 start
      * @param from          出发节点下标
      * @param to            到达节点下标
      * @param lateralOffset 相对道路中线的横向偏移（沿 +t 方向右手边为正）
+     * @param laneIndex     这个方向上的第几条车道（0 最靠中线）
      */
-    record Lane(LineSegment line, boolean forward, int from, int to, double lateralOffset) {
+    record Lane(
+            LineSegment line,
+            boolean forward,
+            int from,
+            int to,
+            double lateralOffset,
+            int laneIndex
+    ) {
 
         double length() {
             return Math.max(line.length(), 1.0E-4D);
@@ -82,7 +91,7 @@ final class TrafficNetwork {
 
         /** 反过来的同一条边（双向道路原地掉头）：换方向的同时换到另一侧车道 */
         Lane reversed() {
-            return new Lane(line, !forward, to, from, -lateralOffset);
+            return new Lane(line, !forward, to, from, -lateralOffset, laneIndex);
         }
     }
 
@@ -120,16 +129,28 @@ final class TrafficNetwork {
                 continue;
             }
 
-            // 一条双向道路拆成两条单向车道：各自靠右半幅，方向相反。
-            // 这样一条车道只跑一个方向，不会出现两个方向的车挤在同一条车道里。
-            // 单向道路本来就只有一条车道，居中走就行。
-            double halfLane = line.isOneWay() ? 0.0D : line.width() * 0.25D;
+            // 一条道路按 “每方向车道数 × 车道宽度” 拆成若干单向车道：
+            // 双向道路左右各占半幅，单向道路整条居中排列。
+            int perDirection = line.lanesPerDirection();
+            double laneWidth = line.laneWidth();
 
-            lanes.add(new Lane(line, true, from, to, halfLane));
+            if (line.isOneWay()) {
+                double half = line.width() / 2.0D;
 
-            // 单向道路不反向连边，车辆自然也不会逆行
-            if (!line.isOneWay()) {
-                lanes.add(new Lane(line, false, to, from, -halfLane));
+                for (int i = 0; i < perDirection; i++) {
+                    lanes.add(new Lane(
+                            line, true, from, to,
+                            (i + 0.5D) * laneWidth - half,
+                            i
+                    ));
+                }
+            } else {
+                for (int i = 0; i < perDirection; i++) {
+                    double offset = (i + 0.5D) * laneWidth;
+
+                    lanes.add(new Lane(line, true, from, to, offset, i));
+                    lanes.add(new Lane(line, false, to, from, -offset, i));
+                }
             }
         }
 
@@ -147,18 +168,39 @@ final class TrafficNetwork {
             Collections.sort(list, (a, b) -> a.line().id().compareTo(b.line().id()));
         }
 
-        // 一个节点连了 3 条以上不同的路才算路口；只是道路分段点（同一两条方向）
-        // 不算，否则每 8 格就会撞上一个“红绿灯”。
+        List<List<Lane>> incoming = new ArrayList<>(nodes.size());
+
+        for (int i = 0; i < nodes.size(); i++) {
+            incoming.add(new ArrayList<>(2));
+        }
+
+        for (Lane lane : lanes) {
+            incoming.get(lane.to()).add(lane);
+        }
+
+        // 节点上出现 3 个以上不同“来向”才算路口：
+        // 普通直路 / 弯道只有 2 个来向，T 字和十字才有 3、4 个。
         boolean[] intersections = new boolean[nodes.size()];
 
         for (int i = 0; i < nodes.size(); i++) {
-            java.util.Set<java.util.UUID> lineIds = new java.util.HashSet<>();
+            java.util.Set<Integer> groups = new java.util.HashSet<>();
 
-            for (Lane lane : outgoing.get(i)) {
-                lineIds.add(lane.line().id());
+            for (Lane lane : incoming.get(i)) {
+                Vec3 direction = lane.directionAt(0.99D);
+
+                if (direction.lengthSqr() < 1.0E-8D) {
+                    continue;
+                }
+
+                double yaw = Math.atan2(direction.x, direction.z);
+
+                groups.add(Math.floorMod(
+                        (int) Math.floor((yaw + Math.PI / 4.0D) / (Math.PI / 2.0D)),
+                        4
+                ));
             }
 
-            intersections[i] = lineIds.size() >= 3;
+            intersections[i] = groups.size() >= 3;
         }
 
         return new TrafficNetwork(

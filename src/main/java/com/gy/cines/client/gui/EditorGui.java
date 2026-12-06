@@ -238,6 +238,40 @@ public final class EditorGui {
     }
 
     /**
+     * 每个方向的车道数：1 ~ {@link com.gy.cines.data.LineSegment#MAX_LANES_PER_DIRECTION}，
+     * 非法时返回 fallback。
+     */
+    public static int parseLanesPerDirection(String raw, int fallback) {
+        try {
+            int lanes = Integer.parseInt(raw.trim());
+
+            if (lanes < 1
+                    || lanes > com.gy.cines.data.LineSegment.MAX_LANES_PER_DIRECTION) {
+                return fallback;
+            }
+
+            return lanes;
+        } catch (NumberFormatException ignored) {
+            return fallback;
+        }
+    }
+
+    /** 车道宽度：0.5 ~ 16 格，非法时返回 fallback */
+    public static float parseLaneWidth(String raw, float fallback) {
+        try {
+            float value = Float.parseFloat(raw.trim());
+
+            if (!Float.isFinite(value) || value < 0.5F || value > 16.0F) {
+                return fallback;
+            }
+
+            return value;
+        } catch (NumberFormatException ignored) {
+            return fallback;
+        }
+    }
+
+    /**
      * 道路限速：0 ~ {@link com.gy.cines.data.LineSegment#MAX_SPEED_LIMIT} 的浮点数，
      * 非法时返回 fallback（保留原来的限速）。
      */
