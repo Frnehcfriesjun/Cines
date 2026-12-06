@@ -1,5 +1,6 @@
 package com.gy.cines.server.data;
 
+import com.gy.cines.data.LineSegment;
 import com.gy.cines.item.RoadManager;
 import com.gy.cines.util.RoadUtil;
 import net.minecraft.nbt.CompoundTag;
@@ -21,6 +22,8 @@ public final class RoadEditSettings {
     private static final String COLOR_KEY = "cines.default_color";
     private static final String LANES_KEY = "cines.default_lanes";
     private static final String CENTER_LINE_KEY = "cines.default_center_line";
+    private static final String ONE_WAY_KEY = "cines.default_one_way";
+    private static final String LANE_CHANGE_KEY = "cines.default_lane_change";
 
     private RoadEditSettings() {
     }
@@ -57,12 +60,31 @@ public final class RoadEditSettings {
         return !data.contains(CENTER_LINE_KEY) || data.getBoolean(CENTER_LINE_KEY);
     }
 
+    /** 新建道路默认是不是单向；老存档没有这个键时默认双向 */
+    public static boolean isOneWay(Player player) {
+        CompoundTag data = player.getPersistentData();
+
+        return data.contains(ONE_WAY_KEY)
+                ? data.getBoolean(ONE_WAY_KEY)
+                : LineSegment.DEFAULT_DIRECTION == LineSegment.Direction.ONE_WAY;
+    }
+
+    /** 新建道路默认允不允许变道；老存档没有这个键时默认允许 */
+    public static boolean hasLaneChange(Player player) {
+        CompoundTag data = player.getPersistentData();
+
+        return !data.contains(LANE_CHANGE_KEY)
+                || data.getBoolean(LANE_CHANGE_KEY);
+    }
+
     public static void set(
             Player player,
             float width,
             int color,
             int lanesPerSide,
-            boolean centerLine
+            boolean centerLine,
+            boolean oneWay,
+            boolean laneChange
     ) {
         CompoundTag data = player.getPersistentData();
 
@@ -70,5 +92,7 @@ public final class RoadEditSettings {
         data.putInt(COLOR_KEY, color);
         data.putInt(LANES_KEY, lanesPerSide);
         data.putBoolean(CENTER_LINE_KEY, centerLine);
+        data.putBoolean(ONE_WAY_KEY, oneWay);
+        data.putBoolean(LANE_CHANGE_KEY, laneChange);
     }
 }

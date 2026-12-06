@@ -18,7 +18,12 @@ import java.util.UUID;
  * 不用在每处都重新推导方向；而 “弯曲程度” 是相对值，
  * 一旦端点移动就得跟着换算，容易出错。
  *
- * 老存档里没有 curveX/Y/Z 时，读档会把它当成中点，也就是直线，向后兼容。
+ * direction 是行驶方向：双向（默认）两端都能走，单向只能从 start 走向 end。
+ * laneChange 表示这条车道是否允许变道；寻路时只有两边都允许、且走向接近
+ * （夹角小于 20°）的相邻车道之间才会连出变道的边（见 PathGraph）。
+ *
+ * 老存档里没有 curveX/Y/Z 时，读档会把它当成中点，也就是直线，向后兼容；
+ * 没有方向 / 可变道字段时按默认值（双向、可变道）读入。
  */
 public record LineSegment(
         Vec3 start,
@@ -26,6 +31,8 @@ public record LineSegment(
         Vec3 curve,
         float width,
         int color,
+        Direction direction,
+        boolean laneChange,
         UUID id
 ) {
 
@@ -35,15 +42,65 @@ public record LineSegment(
     /** 估算弯道长度时切多少段；直线只取首尾两个点 */
     private static final int LENGTH_SAMPLES = 32;
 
+    /** 没有方向字段的老数据按双向读入 */
+    public static final Direction DEFAULT_DIRECTION = Direction.TWO_WAY;
+
+    /** 没有可变道字段的老数据，以及新建道路的默认值 */
+    public static final boolean DEFAULT_LANE_CHANGE = true;
+
+    /**
+     * 行驶方向。
+     *
+     * 方向看的是线段的 start（起点）和 end（终点）：单向道路只能从起点走向终点。
+     * 用名字序列化，和 POI 类型一样，新增枚举值时老存档也能安全读入。
+     */
+    public enum Direction {
+        TWO_WAY,
+        ONE_WAY;
+
+        /** 按名字找方向；读不出来时退成双向 */
+        public static Direction byName(String name) {
+            for (Direction direction : values()) {
+                if (direction.name().equals(name)) {
+                    return direction;
+                }
+            }
+
+            return TWO_WAY;
+        }
+    }
+
     public LineSegment {
         Objects.requireNonNull(start, "start");
         Objects.requireNonNull(end, "end");
         Objects.requireNonNull(curve, "curve");
+        Objects.requireNonNull(direction, "direction");
         Objects.requireNonNull(id, "id");
 
         if (!Float.isFinite(width) || width <= 0) {
             throw new IllegalArgumentException("Width must be positive and finite");
         }
+    }
+
+    /** 不带方向 / 可变道的道路：按默认值（双向、可变道）创建 */
+    public LineSegment(
+            Vec3 start,
+            Vec3 end,
+            Vec3 curve,
+            float width,
+            int color,
+            UUID id
+    ) {
+        this(
+                start,
+                end,
+                curve,
+                width,
+                color,
+                DEFAULT_DIRECTION,
+                DEFAULT_LANE_CHANGE,
+                id
+        );
     }
 
     /** 直线道路：控制点放在中点 */
@@ -60,6 +117,8 @@ public record LineSegment(
                 start.add(end).scale(0.5D),
                 width,
                 color,
+                DEFAULT_DIRECTION,
+                DEFAULT_LANE_CHANGE,
                 id
         );
     }
@@ -71,6 +130,11 @@ public record LineSegment(
     /** 是不是一条直线（控制点基本没离开中点） */
     public boolean isStraight() {
         return curve.distanceToSqr(midpoint()) <= STRAIGHT_EPSILON_SQR;
+    }
+
+    /** 单向道路只能从起点走向终点 */
+    public boolean isOneWay() {
+        return direction == Direction.ONE_WAY;
     }
 
     /**

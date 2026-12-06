@@ -39,6 +39,15 @@ public final class PoiPlacement {
     /** 同一个节点上已经有 POI 时，视为编辑它而不是再放一个 */
     private static final double SAME_POI_RADIUS = 0.75D;
 
+    /** POI 图标中心比道路高多少格，和 CinesWorldRenderer 保持一致 */
+    private static final double POI_ICON_HEIGHT = 0.9D;
+
+    /** 视线离图标中心多近算点中（格） */
+    private static final double POI_PICK_RADIUS = 0.6D;
+
+    /** 最远能点多远的 POI（格） */
+    private static final double POI_PICK_DISTANCE = 32.0D;
+
     private static boolean armed = true;
 
     private PoiPlacement() {
@@ -75,6 +84,16 @@ public final class PoiPlacement {
 
         Vec3 target = RoadPlacement.targetPoint(minecraft, 0.0D);
 
+        // 先看视线是不是直接落在某个 POI 图标上。
+        // 这条路不依赖道路节点：节点被删掉 / 移走后，POI 图标可能还留在这里，
+        // 只有这样才能点开它把它删掉，而不是变成永远碰不到的幽灵数据。
+        Poi picked = pickPoi(minecraft.player, target);
+
+        if (picked != null) {
+            PoiScreen.open(picked.position(), picked);
+            return;
+        }
+
         if (target == null) {
             return;
         }
@@ -92,6 +111,42 @@ public final class PoiPlacement {
 
         Vec3 position = graph.position(node);
         PoiScreen.open(position, findPoi(position));
+    }
+
+    /**
+     * 准星指着的最靠前的 POI 图标；没指着返回 null。
+     *
+     * @param target 准星碰到的第一个方块点；没有碰到方块时为 null。
+     *               有方块时只看到这个点为止，免得隔着墙选中后面的图标
+     */
+    private static Poi pickPoi(Player player, Vec3 target) {
+        Vec3 eye = player.getEyePosition();
+        Vec3 look = player.getViewVector(1.0F);
+        Poi best = null;
+        double bestAlong = target == null
+                ? POI_PICK_DISTANCE
+                : Math.min(POI_PICK_DISTANCE, eye.distanceTo(target) + 1.0D);
+
+        for (Poi poi : ClientDataCache.getPois()) {
+            Vec3 center = poi.position().add(0.0D, POI_ICON_HEIGHT, 0.0D);
+            Vec3 offset = center.subtract(eye);
+            double along = offset.dot(look);
+
+            if (along <= 0.0D || along > bestAlong) {
+                continue;
+            }
+
+            Vec3 closest = eye.add(look.scale(along));
+
+            if (closest.distanceTo(center) > POI_PICK_RADIUS) {
+                continue;
+            }
+
+            bestAlong = along;
+            best = poi;
+        }
+
+        return best;
     }
 
     /** 这个节点上已有的 POI；没有返回 null */

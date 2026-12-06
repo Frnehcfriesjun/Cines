@@ -141,7 +141,8 @@ public final class BatchRoadPlacement {
             return;
         }
 
-        List<LineSegment> segments = RoadUtil.lanes(
+        // 整组车道用同一套方向 / 可变道属性，来自编辑器设置（G）
+        List<LineSegment> segments = ClientEditDefaults.applyDefaults(RoadUtil.lanes(
                 start,
                 end,
                 ClientEditDefaults.getWidth(),
@@ -150,7 +151,7 @@ public final class BatchRoadPlacement {
                 LANE_SPACING,
                 ClientEditDefaults.hasCenterLine(),
                 ClientEditDefaults.isCurveRight()
-        );
+        ));
 
         if (segments.isEmpty()) {
             return;

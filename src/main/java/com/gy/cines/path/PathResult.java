@@ -49,6 +49,12 @@ public record PathResult(
         points.add(graph.position(nodes.get(0)));
 
         for (PathEdge edge : edges) {
+            // 变道边不是在道路上走，直接把目标节点接上，不要沿某条曲线采样
+            if (edge.laneChange()) {
+                points.add(graph.position(edge.target()));
+                continue;
+            }
+
             LineSegment line = edge.line();
             int samples = line.isStraight() ? 1 : CURVE_SAMPLES;
 

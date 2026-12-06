@@ -24,7 +24,7 @@ import net.minecraft.network.chat.Component;
 public final class EditSettingsScreen {
 
     private static final int PANEL_WIDTH = 200;
-    private static final int PANEL_HEIGHT = 150;
+    private static final int PANEL_HEIGHT = 178;
     private static final int LABEL_WIDTH = 32;
     private static final int FIELD_WIDTH = 90;
 
@@ -120,17 +120,36 @@ public final class EditSettingsScreen {
                 8, 90, 150, 16
         ));
 
+        // ----- 默认行驶方向（单向 / 双向） -----
+        boolean[] oneWay = {ClientEditDefaults.isOneWay()};
+
+        root.addChild(EditorGui.at(
+                EditorGui.directionButton(oneWay),
+                8, 110, 150, 16
+        ));
+
+        // ----- 默认是否可变道 -----
+        boolean[] laneChange = {ClientEditDefaults.hasLaneChange()};
+
+        root.addChild(EditorGui.at(
+                EditorGui.toggleButton("cines.gui.road.lane_change", laneChange),
+                8, 130, 150, 16
+        ));
+
         // ----- 按钮 -----
         root.addChild(EditorGui.at(
                 EditorGui.button(
                         "cines.gui.road.save",
-                        () -> save(widthField, colorField, lanesField, centerLine)
+                        () -> save(
+                                widthField, colorField, lanesField,
+                                centerLine, oneWay, laneChange
+                        )
                 ),
-                8, 118, 64, 16
+                8, 152, 64, 16
         ));
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.road.close", EditSettingsScreen::close),
-                78, 118, 64, 16
+                78, 152, 64, 16
         ));
 
         return root;
@@ -140,7 +159,9 @@ public final class EditSettingsScreen {
             TextField widthField,
             TextField colorField,
             TextField lanesField,
-            boolean[] centerLine
+            boolean[] centerLine,
+            boolean[] oneWay,
+            boolean[] laneChange
     ) {
         Float width = EditorGui.parseWidth(widthField.getValue());
 
@@ -159,8 +180,12 @@ public final class EditSettingsScreen {
         );
 
         // 本地先改，界面看起来立刻生效；服务端回传后会被覆盖成最终值
-        ClientEditDefaults.update(width, color, lanesPerSide, centerLine[0]);
-        CinesClientRequests.saveDefaultEdit(width, color, lanesPerSide, centerLine[0]);
+        ClientEditDefaults.update(
+                width, color, lanesPerSide, centerLine[0], oneWay[0], laneChange[0]
+        );
+        CinesClientRequests.saveDefaultEdit(
+                width, color, lanesPerSide, centerLine[0], oneWay[0], laneChange[0]
+        );
 
         close();
     }

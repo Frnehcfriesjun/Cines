@@ -126,6 +126,8 @@ public final class CurveEditorPlacement {
                 control,
                 selected.width(),
                 selected.color(),
+                selected.direction(),
+                selected.laneChange(),
                 selected.id()
         ));
     }
@@ -141,6 +143,8 @@ public final class CurveEditorPlacement {
                 control,
                 selected.width(),
                 selected.color(),
+                selected.direction(),
+                selected.laneChange(),
                 selected.id()
         );
 

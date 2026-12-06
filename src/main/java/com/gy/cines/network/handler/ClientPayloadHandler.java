@@ -25,7 +25,7 @@ public final class ClientPayloadHandler {
     }
 
 
-    /** 服务端下发的默认宽度 / 颜色 / 每侧车道数 */
+    /** 服务端下发的默认宽度 / 颜色 / 车道 / 方向 / 可变道 */
     public static void handleEditDefaultsSync(
             EditDefaultsSyncPayload payload,
             IPayloadContext context
@@ -34,7 +34,9 @@ public final class ClientPayloadHandler {
                 payload.width(),
                 payload.color(),
                 payload.lanesPerSide(),
-                payload.centerLine()
+                payload.centerLine(),
+                payload.oneWay(),
+                payload.laneChange()
         );
     }
 

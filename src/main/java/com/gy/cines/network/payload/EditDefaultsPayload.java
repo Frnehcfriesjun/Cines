@@ -18,7 +18,9 @@ public record EditDefaultsPayload(
         float width,
         int color,
         int lanesPerSide,
-        boolean centerLine
+        boolean centerLine,
+        boolean oneWay,
+        boolean laneChange
 ) implements CustomPacketPayload {
 
     public static final Type<EditDefaultsPayload> TYPE =
@@ -32,6 +34,8 @@ public record EditDefaultsPayload(
                     ByteBufCodecs.INT, EditDefaultsPayload::color,
                     ByteBufCodecs.INT, EditDefaultsPayload::lanesPerSide,
                     ByteBufCodecs.BOOL, EditDefaultsPayload::centerLine,
+                    ByteBufCodecs.BOOL, EditDefaultsPayload::oneWay,
+                    ByteBufCodecs.BOOL, EditDefaultsPayload::laneChange,
                     EditDefaultsPayload::new
             );
 

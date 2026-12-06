@@ -155,13 +155,14 @@ public final class RoadPlacement {
             return;
         }
 
-        List<LineSegment> route = RoadUtil.route(
+        // 方向 / 可变道属性来自编辑器设置（G），和宽度、颜色一样是 “新建道路的默认值”
+        List<LineSegment> route = ClientEditDefaults.applyDefaults(RoadUtil.route(
                 start,
                 end,
                 ClientEditDefaults.getWidth(),
                 ClientEditDefaults.getColor(),
                 ClientEditDefaults.isCurveRight()
-        );
+        ));
 
         if (route.isEmpty()) {
             return;

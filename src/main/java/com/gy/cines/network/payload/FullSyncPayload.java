@@ -47,15 +47,38 @@ public record FullSyncPayload(
                             Poi.Type.byName(ByteBufCodecs.STRING_UTF8.decode(buffer))
             );
 
+    private static final StreamCodec<ByteBuf, LineSegment.Direction> LINE_DIRECTION_CODEC =
+            StreamCodec.of(
+                    (buffer, direction) ->
+                            ByteBufCodecs.STRING_UTF8.encode(buffer, direction.name()),
+                    buffer ->
+                            LineSegment.Direction.byName(ByteBufCodecs.STRING_UTF8.decode(buffer))
+            );
+
+    // 线段有 8 个字段，超过 composite 的重载数量，所以手写编码 / 解码。
+    // 读写顺序必须和新 LineSegment 的参数顺序完全一致。
     public static final StreamCodec<ByteBuf, LineSegment> LINE_CODEC =
-            StreamCodec.composite(
-                    VEC3_CODEC, LineSegment::start,
-                    VEC3_CODEC, LineSegment::end,
-                    VEC3_CODEC, LineSegment::curve,
-                    ByteBufCodecs.FLOAT, LineSegment::width,
-                    ByteBufCodecs.INT, LineSegment::color,
-                    UUIDUtil.STREAM_CODEC, LineSegment::id,
-                    LineSegment::new
+            StreamCodec.of(
+                    (buffer, line) -> {
+                        VEC3_CODEC.encode(buffer, line.start());
+                        VEC3_CODEC.encode(buffer, line.end());
+                        VEC3_CODEC.encode(buffer, line.curve());
+                        ByteBufCodecs.FLOAT.encode(buffer, line.width());
+                        ByteBufCodecs.INT.encode(buffer, line.color());
+                        LINE_DIRECTION_CODEC.encode(buffer, line.direction());
+                        ByteBufCodecs.BOOL.encode(buffer, line.laneChange());
+                        UUIDUtil.STREAM_CODEC.encode(buffer, line.id());
+                    },
+                    buffer -> new LineSegment(
+                            VEC3_CODEC.decode(buffer),
+                            VEC3_CODEC.decode(buffer),
+                            VEC3_CODEC.decode(buffer),
+                            ByteBufCodecs.FLOAT.decode(buffer),
+                            ByteBufCodecs.INT.decode(buffer),
+                            LINE_DIRECTION_CODEC.decode(buffer),
+                            ByteBufCodecs.BOOL.decode(buffer),
+                            UUIDUtil.STREAM_CODEC.decode(buffer)
+                    )
             );
 
     public static final StreamCodec<ByteBuf, Poi> POI_CODEC =

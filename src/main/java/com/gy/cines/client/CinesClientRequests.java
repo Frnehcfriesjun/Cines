@@ -73,14 +73,18 @@ public final class CinesClientRequests {
 
     // -------------------- 编辑器设置 --------------------
 
-    /** 保存 “新建道路的默认宽度 / 颜色 / 每侧车道数 / 是否带中间线” */
+    /** 保存 “新建道路的默认宽度 / 颜色 / 每侧车道数 / 中间线 / 方向 / 可变道” */
     public static boolean saveDefaultEdit(
             float width,
             int color,
             int lanesPerSide,
-            boolean centerLine
+            boolean centerLine,
+            boolean oneWay,
+            boolean laneChange
     ) {
-        return send(new EditDefaultsPayload(width, color, lanesPerSide, centerLine));
+        return send(new EditDefaultsPayload(
+                width, color, lanesPerSide, centerLine, oneWay, laneChange
+        ));
     }
 
     // -------------------- 内部 --------------------

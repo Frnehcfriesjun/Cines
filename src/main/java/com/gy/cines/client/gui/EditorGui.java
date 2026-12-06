@@ -120,6 +120,36 @@ public final class EditorGui {
         return button;
     }
 
+    /**
+     * 行驶方向按钮：点一下在单向 / 双向之间切换，文字同步更新。
+     *
+     * 和开关一样用数组传值，因为点击回调是 lambda，需要能改到外部的状态。
+     */
+    public static Button directionButton(boolean[] oneWay) {
+        Button button = new Button();
+
+        button.style(style -> style.background(new ColorRectTexture(COLOR_BUTTON)));
+        setDirectionText(button, oneWay[0]);
+        button.setOnClick(event -> {
+            oneWay[0] = !oneWay[0];
+            setDirectionText(button, oneWay[0]);
+        });
+
+        return button;
+    }
+
+    private static void setDirectionText(Button button, boolean oneWay) {
+        button.setText(
+                Component.translatable("cines.gui.road.direction")
+                        .append(Component.literal(": "))
+                        .append(Component.translatable(
+                                oneWay
+                                        ? "cines.gui.road.one_way"
+                                        : "cines.gui.road.two_way"
+                        ))
+        );
+    }
+
     private static void setToggleText(Button button, String translationKey, boolean value) {
         button.setText(
                 Component.translatable(translationKey)

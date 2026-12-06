@@ -32,12 +32,14 @@ public final class ServerSyncHandler {
 
         PacketDistributor.sendToPlayer(player, payload);
 
-        // 顺带把玩家的默认宽度 / 颜色 / 每侧车道数同步过去，客户端界面用得到
+        // 顺带把玩家的默认宽度 / 颜色 / 车道 / 方向 / 可变道同步过去，客户端界面用得到
         PacketDistributor.sendToPlayer(player, new EditDefaultsSyncPayload(
                 RoadEditSettings.getWidth(player),
                 RoadEditSettings.getColor(player),
                 RoadEditSettings.getLanesPerSide(player),
-                RoadEditSettings.hasCenterLine(player)
+                RoadEditSettings.hasCenterLine(player),
+                RoadEditSettings.isOneWay(player),
+                RoadEditSettings.hasLaneChange(player)
         ));
     }
 

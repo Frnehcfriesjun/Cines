@@ -22,15 +22,17 @@ import net.minecraft.world.phys.Vec3;
  * 点保存 / 删除后调用 CinesClientRequests，服务端校验通过才会真正改，
  * 改完服务端广播回来，ClientDataCache 更新，渲染跟着变。
  *
- * 可编辑的三项：
+ * 可编辑的项：
  * - 宽度：道路粗细；
  * - 颜色：ARGB，前两位是透明度；
- * - 曲率：控制点相对中点的横向偏移，0 = 直线，正负 = 往两侧弯。
+ * - 曲率：控制点相对中点的横向偏移，0 = 直线，正负 = 往两侧弯；
+ * - 行驶方向：双向，或者只从起点走向终点的单向；
+ * - 可变道：寻路时能不能换到旁边同向的相邻车道。
  */
 public final class RoadPropertyScreen {
 
     private static final int PANEL_WIDTH = 220;
-    private static final int PANEL_HEIGHT = 140;
+    private static final int PANEL_HEIGHT = 182;
     private static final int LABEL_WIDTH = 34;
     private static final int FIELD_WIDTH = 84;
 
@@ -138,24 +140,47 @@ public final class RoadPropertyScreen {
                 8 + LABEL_WIDTH, 98, FIELD_WIDTH, EditorGui.ROW_HEIGHT
         ));
 
+        // ----- 行驶方向（点击切换） -----
+        boolean[] oneWay = {line.isOneWay()};
+
+        root.addChild(EditorGui.at(
+                EditorGui.text("cines.gui.road.direction"),
+                8, 120, LABEL_WIDTH, EditorGui.ROW_HEIGHT
+        ));
+        root.addChild(EditorGui.at(
+                EditorGui.directionButton(oneWay),
+                8 + LABEL_WIDTH, 118, FIELD_WIDTH, EditorGui.ROW_HEIGHT
+        ));
+
+        // ----- 可变道开关 -----
+        boolean[] laneChange = {line.laneChange()};
+
+        root.addChild(EditorGui.at(
+                EditorGui.toggleButton("cines.gui.road.lane_change", laneChange),
+                8, 138, PANEL_WIDTH - 16, 16
+        ));
+
         // ----- 按钮 -----
         root.addChild(EditorGui.at(
                 EditorGui.button(
                         "cines.gui.road.save",
-                        () -> save(line, widthField, colorField, curveField)
+                        () -> save(
+                                line, widthField, colorField, curveField,
+                                oneWay, laneChange
+                        )
                 ),
-                8, 120, 64, 16
+                8, 160, 64, 16
         ));
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.road.delete", () -> {
                     CinesClientRequests.removeLine(line.id());
                     close();
                 }),
-                78, 120, 64, 16
+                78, 160, 64, 16
         ));
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.road.close", RoadPropertyScreen::close),
-                148, 120, 64, 16
+                148, 160, 64, 16
         ));
 
         return root;
@@ -167,7 +192,9 @@ public final class RoadPropertyScreen {
             LineSegment original,
             TextField widthField,
             TextField colorField,
-            TextField curveField
+            TextField curveField,
+            boolean[] oneWay,
+            boolean[] laneChange
     ) {
         Float width = EditorGui.parseWidth(widthField.getValue());
 
@@ -187,6 +214,10 @@ public final class RoadPropertyScreen {
                 curve,
                 width,
                 EditorGui.parseColor(colorField.getValue(), original.color()),
+                oneWay[0]
+                        ? LineSegment.Direction.ONE_WAY
+                        : LineSegment.Direction.TWO_WAY,
+                laneChange[0],
                 original.id()
         );
 

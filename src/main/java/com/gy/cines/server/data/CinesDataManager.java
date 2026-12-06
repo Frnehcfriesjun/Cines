@@ -17,6 +17,7 @@ import com.gy.cines.util.RoadPicker;
 
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,9 @@ public class CinesDataManager extends SavedData {
 
     /** 拆分点离原有端点太近（曲线参数 0~1 的比例）就不拆，当作复用节点 */
     private static final double ENDPOINT_EPSILON = 0.02D;
+
+    /** POI 离某个道路端点小于这个距离，就算它还挂在节点上 */
+    private static final double POI_NODE_RADIUS = 1.0D;
 
     public static final Factory<CinesDataManager> FACTORY =
             new Factory<>(
@@ -196,11 +200,13 @@ public class CinesDataManager extends SavedData {
 
         LineSegment left = new LineSegment(
                 p0, splitPoint, leftControl,
-                original.width(), original.color(), UUID.randomUUID()
+                original.width(), original.color(),
+                original.direction(), original.laneChange(), UUID.randomUUID()
         );
         LineSegment right = new LineSegment(
                 splitPoint, p2, rightControl,
-                original.width(), original.color(), UUID.randomUUID()
+                original.width(), original.color(),
+                original.direction(), original.laneChange(), UUID.randomUUID()
         );
 
         lines.remove(original.id());
@@ -235,6 +241,7 @@ public class CinesDataManager extends SavedData {
                 id,
                 null
         );
+        removeOrphanPois(level);
         return true;
     }
 
@@ -251,6 +258,7 @@ public class CinesDataManager extends SavedData {
                 line.id(),
                 line
         );
+        removeOrphanPois(level);
         return true;
     }
 
@@ -311,6 +319,98 @@ public class CinesDataManager extends SavedData {
         return List.copyOf(pois.values());
     }
 
+    /**
+     * 删掉已经不属于任何道路端点的 POI，并同步给客户端。
+     *
+     * POI 是挂在道路节点上的（见 PoiPlacement）；节点所在的道路被删掉 / 移到别处后，
+     * 这个 POI 既不会出现在导航图里，也没法再用 POI 工具点开，留着只会变成幽灵数据。
+     * 所以每次线段变化后顺手清一遍。
+     */
+    private void removeOrphanPois(ServerLevel level) {
+        for (UUID id : orphanPoiIds()) {
+            removePoi(level, id);
+        }
+    }
+
+    /** 没有道路端点支撑的 POI 的 ID */
+    private List<UUID> orphanPoiIds() {
+        Map<NodeCell, List<Vec3>> nodes = endpointBuckets();
+        List<UUID> orphans = new ArrayList<>();
+
+        for (Poi poi : pois.values()) {
+            if (!hasEndpointNear(poi.position(), nodes)) {
+                orphans.add(poi.id());
+            }
+        }
+
+        return orphans;
+    }
+
+    /** 读档时用：直接丢掉孤儿 POI，这时还没有玩家在线，不需要广播 */
+    private void dropOrphanPois() {
+        Map<NodeCell, List<Vec3>> nodes = endpointBuckets();
+
+        pois.entrySet().removeIf(
+                entry -> !hasEndpointNear(entry.getValue().position(), nodes)
+        );
+    }
+
+    /** 把所有道路端点按 {@link #POI_NODE_RADIUS} 大小的格子分桶，避免 POI 和端点两两比较 */
+    private Map<NodeCell, List<Vec3>> endpointBuckets() {
+        Map<NodeCell, List<Vec3>> buckets = new HashMap<>();
+
+        for (LineSegment line : lines.values()) {
+            addEndpoint(buckets, line.start());
+            addEndpoint(buckets, line.end());
+        }
+
+        return buckets;
+    }
+
+    private static void addEndpoint(Map<NodeCell, List<Vec3>> buckets, Vec3 point) {
+        buckets.computeIfAbsent(NodeCell.of(point), ignored -> new ArrayList<>()).add(point);
+    }
+
+    /** 这个位置附近（同一个桶 + 相邻 26 个桶）有没有道路端点 */
+    private static boolean hasEndpointNear(Vec3 point, Map<NodeCell, List<Vec3>> buckets) {
+        NodeCell base = NodeCell.of(point);
+        double radiusSqr = POI_NODE_RADIUS * POI_NODE_RADIUS;
+
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    List<Vec3> bucket = buckets.get(
+                            new NodeCell(base.x() + dx, base.y() + dy, base.z() + dz)
+                    );
+
+                    if (bucket == null) {
+                        continue;
+                    }
+
+                    for (Vec3 endpoint : bucket) {
+                        if (endpoint.distanceToSqr(point) <= radiusSqr) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /** 端点分桶用的格子坐标 */
+    private record NodeCell(int x, int y, int z) {
+
+        static NodeCell of(Vec3 position) {
+            return new NodeCell(
+                    (int) Math.floor(position.x / POI_NODE_RADIUS),
+                    (int) Math.floor(position.y / POI_NODE_RADIUS),
+                    (int) Math.floor(position.z / POI_NODE_RADIUS)
+            );
+        }
+    }
+
     // -------------------- 序列化 --------------------
 
     @Override
@@ -334,6 +434,8 @@ public class CinesDataManager extends SavedData {
 
             entry.putFloat("width", line.width());
             entry.putInt("color", line.color());
+            entry.putString("direction", line.direction().name());
+            entry.putBoolean("laneChange", line.laneChange());
             entry.putUUID("id", line.id());
 
             lineList.add(entry);
@@ -402,12 +504,15 @@ public class CinesDataManager extends SavedData {
                         )
                         : start.add(end).scale(0.5D);
 
+                // 老存档没有方向 / 可变道字段：按双向、可变道读入
                 LineSegment line = new LineSegment(
                         start,
                         end,
                         curve,
                         entry.getFloat("width"),
                         entry.getInt("color"),
+                        LineSegment.Direction.byName(entry.getString("direction")),
+                        !entry.contains("laneChange") || entry.getBoolean("laneChange"),
                         entry.getUUID("id")
                 );
 
@@ -450,6 +555,9 @@ public class CinesDataManager extends SavedData {
                 // 跳过无效的 POI 数据
             }
         }
+
+        // 节点所在的道路已经没了的 POI 直接丢掉，不要留成点不开的幽灵 POI
+        manager.dropOrphanPois();
 
         return manager;
     }

@@ -1,7 +1,11 @@
 package com.gy.cines.client;
 
+import com.gy.cines.data.LineSegment;
 import com.gy.cines.item.RoadManager;
 import com.gy.cines.util.RoadUtil;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 客户端保存的 “默认宽度 / 颜色 / 每侧车道数”，只用于界面显示和批量预览。
@@ -15,6 +19,8 @@ public final class ClientEditDefaults {
     private static int color = RoadManager.DEFAULT_COLOR;
     private static int lanesPerSide = RoadUtil.DEFAULT_LANES_PER_SIDE;
     private static boolean centerLine = RoadUtil.DEFAULT_INCLUDE_CENTER_LINE;
+    private static boolean oneWay = LineSegment.DEFAULT_DIRECTION == LineSegment.Direction.ONE_WAY;
+    private static boolean laneChange = LineSegment.DEFAULT_LANE_CHANGE;
 
     /**
      * 弯道往哪边拐：true = 行进方向的右手边。
@@ -45,9 +51,46 @@ public final class ClientEditDefaults {
         return centerLine;
     }
 
+    /** 新建道路默认是不是单向（只能从起点走向终点） */
+    public static boolean isOneWay() {
+        return oneWay;
+    }
+
+    /** 新建道路默认允不允许变道 */
+    public static boolean hasLaneChange() {
+        return laneChange;
+    }
+
     /** 新建弯道是否往右手边弯 */
     public static boolean isCurveRight() {
         return curveRight;
+    }
+
+    /** 把默认的方向 / 可变道属性套到刚生成的线段上 */
+    public static LineSegment applyDefaults(LineSegment line) {
+        return new LineSegment(
+                line.start(),
+                line.end(),
+                line.curve(),
+                line.width(),
+                line.color(),
+                oneWay
+                        ? LineSegment.Direction.ONE_WAY
+                        : LineSegment.Direction.TWO_WAY,
+                laneChange,
+                line.id()
+        );
+    }
+
+    /** 整组车道一起套默认属性 */
+    public static List<LineSegment> applyDefaults(List<LineSegment> lines) {
+        List<LineSegment> result = new ArrayList<>(lines.size());
+
+        for (LineSegment line : lines) {
+            result.add(applyDefaults(line));
+        }
+
+        return List.copyOf(result);
     }
 
     /** 切换左右弯，返回切换后是不是右手边 */
@@ -61,12 +104,16 @@ public final class ClientEditDefaults {
             float newWidth,
             int newColor,
             int newLanesPerSide,
-            boolean newCenterLine
+            boolean newCenterLine,
+            boolean newOneWay,
+            boolean newLaneChange
     ) {
         width = newWidth;
         color = newColor;
         lanesPerSide = newLanesPerSide;
         centerLine = newCenterLine;
+        oneWay = newOneWay;
+        laneChange = newLaneChange;
     }
 
     public static void reset() {
@@ -74,5 +121,7 @@ public final class ClientEditDefaults {
         color = RoadManager.DEFAULT_COLOR;
         lanesPerSide = RoadUtil.DEFAULT_LANES_PER_SIDE;
         centerLine = RoadUtil.DEFAULT_INCLUDE_CENTER_LINE;
+        oneWay = LineSegment.DEFAULT_DIRECTION == LineSegment.Direction.ONE_WAY;
+        laneChange = LineSegment.DEFAULT_LANE_CHANGE;
     }
 }
