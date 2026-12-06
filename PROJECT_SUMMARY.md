@@ -94,7 +94,10 @@ Cines 是一个 Minecraft NeoForge 模组，在游戏里做城市道路规划与
 - **选路**：到终点时在路口的出边里挑走向最接近的一条，不原地掉头；单向道路走到断头就消失，双向道路到断头才掉头（停顿 8 步）。
 - 道路数据一改，路网重建：同一条线段上的车按线段 ID 保留，被删掉的路上的车立即移除。
 - **一条车道只跑一个方向**：双向道路在路网里被拆成两条单向车道（各占半幅、方向相反），单向道路只有一条居中车道；所以不会出现两个方向的车挤在同一条车道里。
+- 每辆车有一个 7 ~ 12 格/秒的巡航速度；快到路口时按转向角度限速（缓弯 8、直角 / 急弯 5），不会全速拐直角。
 - 客户端渲染：车身 1.8 × 0.9 × 0.7 格，贴在路面上方 0.05 格；四个侧面 + 车顶，正反两面都提交，绕序不会导致缺面。
+- 车灯：车头两盏暖白灯常亮，减速 / 停车时车尾两盏红灯，方向一眼能看出来。
+- 客户端对位置和朝向都做指数平滑：位置连续移动，拐弯时车头逐渐转过去，不会“啪”一下掉头。
 - **靠右行驶**：双向道路上车辆按行驶方向横向偏移 `宽度 × 0.25` 格，两个方向各占一侧，迎面不会叠在中线上。
 - 客户端把 5Hz 的车辆快照做指数平滑（`CinesWorldRenderer.smoothedVehiclePositions`），画面上车是连续移动的，不会一格一格跳。
 - `/cines traffic` 可以查看模拟是否在跑以及当前车辆数。
@@ -213,7 +216,7 @@ JAVA_HOME=/tmp/jdk sh ./gradlew runServer
 - `LaneChangeWidthTest`：7 项：7 格宽车道在 7 格 / 2 格间距下能变道、30 格间距不能；2 格宽车道在 3 格间距能、4 格不能；单向道路只有正向边；
 - `ArrowStyleTest`：10 项：深色路面白箭头、浅色路面黑箭头，以及路面颜色带透明度时箭头仍为不透明色；
 - `TrafficNetworkTest`：7 项：双向道路拆成两条方向相反、各偏半幅的单向车道（横向间隔 = 宽度 / 2），单向道路只有一条居中车道。
-- `TrafficEngineTest`：27 项：有路就生成车、车始终贴着路面、单向车不逆行、单向断头不会越攒越多、双向车靠右各占一侧、红灯时车停在路口前、密度 / 开关能控制车辆数、空世界不生成、删路后车立即消失；
+- `TrafficEngineTest`：29 项：有路就生成车、车始终贴着路面、单向车不逆行、单向断头不会越攒越多、双向车靠右各占一侧、红灯时车停在路口前、直角弯前会减速、密度 / 开关能控制车辆数、空世界不生成、删路后车立即消失；
 - `TrafficSignalsTest`：11 项：只有 3 条以上道路交汇才有灯（T 字 3 个、十字 4 个）、普通路段没有灯、对向同时同色、垂直方向不同时绿、一轮里红黄绿都会出现且结果确定。
 
 运行方式：
@@ -226,7 +229,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 ```
 
 当前状态：`compileJava` / `build` 通过（产物 `build/libs/cines-1.0.0.jar`）；`PathTest` 38 项、`RoadAttrTest` 12 项、
-`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficNetworkTest` 7 项、`TrafficEngineTest` 27 项、`TrafficSignalsTest` 11 项全部通过；中英文 lang JSON 校验通过。
+`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficNetworkTest` 7 项、`TrafficEngineTest` 29 项、`TrafficSignalsTest` 11 项全部通过；中英文 lang JSON 校验通过。
 
 ### 本机实测（2026-12-06）
 
@@ -253,6 +256,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 ## 8. 近期提交
 
 ```
+2905742 Slow vehicles for turns and add headlights, brake lights and heading smoothing
 aaec8d5 Draw traffic signal lamps as small cubes so they stay visible from above
 f51c2f3 Split two-way roads into two one-way lanes and draw arrows for each direction
 27f57f7 Make traffic density and the traffic toggle configurable, and brake for yellow lights
