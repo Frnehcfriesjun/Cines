@@ -312,6 +312,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 ## 8. 近期提交
 
 ```
+7fd2284 Place traffic lights manually and add a remove button to the signal UI
 51ae243 Keep queued cars from overlapping and give the signal tool a proper icon
 02dc3bd Let every traffic light be configured individually (phases and position)
 cb09c11 Fix the Not building crash by giving POI labels their own immediate buffer
