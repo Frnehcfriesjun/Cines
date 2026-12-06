@@ -1,6 +1,9 @@
 {
+  "itemGroup.cines": "Cines",
+
   "item.cines.road_manager": "Road Manager",
   "item.cines.curve_editor": "Curve Editor",
+  "item.cines.road_eraser": "Road Eraser",
 
   "key.categories.cines": "Cines",
   "key.cines.open_settings": "Open editor settings",

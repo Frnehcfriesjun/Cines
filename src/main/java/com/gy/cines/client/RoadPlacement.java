@@ -229,6 +229,10 @@ public final class RoadPlacement {
                 Mth.clamp(location.z, box.minZ, box.maxZ)
         );
 
-        return RoadNetwork.snap(point, ClientDataCache.getLines(), radius);
+        // 建路的端点先吸到方块中心，路中线才会压在方块中间而不是方块边上。
+        // radius == 0 是曲线编辑器的自由控制点，那里要保持能拖到任意位置。
+        Vec3 aligned = radius > 0.0D ? RoadUtil.blockCenter(point) : point;
+
+        return RoadNetwork.snap(aligned, ClientDataCache.getLines(), radius);
     }
 }

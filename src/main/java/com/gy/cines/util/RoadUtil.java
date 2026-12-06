@@ -84,23 +84,25 @@ public final class RoadUtil {
     }
 
     /**
-     * from -> to 的曲线骨架，端点取整数格角。
+     * from -> to 的曲线骨架，端点取方块中心。
      *
-     * 为什么端点要落在整数格角上？
-     * 车道是整条曲线沿法线平移出来的，只有端点对齐格角，
+     * 为什么端点要落在方块中心上？
+     * 车道中线和玩家脚下的方块中心对齐时，3 格宽的路正好压在一排方块中间；
+     * 落在格角上会横跨两排方块，看起来整体偏半格。
+     * 另外车道是整条曲线沿法线平移出来的，端点对齐同一个网格，
      * 平移后各车道的起点 / 终点才对得齐，不会出现“车道漂了半格”。
      *
      * 两个点在同一格时返回 null（没有可画的东西）。
      */
     public static Curve curve(Vec3 from, Vec3 to) {
-        return curveBetween(corner(from), corner(to));
+        return curveBetween(blockCenter(from), blockCenter(to));
     }
 
     /**
      * 由两个已经确定的端点算控制点，不再吸附到整格角。
      *
      * 单条拖拽用这个：端点可能已经吸到路口节点或者已有道路的中线上，
-     * 再向下取整会把接缝推开，于是路口就断开了。
+     * 再吸附一次会把接缝推开，于是路口就断开了。
      *
      * 两个点重合时返回 null。
      */
@@ -127,9 +129,17 @@ public final class RoadUtil {
         return new Curve(start, elbow, end);
     }
 
-    /** 把点吸到整数格角（x / z 向下取整，y 不变） */
-    public static Vec3 corner(Vec3 point) {
-        return new Vec3(Mth.floor(point.x), point.y, Mth.floor(point.z));
+    /**
+     * 把点吸到方块中心（x / z 向下取整后 + 0.5，y 不变）。
+     *
+     * 道路中线压在方块中心上，而不是压在方块边上，否则整条路看起来偏半格。
+     */
+    public static Vec3 blockCenter(Vec3 point) {
+        return new Vec3(
+                Mth.floor(point.x) + 0.5D,
+                point.y,
+                Mth.floor(point.z) + 0.5D
+        );
     }
 
     /**

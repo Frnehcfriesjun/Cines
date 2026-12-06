@@ -49,7 +49,7 @@ public final class ClientRoadInteractions {
      * 方块照样会被挖掉（取消只在创造模式里生效）。这个事件发生在发包之前，
      * 在这里取消才是真的拦住了破坏方块；顺便把挥手动画也关掉。
      *
-     * 右键全部吞掉：右键只用来拖拽（单条 / 批量 / 曲线），
+     * 右键全部吞掉：右键只用来拖拽（单条 / 批量 / 曲线）或删除道路，
      * 不触发物品使用，也就不会一直挥手。
      */
     @SubscribeEvent
@@ -65,8 +65,10 @@ public final class ClientRoadInteractions {
                 || player.getOffhandItem().is(ModItems.ROAD_MANAGER.get());
         boolean curveEditor = player.getMainHandItem().is(ModItems.CURVE_EDITOR.get())
                 || player.getOffhandItem().is(ModItems.CURVE_EDITOR.get());
+        boolean eraser = player.getMainHandItem().is(ModItems.ROAD_ERASER.get())
+                || player.getOffhandItem().is(ModItems.ROAD_ERASER.get());
 
-        if (!roadManager && !curveEditor) {
+        if (!roadManager && !curveEditor && !eraser) {
             return;
         }
 
@@ -135,7 +137,7 @@ public final class ClientRoadInteractions {
      * 手持编辑器时，右键只用来拖拽画路。
      *
      * 不拦的话，右键点箱子会把箱子打开、右键点泥土会放方块，
-     * 一边拖拽一边触发这些交互非常难受。
+     * 一边拖拽（或者点删除）一边触发这些交互非常难受。
      */
     @SubscribeEvent
     public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
@@ -143,7 +145,9 @@ public final class ClientRoadInteractions {
             return;
         }
 
-        if (!event.getItemStack().is(ModItems.ROAD_MANAGER.get())) {
+        if (!event.getItemStack().is(ModItems.ROAD_MANAGER.get())
+                && !event.getItemStack().is(ModItems.CURVE_EDITOR.get())
+                && !event.getItemStack().is(ModItems.ROAD_ERASER.get())) {
             return;
         }
 

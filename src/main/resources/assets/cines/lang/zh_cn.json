@@ -1,6 +1,9 @@
 {
+  "itemGroup.cines": "Cines",
+
   "item.cines.road_manager": "道路管理器",
   "item.cines.curve_editor": "曲线编辑器",
+  "item.cines.road_eraser": "道路删除器",
 
   "key.categories.cines": "Cines",
   "key.cines.open_settings": "打开编辑器设置",
