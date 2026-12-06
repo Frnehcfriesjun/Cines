@@ -39,8 +39,21 @@ import java.util.List;
 )
 public final class BatchRoadPlacement {
 
-    /** 每条车道之间的间距（格） */
-    public static final double LANE_SPACING = 2.0D;
+    /** 车道间距的下限（格）：宽度再窄，两条车道也不会完全叠在一起 */
+    private static final double MIN_LANE_SPACING = 0.5D;
+
+    /**
+     * 相邻车道中线之间的距离（格）：直接等于道路宽度，两条车道正好边缘相接。
+     *
+     * 以前这里固定写死 2 格，默认 3 格宽的车道就已经互相压掉一格；
+     * 把宽度调到 7 格想画大车道时，整组车道会叠成一坨，寻路那边虽然按宽度
+     * 放宽了变道距离，实际却看不出也走不出 “并排车道” 的样子。
+     * 现在间距跟着宽度走，宽车道并排时中心相距就是一个宽度，
+     * 变道距离（两条路半宽之和 + 余量）刚好覆盖，宽车道也能正常变道。
+     */
+    public static double laneSpacing() {
+        return Math.max(MIN_LANE_SPACING, ClientEditDefaults.getWidth());
+    }
 
     /** 批量模式的吸附半径：小一点，让车道落在整格上 */
     private static final double SNAP_RADIUS = 1.0D;
@@ -148,7 +161,7 @@ public final class BatchRoadPlacement {
                 ClientEditDefaults.getWidth(),
                 ClientEditDefaults.getColor(),
                 ClientEditDefaults.getLanesPerSide(),
-                LANE_SPACING,
+                laneSpacing(),
                 ClientEditDefaults.hasCenterLine(),
                 ClientEditDefaults.isCurveRight()
         ));
@@ -171,7 +184,7 @@ public final class BatchRoadPlacement {
                 ClientEditDefaults.getWidth(),
                 ClientEditDefaults.getColor(),
                 ClientEditDefaults.getLanesPerSide(),
-                LANE_SPACING,
+                laneSpacing(),
                 ClientEditDefaults.hasCenterLine(),
                 ClientEditDefaults.isCurveRight()
         ));

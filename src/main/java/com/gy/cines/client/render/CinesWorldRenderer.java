@@ -710,8 +710,13 @@ public final class CinesWorldRenderer {
         return tangent.lengthSqr() < 1.0E-7D ? null : perpendicular(tangent);
     }
 
-    /** 按路面颜色亮度选箭头颜色：深色路面白箭头，浅色路面黑箭头 */
-    private static int arrowColor(int roadColor) {
+    /**
+     * 按路面颜色亮度选箭头颜色：深色路面白箭头，浅色路面黑箭头。
+     *
+     * 包内可见是为了让 {@code ArrowStyleTest} 能在不启动游戏的情况下
+     * 直接验证 “深色 → 白 / 浅色 → 黑” 这条规则。
+     */
+    static int arrowColor(int roadColor) {
         double luminance = (
                 0.299D * ((roadColor >>> 16) & 0xFF)
                         + 0.587D * ((roadColor >>> 8) & 0xFF)
