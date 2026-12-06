@@ -102,9 +102,22 @@ Cines 是一个 Minecraft NeoForge 模组，在游戏里做城市道路规划与
 
 - 不单独存数据：一个节点连了 3 条以上不同的路就算路口，自动有信号灯；只是道路分段点（同一两条方向）不算，所以不会每 8 格冒出一个红绿灯。
 - 来向按 90° 分 4 组，对向（差 180°）同组：0、2 组绿 10 秒 → 黄 2 秒 → 1、3 组绿 10 秒 → 黄 2 秒，24 秒一轮。相位偏移由路口坐标哈希得到，相邻路口不会同时变灯。
-- 服务端 `TrafficEngine` 用同一个公式：红灯时在离路口 2 格的停车线前减速停住，绿灯 / 黄灯放行；车距 8 格内才开始按信号减速，不会整条路提前刹车。
+- 服务端 `TrafficEngine` 用同一个公式：红灯时在离路口 2 格的停车线前减速停住；黄灯时离停车线还有 3 格以上也停，已经贴近的直接通过；绿灯放行。车距 8 格内才开始按信号减速，不会整条路提前刹车。
 - 客户端用服务端随车辆快照发下来的模拟时钟算灯色，所以看到的灯和车的停走一致。
 - 渲染：每个能开进路口的来向（双向两端、单向只有终点）在路口右侧上方 1.4 格画一个朝向车流的灯面，红 / 黄 / 绿三色。
+
+### 3.9 交通配置
+
+服务端配置在 `serverconfig/cines-server.toml`（跟着存档走，`/reload` 或改完下一 tick 生效）：
+
+| 配置项 | 默认 | 说明 |
+| --- | --- | --- |
+| `traffic.enabled` | `true` | 交通总开关；关掉后已有车辆会在后续几步内清空 |
+| `traffic.densityPercent` | `100` | 车辆密度百分比，100 ≈ 每 45 格一辆；0 不生成，上限 400（每维度最多 96 辆） |
+
+- `TrafficManager` 每 tick 把这两个值同步给模拟线程，所以改配置不需要重启、也不需要重建世界。
+- 密度调低时多出来的车会逐步移除，不会一瞬间全部消失。
+- `/cines traffic` 会显示 `enabled`、`density` 与当前车辆数。
 
 ## 4. 架构概览
 
@@ -198,7 +211,7 @@ JAVA_HOME=/tmp/jdk sh ./gradlew runServer
 - `RoadAttrTest`：12 项单向、变道、宽度自适应变道检查；
 - `LaneChangeWidthTest`：7 项：7 格宽车道在 7 格 / 2 格间距下能变道、30 格间距不能；2 格宽车道在 3 格间距能、4 格不能；单向道路只有正向边；
 - `ArrowStyleTest`：10 项：深色路面白箭头、浅色路面黑箭头，以及路面颜色带透明度时箭头仍为不透明色；
-- `TrafficEngineTest`：22 项：有路就生成车、车始终贴着路面、单向车不逆行、单向断头不会越攒越多、双向车靠右各占一侧、红灯时车停在路口前、空世界不生成、删路后车立即消失；
+- `TrafficEngineTest`：27 项：有路就生成车、车始终贴着路面、单向车不逆行、单向断头不会越攒越多、双向车靠右各占一侧、红灯时车停在路口前、密度 / 开关能控制车辆数、空世界不生成、删路后车立即消失；
 - `TrafficSignalsTest`：11 项：只有 3 条以上道路交汇才有灯（T 字 3 个、十字 4 个）、普通路段没有灯、对向同时同色、垂直方向不同时绿、一轮里红黄绿都会出现且结果确定。
 
 运行方式：
@@ -211,7 +224,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 ```
 
 当前状态：`compileJava` / `build` 通过（产物 `build/libs/cines-1.0.0.jar`）；`PathTest` 38 项、`RoadAttrTest` 12 项、
-`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficEngineTest` 22 项、`TrafficSignalsTest` 11 项全部通过；中英文 lang JSON 校验通过。
+`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficEngineTest` 27 项、`TrafficSignalsTest` 11 项全部通过；中英文 lang JSON 校验通过。
 
 ## 7. 已知限制 / 待办
 
@@ -227,6 +240,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 ## 8. 近期提交
 
 ```
+27f57f7 Make traffic density and the traffic toggle configurable, and brake for yellow lights
 b7cbd7e Add automatic traffic lights at intersections and make vehicles stop at red
 793f878 Fix reverse-direction headings, keep two-way traffic on its own side, smooth vehicle motion
 54c212c Simulate traffic vehicles server-side and render them on the client
