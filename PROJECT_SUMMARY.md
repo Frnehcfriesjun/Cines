@@ -93,6 +93,8 @@ Cines 是一个 Minecraft NeoForge 模组，在游戏里做城市道路规划与
 - **选路**：到终点时在路口的出边里挑走向最接近的一条，不原地掉头；单向道路走到断头就消失，双向道路到断头才掉头（停顿 8 步）。
 - 道路数据一改，路网重建：同一条线段上的车按线段 ID 保留，被删掉的路上的车立即移除。
 - 客户端渲染：车身 1.8 × 0.9 × 0.7 格，贴在路面上方 0.05 格；四个侧面 + 车顶，正反两面都提交，绕序不会导致缺面。
+- **靠右行驶**：双向道路上车辆按行驶方向横向偏移 `宽度 × 0.25` 格，两个方向各占一侧，迎面不会叠在中线上。
+- 客户端把 5Hz 的车辆快照做指数平滑（`CinesWorldRenderer.smoothedVehiclePositions`），画面上车是连续移动的，不会一格一格跳。
 - `/cines traffic` 可以查看模拟是否在跑以及当前车辆数。
 
 ## 4. 架构概览
@@ -186,7 +188,7 @@ JAVA_HOME=/tmp/jdk sh ./gradlew runServer
 - `RoadAttrTest`：12 项单向、变道、宽度自适应变道检查；
 - `LaneChangeWidthTest`：7 项：7 格宽车道在 7 格 / 2 格间距下能变道、30 格间距不能；2 格宽车道在 3 格间距能、4 格不能；单向道路只有正向边；
 - `ArrowStyleTest`：10 项：深色路面白箭头、浅色路面黑箭头，以及路面颜色带透明度时箭头仍为不透明色；
-- `TrafficEngineTest`：18 项：有路就生成车、车始终贴着路面、单向车不逆行、单向断头不会越攒越多、空世界不生成、删路后车立即消失。
+- `TrafficEngineTest`：20 项：有路就生成车、车始终贴着路面、单向车不逆行、单向断头不会越攒越多、双向车靠右各占一侧、空世界不生成、删路后车立即消失。
 
 运行方式：
 
@@ -198,12 +200,13 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 ```
 
 当前状态：`compileJava` / `build` 通过（产物 `build/libs/cines-1.0.0.jar`）；`PathTest` 38 项、`RoadAttrTest` 12 项、
-`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficEngineTest` 18 项全部通过；中英文 lang JSON 校验通过。
+`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficEngineTest` 20 项全部通过；中英文 lang JSON 校验通过。
 
 ## 7. 已知限制 / 待办
 
 - 还没有红绿灯、车道级编号（车辆走的是道路中线，不是某一侧的具体车道）和避让行人的逻辑。
-- 客户端每 100ms 才收到一次车辆位置，快速移动时会有轻微跳动，没有做插值。
+- 客户端每 4 tick 才收到一次车辆位置，靠指数平滑追上去：正常情况看不出来，卡顿时会短暂落后于服务端位置。
+- 双向道路上的车只按靠右偏移分两侧，没有真正按车道编号排队（并排的多条车道不会用上）。
 - 变道只在道路分段端点生效（默认 8 格一段），段中间不能换道。
 - 单向道路不禁止玩家逆向行驶，只在寻路 / 导航与交通模拟时生效。
 - 道路渲染使用 `RenderType.DEBUG_QUADS`，Veil 依赖已引入但尚未用于自定义着色器。
@@ -213,6 +216,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 ## 8. 近期提交
 
 ```
+793f878 Fix reverse-direction headings, keep two-way traffic on its own side, smooth vehicle motion
 54c212c Simulate traffic vehicles server-side and render them on the client
 e5b0045 Make batch lane spacing follow road width so wide lanes can change lanes
 2e36434 Make lane-change range follow road width and draw one-way arrows.
