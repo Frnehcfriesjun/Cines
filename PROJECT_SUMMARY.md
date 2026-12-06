@@ -310,6 +310,10 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 ## 8. 近期提交
 
 ```
+02dc3bd Let every traffic light be configured individually (phases and position)
+cb09c11 Fix the Not building crash by giving POI labels their own immediate buffer
+d6e126f Add a README for testers with install steps, controls and configs
+f5ad899 Document overtaking
 6765a93 Let vehicles overtake by changing to a clear adjacent lane
 6f2910d Give every road configurable lanes per direction and lane width
 4131337 Allow up to eight lanes per side and give roads an editable speed limit
