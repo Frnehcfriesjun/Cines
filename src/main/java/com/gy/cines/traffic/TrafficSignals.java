@@ -36,6 +36,9 @@ public final class TrafficSignals {
     public static final int YELLOW = 1;
     public static final int GREEN = 2;
 
+    /** 红灯时停在离路口多远的地方（格），客户端画停止线也用这个值 */
+    public static final double STOP_DISTANCE = 2.0D;
+
     /** 坐标量化：和 RoadNetwork / TrafficNetwork 一致 */
     private static final double QUANTIZE = 100.0D;
 
@@ -45,10 +48,19 @@ public final class TrafficSignals {
     /**
      * 一个来向的信号灯。
      *
-     * @param node     路口位置（画灯的位置）
-     * @param approach 车辆“朝路口开”的方向（单位向量）
+     * @param node          路口位置（画灯的位置）
+     * @param approach      车辆“朝路口开”的方向（单位向量）
+     * @param halfWidth     这个来向的停止线半长（格）
+     * @param lateralOffset 车道中心相对道路中线的横向偏移（沿来向右手边为正）
+     * @param roadColor     路面颜色，客户端用它挑停止线的深浅
      */
-    public record Lamp(Vec3 node, Vec3 approach) {
+    public record Lamp(
+            Vec3 node,
+            Vec3 approach,
+            float halfWidth,
+            double lateralOffset,
+            int roadColor
+    ) {
     }
 
     /** 某个路口、某个来向在 {@code timeSeconds} 时的灯色 */
@@ -93,12 +105,18 @@ public final class TrafficSignals {
         List<Lamp> result = new ArrayList<>();
 
         for (LineSegment line : lines) {
-            // 终点总能开进来
+            // 终止总能开进来；双向道路一条路拆成两条半幅车道，所以停止线只占半幅
             if (isIntersection(linesByNode, line.end())) {
                 Vec3 approach = tangent(line, 1.0D);
 
                 if (approach.lengthSqr() > 1.0E-8D) {
-                    result.add(new Lamp(line.end(), approach));
+                    result.add(new Lamp(
+                            line.end(),
+                            approach,
+                            line.isOneWay() ? line.width() / 2.0F : line.width() / 4.0F,
+                            line.isOneWay() ? 0.0D : line.width() * 0.25D,
+                            line.color()
+                    ));
                 }
             }
 
@@ -107,7 +125,13 @@ public final class TrafficSignals {
                 Vec3 approach = tangent(line, 0.0D).scale(-1.0D);
 
                 if (approach.lengthSqr() > 1.0E-8D) {
-                    result.add(new Lamp(line.start(), approach));
+                    result.add(new Lamp(
+                            line.start(),
+                            approach,
+                            line.width() / 4.0F,
+                            -line.width() * 0.25D,
+                            line.color()
+                    ));
                 }
             }
         }

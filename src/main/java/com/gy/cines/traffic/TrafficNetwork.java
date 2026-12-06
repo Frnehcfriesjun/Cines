@@ -214,6 +214,92 @@ final class TrafficNetwork {
         return lanes;
     }
 
+    /** 离这个点最近的节点；没有节点时返回 -1 */
+    int nearestNode(Vec3 point) {
+        int best = -1;
+        double bestDistance = Double.MAX_VALUE;
+
+        for (int i = 0; i < nodes.size(); i++) {
+            double distance = nodes.get(i).distanceTo(point);
+
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = i;
+            }
+        }
+
+        return best;
+    }
+
+    /**
+     * 从 {@code from} 到 {@code to} 的最短路线（按曲线长度），返回依次要走的车道。
+     *
+     * 不可达时返回空列表。每次生成“上班 / 回家”的车时算一次，规模在几千条路以内
+     * （节点数万级）也只是毫秒级。
+     */
+    List<Lane> route(int from, int to) {
+        if (from < 0 || to < 0 || from >= nodes.size() || to >= nodes.size() || from == to) {
+            return List.of();
+        }
+
+        double[] best = new double[nodes.size()];
+        Lane[] via = new Lane[nodes.size()];
+        java.util.Arrays.fill(best, Double.MAX_VALUE);
+
+        java.util.PriorityQueue<Step> queue = new java.util.PriorityQueue<>(
+                java.util.Comparator.comparingDouble(Step::cost)
+        );
+
+        best[from] = 0.0D;
+        queue.add(new Step(from, 0.0D));
+
+        while (!queue.isEmpty()) {
+            Step step = queue.poll();
+
+            if (step.cost() > best[step.node()]) {
+                continue;
+            }
+
+            if (step.node() == to) {
+                break;
+            }
+
+            for (Lane lane : outgoing(step.node())) {
+                double next = step.cost() + lane.length();
+
+                if (next < best[lane.to()]) {
+                    best[lane.to()] = next;
+                    via[lane.to()] = lane;
+                    queue.add(new Step(lane.to(), next));
+                }
+            }
+        }
+
+        if (via[to] == null) {
+            return List.of();
+        }
+
+        java.util.LinkedList<Lane> path = new java.util.LinkedList<>();
+        int node = to;
+
+        while (node != from) {
+            Lane lane = via[node];
+
+            if (lane == null) {
+                return List.of();
+            }
+
+            path.addFirst(lane);
+            node = lane.from();
+        }
+
+        return List.copyOf(path);
+    }
+
+    /** Dijkstra 用的队列元素 */
+    private record Step(int node, double cost) {
+    }
+
     /** 路网总长（格）：双向道路算两遍，用来决定要生成多少辆车 */
     double totalLength() {
         double total = 0.0D;

@@ -176,17 +176,16 @@ public final class CinesWorldRenderer {
 
     // ----- 交通车辆 -----
 
-    /** 车身长度 / 宽度 / 高度（格） */
-    private static final double VEHICLE_LENGTH = 1.8D;
-    private static final double VEHICLE_WIDTH = 0.9D;
-    private static final double VEHICLE_HEIGHT = 0.7D;
-
     /** 车身比路面再抬高一点，不会陷进路面 */
     private static final double VEHICLE_LIFT = 0.05D;
 
     /** 车灯颜色：暖白前灯 / 红色刹车灯 */
     private static final int HEADLIGHT_COLOR = 0xFFFFF2B0;
     private static final int BRAKE_LIGHT_COLOR = 0xFFFF2A2A;
+
+    /** 驾驶舱玻璃与轮胎的颜色 */
+    private static final int GLASS_COLOR = 0xFF263238;
+    private static final int WHEEL_COLOR = 0xFF1B1B1B;
 
     /** 车辆配色：按 UUID 哈希从这里面挑一个，同一辆车颜色永远一样 */
     private static final int[] VEHICLE_COLORS = {
@@ -875,50 +874,62 @@ public final class CinesWorldRenderer {
         }
 
         Vec3 side = new Vec3(-forward.z, 0.0D, forward.x);
+        Vec3 up = new Vec3(0.0D, 1.0D, 0.0D);
         Vec3 base = position.add(0.0D, VEHICLE_LIFT, 0.0D);
-
-        Vec3 halfLength = forward.scale(VEHICLE_LENGTH / 2.0D);
-        Vec3 halfWidth = side.scale(VEHICLE_WIDTH / 2.0D);
-        Vec3 up = new Vec3(0.0D, VEHICLE_HEIGHT, 0.0D);
-
-        Vec3[] bottom = {
-                base.subtract(halfLength).subtract(halfWidth),
-                base.add(halfLength).subtract(halfWidth),
-                base.add(halfLength).add(halfWidth),
-                base.subtract(halfLength).add(halfWidth)
-        };
-
-        Vec3[] top = new Vec3[4];
-
-        for (int i = 0; i < 4; i++) {
-            top[i] = bottom[i].add(up);
-        }
 
         int body = vehicleColor(vehicle.id());
         int roof = brighten(body);
 
-        // 四个侧面；两面都画，免得绕序和剔除方向不一致时车身缺面
-        for (int i = 0; i < 4; i++) {
-            int next = (i + 1) % 4;
+        // 车身：下半截
+        addOrientedBox(
+                consumer, matrix,
+                base.add(0.0D, 0.30D, 0.0D),
+                forward, side, up,
+                0.85D, 0.42D, 0.22D,
+                body
+        );
 
-            addQuadBothWays(
-                    consumer, matrix,
-                    bottom[i], top[i], top[next], bottom[next],
-                    body
-            );
+        // 驾驶舱：深色玻璃，稍微靠后一点
+        addOrientedBox(
+                consumer, matrix,
+                base.add(0.0D, 0.60D, 0.0D).subtract(forward.scale(0.06D)),
+                forward, side, up,
+                0.42D, 0.36D, 0.15D,
+                GLASS_COLOR
+        );
+
+        // 车顶：一圈车身色，看起来是有顶的车而不是纯盒子
+        addOrientedBox(
+                consumer, matrix,
+                base.add(0.0D, 0.73D, 0.0D).subtract(forward.scale(0.06D)),
+                forward, side, up,
+                0.34D, 0.30D, 0.03D,
+                roof
+        );
+
+        // 四个轮子
+        for (int front = -1; front <= 1; front += 2) {
+            for (int left = -1; left <= 1; left += 2) {
+                Vec3 wheel = base.add(0.0D, 0.17D, 0.0D)
+                        .add(forward.scale(0.52D * front))
+                        .add(side.scale(0.44D * left));
+
+                addOrientedBox(
+                        consumer, matrix,
+                        wheel,
+                        forward, side, up,
+                        0.14D, 0.09D, 0.13D,
+                        WHEEL_COLOR
+                );
+            }
         }
 
-        addQuadBothWays(consumer, matrix, top[0], top[1], top[2], top[3], roof);
-
         // 车灯：车头两盏暖白灯常亮，减速 / 停车时车尾两盏红灯
-        Vec3 lightHalfSide = side.scale(0.08D);
-        Vec3 lightHalfUp = new Vec3(0.0D, 0.07D, 0.0D);
-        double lightY = 0.34D;
+        Vec3 lightHalfSide = side.scale(0.07D);
+        Vec3 lightHalfUp = new Vec3(0.0D, 0.06D, 0.0D);
 
-        Vec3 frontFace = base.add(forward.scale(VEHICLE_LENGTH / 2.0D + 0.02D))
-                .add(0.0D, lightY - VEHICLE_LIFT, 0.0D);
-        Vec3 rearFace = base.subtract(forward.scale(VEHICLE_LENGTH / 2.0D + 0.02D))
-                .add(0.0D, lightY - VEHICLE_LIFT, 0.0D);
+        Vec3 frontFace = base.add(forward.scale(0.88D)).add(0.0D, 0.34D, 0.0D);
+        Vec3 rearFace = base.subtract(forward.scale(0.88D)).add(0.0D, 0.34D, 0.0D);
 
         for (int sideSign = -1; sideSign <= 1; sideSign += 2) {
             Vec3 offset = side.scale(0.22D * sideSign);
@@ -937,6 +948,43 @@ public final class CinesWorldRenderer {
                 );
             }
         }
+    }
+
+    /** 有朝向的长方体：车身、驾驶舱、轮子都用它拼 */
+    private static void addOrientedBox(
+            VertexConsumer consumer,
+            Matrix4f matrix,
+            Vec3 center,
+            Vec3 forward,
+            Vec3 side,
+            Vec3 up,
+            double halfLength,
+            double halfWidth,
+            double halfHeight,
+            int color
+    ) {
+        Vec3 l = forward.scale(halfLength);
+        Vec3 w = side.scale(halfWidth);
+        Vec3 h = up.scale(halfHeight);
+
+        Vec3 p000 = center.subtract(l).subtract(w).subtract(h);
+        Vec3 p100 = center.add(l).subtract(w).subtract(h);
+        Vec3 p110 = center.add(l).add(w).subtract(h);
+        Vec3 p010 = center.subtract(l).add(w).subtract(h);
+        Vec3 p001 = center.subtract(l).subtract(w).add(h);
+        Vec3 p101 = center.add(l).subtract(w).add(h);
+        Vec3 p111 = center.add(l).add(w).add(h);
+        Vec3 p011 = center.subtract(l).add(w).add(h);
+
+        // 前 / 后
+        addQuadBothWays(consumer, matrix, p000, p010, p011, p001, color);
+        addQuadBothWays(consumer, matrix, p100, p110, p111, p101, color);
+        // 左 / 右
+        addQuadBothWays(consumer, matrix, p000, p100, p101, p001, color);
+        addQuadBothWays(consumer, matrix, p010, p110, p111, p011, color);
+        // 下 / 上
+        addQuadBothWays(consumer, matrix, p000, p100, p110, p010, color);
+        addQuadBothWays(consumer, matrix, p001, p101, p111, p011, color);
     }
 
     /** 车灯：一个很小的矩形面 */
@@ -995,26 +1043,15 @@ public final class CinesWorldRenderer {
             double half,
             int color
     ) {
-        Vec3 x = new Vec3(half, 0.0D, 0.0D);
-        Vec3 y = new Vec3(0.0D, half, 0.0D);
-        Vec3 z = new Vec3(0.0D, 0.0D, half);
-
-        // 下面四个角（-y）与上面四个角（+y）
-        Vec3 p000 = center.subtract(x).subtract(y).subtract(z);
-        Vec3 p100 = center.add(x).subtract(y).subtract(z);
-        Vec3 p110 = center.add(x).add(y).subtract(z);
-        Vec3 p010 = center.subtract(x).add(y).subtract(z);
-        Vec3 p001 = center.subtract(x).subtract(y).add(z);
-        Vec3 p101 = center.add(x).subtract(y).add(z);
-        Vec3 p111 = center.add(x).add(y).add(z);
-        Vec3 p011 = center.subtract(x).add(y).add(z);
-
-        addQuadBothWays(consumer, matrix, p000, p100, p110, p010, color);
-        addQuadBothWays(consumer, matrix, p001, p101, p111, p011, color);
-        addQuadBothWays(consumer, matrix, p000, p100, p101, p001, color);
-        addQuadBothWays(consumer, matrix, p010, p110, p111, p011, color);
-        addQuadBothWays(consumer, matrix, p000, p010, p011, p001, color);
-        addQuadBothWays(consumer, matrix, p100, p110, p111, p101, color);
+        addOrientedBox(
+                consumer, matrix,
+                center,
+                new Vec3(1.0D, 0.0D, 0.0D),
+                new Vec3(0.0D, 0.0D, 1.0D),
+                new Vec3(0.0D, 1.0D, 0.0D),
+                half, half, half,
+                color
+        );
     }
 
     // -------------------- 路口信号灯 --------------------
@@ -1064,6 +1101,24 @@ public final class CinesWorldRenderer {
             Vec3 center = lamp.node()
                     .add(right.scale(SIGNAL_LAMP_SIDE_OFFSET))
                     .add(0.0D, SIGNAL_LAMP_HEIGHT, 0.0D);
+
+            // 停止线：画在车辆真正会停下的位置，深浅跟路面反着来
+            Vec3 stopCenter = lamp.node()
+                    .subtract(approach.scale(TrafficSignals.STOP_DISTANCE))
+                    .add(right.scale(lamp.lateralOffset()))
+                    .add(0.0D, SURFACE_OFFSET + 0.006D, 0.0D);
+
+            Vec3 stopHalfAcross = right.scale(lamp.halfWidth());
+            Vec3 stopHalfAlong = approach.scale(0.15D);
+
+            addQuadBothWays(
+                    consumer, matrix,
+                    stopCenter.subtract(stopHalfAcross).subtract(stopHalfAlong),
+                    stopCenter.add(stopHalfAcross).subtract(stopHalfAlong),
+                    stopCenter.add(stopHalfAcross).add(stopHalfAlong),
+                    stopCenter.subtract(stopHalfAcross).add(stopHalfAlong),
+                    arrowColor(lamp.roadColor())
+            );
 
             int color = switch (TrafficSignals.state(lamp.node(), approach, timeSeconds)) {
                 case TrafficSignals.GREEN -> SIGNAL_GREEN_COLOR;
