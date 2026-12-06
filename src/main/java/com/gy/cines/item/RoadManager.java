@@ -5,6 +5,7 @@ import com.gy.cines.server.data.CinesDataManager;
 import com.gy.cines.server.data.DataValidator;
 import com.gy.cines.server.data.RoadEditSessions;
 import com.gy.cines.server.data.RoadEditSettings;
+import com.gy.cines.util.RoadNetwork;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -27,6 +28,10 @@ import java.util.UUID;
  * - 右键第一个方块：记下起点；
  * - 右键第二个方块：把两点连成一条道路；
  * - Shift + 右键：取消还没连完的起点。
+ *
+ * 放置时会自动吸附：点击位置附近有节点（道路端点），就从这个节点出发；
+ * 点在已有道路上，就落在它的中线上。所以新路能和旧路真的连在一起，
+ * 从同一个节点拉出多条路就是分叉（三岔 / 十字路口）。
  * - 左键点已有道路：打开属性面板（见 ClientRoadInteractions）。
  *
  * 注意：这里拿到的 level / player 在客户端和服务端都会被调用一次，
@@ -70,7 +75,13 @@ public class RoadManager extends Item {
 
         UUID playerId = player.getUUID();
         ResourceLocation dimension = serverLevel.dimension().location();
-        Vec3 point = safeClickPoint(context);
+        CinesDataManager data = CinesDataManager.get(serverLevel);
+
+        // 吸附：附近有端点（节点）就吸到节点上，否则吸到已有道路的中线上。
+        // 这样两条路的坐标会完全重合，才算是 “同一个节点”，也才能分叉。
+        Vec3 rawPoint = safeClickPoint(context);
+        Vec3 point = RoadNetwork.snap(rawPoint, data.getLines(), RoadNetwork.SNAP_RADIUS);
+        boolean snapped = !point.equals(rawPoint);
 
         // Shift + 右键：取消起点
         if (player.isShiftKeyDown()) {
@@ -84,7 +95,10 @@ public class RoadManager extends Item {
         // 没有起点，或者起点在别的维度（比如刚传送回来）：这次点击当作新的起点
         if (pending == null || !pending.dimension().equals(dimension)) {
             RoadEditSessions.set(playerId, dimension, point);
-            message(player, "cines.road.start_set");
+            message(
+                    player,
+                    snapped ? "cines.road.start_set_snapped" : "cines.road.start_set"
+            );
             return InteractionResult.SUCCESS;
         }
 
@@ -111,8 +125,6 @@ public class RoadManager extends Item {
             message(player, error);
             return InteractionResult.FAIL;
         }
-
-        CinesDataManager data = CinesDataManager.get(serverLevel);
 
         if (data.getLines().size() >= DataValidator.MAX_LINES) {
             message(player, "cines.edit.rejected.limit");

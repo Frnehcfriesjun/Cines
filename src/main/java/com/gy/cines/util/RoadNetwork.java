@@ -1,0 +1,153 @@
+package com.gy.cines.util;
+
+import com.gy.cines.data.LineSegment;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 道路网络：从线段推导出 “节点”，以及把放置点吸附到节点的计算。
+ *
+ * 这里没有单独存节点表：节点就是 “多条道路共用的那个端点位置”。
+ * 两条道路的端点坐标相同（误差小于 0.01 格），它们就是同一个节点，
+ * 也就自然形成了一个可以分叉的路口。
+ *
+ * 这样做的原因：
+ * - 不用改 LineSegment 的数据结构，也不用加新的存档字段；
+ * - 判定 “是不是同一个节点” 只看坐标，和哪条路先建、谁后建无关；
+ * - 客户端 / 服务端、单人 / 多人用同一套代码，结果一致。
+ */
+public final class RoadNetwork {
+
+    /** 放置时吸附到节点的半径（格） */
+    public static final double SNAP_RADIUS = 2.0D;
+
+    /** 坐标量化：×100 后取整，也就是坐标差 0.01 以内算同一个节点 */
+    private static final double QUANTIZE = 100.0D;
+
+    /** 节点：位置 + 这处最宽的道路宽度和它的颜色 */
+    public record Node(Vec3 position, float width, int color) {
+    }
+
+    /** 量化后的坐标，用来当哈希表的 key */
+    private record PositionKey(int x, int y, int z) {
+
+        static PositionKey of(Vec3 position) {
+            return new PositionKey(
+                    (int) Math.round(position.x * QUANTIZE),
+                    (int) Math.round(position.y * QUANTIZE),
+                    (int) Math.round(position.z * QUANTIZE)
+            );
+        }
+    }
+
+    private RoadNetwork() {
+    }
+
+    /**
+     * 把所有道路的端点聚合成节点列表。
+     *
+     * 复杂度 O(n)：用哈希表按量化后的坐标去重。
+     * 不能两两比较 —— 几千条路时那是几千万次运算，每帧都做会卡死。
+     */
+    public static List<Node> nodes(List<LineSegment> lines) {
+        Map<PositionKey, Node> nodes = new HashMap<>();
+
+        for (LineSegment line : lines) {
+            merge(nodes, line.start(), line);
+            merge(nodes, line.end(), line);
+        }
+
+        return new ArrayList<>(nodes.values());
+    }
+
+    /**
+     * 把放置点吸附到最近的节点；如果附近没有节点，就吸附到最近的已有道路中线上。
+     *
+     * 第二种情况对应 “在一条路的中间接一条岔路”（T 字路口）：
+     * 新路的端点正好落在旧路中线上，视觉上就是分叉。
+     *
+     * @param radius 吸附半径（格）
+     * @return 吸附后的位置；没有东西可吸附时原样返回
+     */
+    public static Vec3 snap(Vec3 point, List<LineSegment> lines, double radius) {
+        double radiusSqr = radius * radius;
+
+        // 1. 优先吸附到端点（节点）：新建的道路会从已存在的路口出发
+        Vec3 bestNode = null;
+        double bestNodeDistanceSqr = radiusSqr;
+
+        for (LineSegment line : lines) {
+            for (int i = 0; i < 2; i++) {
+                Vec3 endpoint = i == 0 ? line.start() : line.end();
+                double distanceSqr = endpoint.distanceToSqr(point);
+
+                if (distanceSqr <= bestNodeDistanceSqr) {
+                    bestNodeDistanceSqr = distanceSqr;
+                    bestNode = endpoint;
+                }
+            }
+        }
+
+        if (bestNode != null) {
+            return bestNode;
+        }
+
+        // 2. 没有节点，就看是不是点在已有道路的中线上（T 字分叉）
+        Vec3 bestOnLine = null;
+        double bestOnLineDistanceSqr = radiusSqr;
+
+        for (LineSegment line : lines) {
+            Vec3 projection = closestPointOnSegment(point, line.start(), line.end());
+            double distanceSqr = projection.distanceToSqr(point);
+
+            if (distanceSqr <= bestOnLineDistanceSqr) {
+                bestOnLineDistanceSqr = distanceSqr;
+                bestOnLine = projection;
+            }
+        }
+
+        return bestOnLine != null ? bestOnLine : point;
+    }
+
+    /** 点到线段上最近的点（会夹在线段两端之间） */
+    private static Vec3 closestPointOnSegment(Vec3 point, Vec3 start, Vec3 end) {
+        Vec3 segment = end.subtract(start);
+        double lengthSqr = segment.lengthSqr();
+
+        if (lengthSqr < 1.0E-7D) {
+            return start;
+        }
+
+        double t = Mth.clamp(
+                point.subtract(start).dot(segment) / lengthSqr,
+                0.0D,
+                1.0D
+        );
+
+        return start.add(segment.scale(t));
+    }
+
+    private static void merge(
+            Map<PositionKey, Node> nodes,
+            Vec3 position,
+            LineSegment line
+    ) {
+        PositionKey key = PositionKey.of(position);
+        Node existing = nodes.get(key);
+
+        if (existing == null) {
+            nodes.put(key, new Node(position, line.width(), line.color()));
+            return;
+        }
+
+        // 同一个节点上连了多条道路时，用最宽的那条决定节点画多大、什么颜色
+        if (line.width() > existing.width()) {
+            nodes.put(key, new Node(existing.position(), line.width(), line.color()));
+        }
+    }
+}

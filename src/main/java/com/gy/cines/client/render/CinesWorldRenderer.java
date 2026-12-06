@@ -3,6 +3,7 @@ package com.gy.cines.client.render;
 import com.gy.cines.Cines;
 import com.gy.cines.data.LineSegment;
 import com.gy.cines.data.Poi;
+import com.gy.cines.util.RoadNetwork;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -20,10 +21,12 @@ import java.util.List;
 /**
  * 世界里的道路渲染。
  *
- * 每条道路画成三部分：
- * - 中间：一条有宽度的 “带子”（四边形，不是 GL 线段，所以宽度是真实世界宽度）；
- * - 两端：两个圆点，半径比线宽的一半再大一圈（看起来像个节点）；
- * - 圆点外面：一圈细圆环，半径 = 圆点半径 + 0.2 格。
+ * 渲染分两步：
+ * - 每条道路：一条有宽度的 “带子”（四边形，不是 GL 线段，所以宽度是真实世界宽度）；
+ * - 每个节点：一个圆点 + 外围细圆环，半径 = 圆点半径 + 0.2 格。
+ *
+ * 节点不是存在数据里的，而是从所有道路端点推导出来的（见 RoadNetwork）：
+ * 同一个路口无论连了几条路，圆点只画一次，不会互相叠在一起。
  *
  * 颜色来自 LineSegment.color()，由调用处作为参数传进每个绘制函数。
  *
@@ -59,6 +62,12 @@ public final class CinesWorldRenderer {
 
     /** 超过这个距离的道路 / POI 不渲染（方块） */
     private static final double MAX_RENDER_DISTANCE = 256.0D;
+
+    // ----- 节点缓存 -----
+
+    /** ClientDataCache 每次更新都会换一个新列表，比较引用就知道要不要重算节点 */
+    private static List<LineSegment> cachedLines;
+    private static List<RoadNetwork.Node> cachedNodes = List.of();
 
     // ----- POI 标记的尺寸（方块） -----
 
@@ -118,11 +127,14 @@ public final class CinesWorldRenderer {
                 continue;
             }
 
-            int color = line.color();
+            renderSegment(consumer, matrix, line, line.color());
+        }
 
-            renderSegment(consumer, matrix, line, color);
-            renderDot(consumer, matrix, line.start(), line.width(), color);
-            renderDot(consumer, matrix, line.end(), line.width(), color);
+        // 节点单独画：同一个路口只画一个圆点
+        for (RoadNetwork.Node node : nodesOf(lines)) {
+            if (isWithinRenderDistance(camera, node.position(), 2.0D)) {
+                renderDot(consumer, matrix, node.position(), node.width(), node.color());
+            }
         }
 
         for (Poi poi : pois) {
@@ -135,6 +147,21 @@ public final class CinesWorldRenderer {
 
         // 把这一批顶点真正提交给显卡
         buffers.endBatch(RenderType.DEBUG_QUADS);
+    }
+
+    /**
+     * 取节点列表。
+     *
+     * 节点是从线段端点推导的，每次数据变化都要重算；
+     * 但渲染是每帧都跑的，所以用列表引用做缓存，数据没变就直接用上次的结果。
+     */
+    private static List<RoadNetwork.Node> nodesOf(List<LineSegment> lines) {
+        if (lines != cachedLines) {
+            cachedLines = lines;
+            cachedNodes = RoadNetwork.nodes(lines);
+        }
+
+        return cachedNodes;
     }
 
     // -------------------- 线段主体 --------------------

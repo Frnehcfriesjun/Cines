@@ -5,6 +5,7 @@
   "key.cines.open_settings": "Open editor settings",
 
   "cines.road.start_set": "Start point set - right-click a second point to build the road (Shift+right-click to cancel)",
+  "cines.road.start_set_snapped": "Start snapped to a node - right-click a second point to branch off (Shift+right-click to cancel)",
   "cines.road.start_cancelled": "Start point cancelled",
   "cines.road.no_start": "No start point to cancel",
   "cines.road.created": "Road created",
