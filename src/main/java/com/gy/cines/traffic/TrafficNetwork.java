@@ -26,12 +26,16 @@ final class TrafficNetwork {
     /**
      * 一条有向边。
      *
-     * @param line    对应的道路
-     * @param forward true = 从 start 走向 end，false = 从 end 走向 start
-     * @param from    出发节点下标
-     * @param to      到达节点下标
+     * 双向道路会被拆成两条单向车道（一条一个方向），各自向自己那一侧偏移
+     * {@code lateralOffset}，所以一条车道永远不会同时跑两个方向的车。
+     *
+     * @param line          对应的道路
+     * @param forward       true = 从 start 走向 end，false = 从 end 走向 start
+     * @param from          出发节点下标
+     * @param to            到达节点下标
+     * @param lateralOffset 相对道路中线的横向偏移（沿 +t 方向右手边为正）
      */
-    record Lane(LineSegment line, boolean forward, int from, int to) {
+    record Lane(LineSegment line, boolean forward, int from, int to, double lateralOffset) {
 
         double length() {
             return Math.max(line.length(), 1.0E-4D);
@@ -39,28 +43,46 @@ final class TrafficNetwork {
 
         /** 行驶进度 t（0 = 这条边的起点，1 = 终点）对应的世界坐标 */
         Vec3 pointAt(double t) {
-            double u = forward ? t : 1.0D - t;
-            return line.pointAt(clamp01(u));
+            double u = clamp01(forward ? t : 1.0D - t);
+            Vec3 point = line.pointAt(u);
+
+            if (lateralOffset == 0.0D) {
+                return point;
+            }
+
+            Vec3 tangent = tangent(u);
+
+            if (tangent.lengthSqr() < 1.0E-7D) {
+                return point;
+            }
+
+            // +t 方向的右手边
+            Vec3 right = new Vec3(-tangent.z, 0.0D, tangent.x);
+
+            return point.add(right.scale(lateralOffset));
         }
 
         /** t 处的水平朝向（单位向量）；竖直路段退化成零向量 */
         Vec3 directionAt(double t) {
             // 先把 t 换成曲线参数 u，注意 u 在反向车道上是递减的：
             // 车沿 t 增大方向前进时，曲线参数是往回走的，所以切线要再翻转一次
-            double u = forward ? t : 1.0D - t;
-            double before = clamp01(u - 0.01D);
-            double after = clamp01(u + 0.01D);
-
-            Vec3 tangent = horizontalUnit(
-                    line.pointAt(after).subtract(line.pointAt(before))
-            );
+            Vec3 tangent = tangent(clamp01(forward ? t : 1.0D - t));
 
             return forward ? tangent : tangent.scale(-1.0D);
         }
 
-        /** 反过来的同一条边（双向道路原地掉头） */
+        /** 曲线在参数 u 处沿 +u 方向的水平切线 */
+        private Vec3 tangent(double u) {
+            Vec3 derivative = line.curve().subtract(line.start())
+                    .scale(2.0D * (1.0D - u))
+                    .add(line.end().subtract(line.curve()).scale(2.0D * u));
+
+            return horizontalUnit(derivative);
+        }
+
+        /** 反过来的同一条边（双向道路原地掉头）：换方向的同时换到另一侧车道 */
         Lane reversed() {
-            return new Lane(line, !forward, to, from);
+            return new Lane(line, !forward, to, from, -lateralOffset);
         }
     }
 
@@ -98,11 +120,16 @@ final class TrafficNetwork {
                 continue;
             }
 
-            lanes.add(new Lane(line, true, from, to));
+            // 一条双向道路拆成两条单向车道：各自靠右半幅，方向相反。
+            // 这样一条车道只跑一个方向，不会出现两个方向的车挤在同一条车道里。
+            // 单向道路本来就只有一条车道，居中走就行。
+            double halfLane = line.isOneWay() ? 0.0D : line.width() * 0.25D;
+
+            lanes.add(new Lane(line, true, from, to, halfLane));
 
             // 单向道路不反向连边，车辆自然也不会逆行
             if (!line.isOneWay()) {
-                lanes.add(new Lane(line, false, to, from));
+                lanes.add(new Lane(line, false, to, from, -halfLane));
             }
         }
 

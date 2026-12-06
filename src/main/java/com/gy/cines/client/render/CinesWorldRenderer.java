@@ -266,9 +266,15 @@ public final class CinesWorldRenderer {
 
             renderSegment(consumer, matrix, line, line.color());
 
-            // 单向道路叠一层指向 start -> end 的箭头，双向道路不画
+            // 单向道路画一组箭头；双向道路按“两条单向车道”来画，两侧各一组、
+            // 分别指向自己那个方向，看起来就是并排的两条单行道
             if (line.isOneWay()) {
-                renderDirectionArrows(consumer, matrix, line);
+                renderDirectionArrows(consumer, matrix, line, 0.0D, false);
+            } else {
+                double quarter = line.width() * 0.25D;
+
+                renderDirectionArrows(consumer, matrix, line, quarter, false);
+                renderDirectionArrows(consumer, matrix, line, -quarter, true);
             }
         }
 
@@ -641,16 +647,17 @@ public final class CinesWorldRenderer {
     // -------------------- 单向道路箭头 --------------------
 
     /**
-     * 单向道路上的箭头：沿曲线每隔 {@link #ARROW_SPACING} 格画一个，
-     * 方向就是这条路的行驶方向（start -> end）。
+     * 道路上的方向箭头：沿曲线每隔 {@link #ARROW_SPACING} 格画一个。
      *
-     * 箭头颜色看路面颜色的亮度：深色路面用白色，浅色路面用黑色，
-     * 不和路面糊在一起；大小跟着道路宽度走，窄路不会画出一个比路还宽的箭头。
+     * @param lateralOffset 相对道路中线的横向偏移：双向道路两条车道各自偏在自己那半幅
+     * @param reversed      箭头是否反着画（另一条车道指向 end -> start）
      */
     private static void renderDirectionArrows(
             VertexConsumer consumer,
             Matrix4f matrix,
-            LineSegment line
+            LineSegment line,
+            double lateralOffset,
+            boolean reversed
     ) {
         double length = line.length();
 
@@ -669,7 +676,9 @@ public final class CinesWorldRenderer {
                     line,
                     (i + 0.5D) / count,
                     arrowLength,
-                    color
+                    color,
+                    lateralOffset,
+                    reversed
             );
         }
     }
@@ -685,7 +694,9 @@ public final class CinesWorldRenderer {
             LineSegment line,
             double centerT,
             double arrowLength,
-            int color
+            int color,
+            double lateralOffset,
+            boolean reversed
     ) {
         double curveLength = line.length();
 
@@ -702,37 +713,43 @@ public final class CinesWorldRenderer {
         double headT = startT + tSpan * 0.6D;
         double tipT = startT + tSpan;
 
-        Vec3 startNormal = arrowNormal(line, startT);
-        Vec3 endNormal = arrowNormal(line, headT);
+        // 反着画时，箭杆从 tipT 侧起、箭头指回 startT 侧
+        double tailT = reversed ? tipT : startT;
+        double pointT = reversed ? startT : tipT;
 
-        if (startNormal == null || endNormal == null) {
+        Vec3 tailNormal = arrowNormal(line, tailT);
+        Vec3 baseNormal = arrowNormal(line, headT);
+        Vec3 tipNormal = arrowNormal(line, pointT);
+
+        if (tailNormal == null || baseNormal == null || tipNormal == null) {
             return;
         }
+
+        // 箭头整体平移到所属车道
+        Vec3 tail = arrowPoint(line, tailT).add(tailNormal.scale(lateralOffset));
+        Vec3 base = arrowPoint(line, headT).add(baseNormal.scale(lateralOffset));
+        Vec3 tip = arrowPoint(line, pointT).add(tipNormal.scale(lateralOffset));
 
         double halfThickness = Math.min(Math.max(line.width() * 0.07D, 0.04D), 0.12D);
         double headHalfWidth = Math.min(Math.max(line.width() * 0.3D, 0.16D), 0.6D);
 
-        Vec3 start = arrowPoint(line, startT);
-        Vec3 base = arrowPoint(line, headT);
-        Vec3 tip = arrowPoint(line, tipT);
-
         // 箭杆：两端按各自的法线撑开，弯道上箭杆也跟着弯
         addQuad(
                 consumer, matrix,
-                start.add(startNormal.scale(halfThickness)),
-                start.subtract(startNormal.scale(halfThickness)),
-                base.subtract(endNormal.scale(halfThickness)),
-                base.add(endNormal.scale(halfThickness)),
+                tail.add(tailNormal.scale(halfThickness)),
+                tail.subtract(tailNormal.scale(halfThickness)),
+                base.subtract(baseNormal.scale(halfThickness)),
+                base.add(baseNormal.scale(halfThickness)),
                 color
         );
 
         // 头部：底边两个角点 + 尖端（尖端两个顶点重合，四边形当三角形用）
         addQuad(
                 consumer, matrix,
-                base.add(endNormal.scale(headHalfWidth)),
+                base.add(baseNormal.scale(headHalfWidth)),
                 tip,
                 tip,
-                base.subtract(endNormal.scale(headHalfWidth)),
+                base.subtract(baseNormal.scale(headHalfWidth)),
                 color
         );
     }
