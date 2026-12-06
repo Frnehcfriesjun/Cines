@@ -24,6 +24,9 @@ public final class EditorGui {
     public static final int COLOR_BUTTON = 0xFF3C3C3C;
     public static final int ROW_HEIGHT = 14;
 
+    /** 曲率偏移输入允许的最大绝对值（方块） */
+    public static final double MAX_CURVE_OFFSET = 512.0D;
+
     private EditorGui() {
     }
 
@@ -100,6 +103,21 @@ public final class EditorGui {
     }
 
     // -------------------- 文本解析 --------------------
+
+    /** 曲率偏移：允许正负，解析失败返回 null */
+    public static Float parseOffset(String raw) {
+        try {
+            float offset = Float.parseFloat(raw.trim());
+
+            if (!Float.isFinite(offset) || Math.abs(offset) > MAX_CURVE_OFFSET) {
+                return null;
+            }
+
+            return offset;
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
 
     /** @return 合法宽度，非法时返回 null */
     public static Float parseWidth(String raw) {

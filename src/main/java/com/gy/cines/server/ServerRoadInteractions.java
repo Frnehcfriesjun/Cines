@@ -9,6 +9,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.LogicalSide;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
 /**
@@ -60,5 +61,23 @@ public final class ServerRoadInteractions {
 
         // 点中了道路：这次左键不破坏方块
         event.setCanceled(true);
+    }
+
+    /**
+     * 服务端也禁止右键交互：客户端说 “不要用方块”，服务端不能全信。
+     * 否则一个改过的客户端仍然可以在手持编辑器时右键打开箱子。
+     */
+    @SubscribeEvent
+    public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        if (event.getSide() != LogicalSide.SERVER) {
+            return;
+        }
+
+        if (!event.getItemStack().is(ModItems.ROAD_MANAGER.get())) {
+            return;
+        }
+
+        event.setUseBlock(TriState.FALSE);
+        event.setUseItem(TriState.FALSE);
     }
 }

@@ -1,0 +1,170 @@
+package com.gy.cines.client;
+
+import com.gy.cines.Cines;
+import com.gy.cines.client.render.CinesWorldRenderer;
+import com.gy.cines.client.render.ClientDataCache;
+import com.gy.cines.data.LineSegment;
+import com.gy.cines.item.ModItems;
+import com.gy.cines.server.data.DataValidator;
+import com.gy.cines.util.RoadNetwork;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+
+import java.util.UUID;
+
+/**
+ * 拖拽放置道路（客户端）。
+ *
+ * 流程和 Cities: Skylines 一样：
+ * 1. 手持道路管理器，按住右键，准星指到地面 —— 记下起点；
+ * 2. 拖动过程中每帧更新终点，实时画出预览（白色）；
+ * 3. 松开右键 —— 把这条道路作为 addLine 请求发给服务端。
+ *
+ * 全部位置都在客户端算，但客户端只负责 “提议”：
+ * 服务端会再校验权限、坐标范围、数量上限，然后才真正写入并广播。
+ * 吸附（吸到节点 / 已有道路上）也在客户端做，因为它只是让预览更好看；
+ * 服务端拆分旧路段时按最终坐标自己算，不依赖客户端说 “吸到了哪条”。
+ */
+@EventBusSubscriber(
+        modid = Cines.MODID,
+        value = Dist.CLIENT
+)
+public final class RoadPlacement {
+
+    /** 准星最远指多远（方块） */
+    private static final double MAX_TARGET_DISTANCE = 48.0D;
+
+    private static Vec3 start;
+    private static Vec3 end;
+    private static boolean dragging;
+
+    private RoadPlacement() {
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(ClientTickEvent.Post event) {
+        tick(Minecraft.getInstance());
+    }
+
+    private static void tick(Minecraft minecraft) {
+        // 打开界面、换维度、退出世界时都把状态清干净
+        if (minecraft.player == null || minecraft.level == null || minecraft.screen != null) {
+            reset();
+            return;
+        }
+
+        if (!isHoldingEditor(minecraft.player)) {
+            reset();
+            return;
+        }
+
+        boolean useDown = minecraft.options.keyUse.isDown();
+        Vec3 target = targetPoint(minecraft);
+
+        if (!dragging) {
+            if (useDown && target != null) {
+                start = target;
+                end = target;
+                dragging = true;
+                updatePreview();
+            }
+            return;
+        }
+
+        if (useDown) {
+            if (target != null) {
+                end = target;
+                updatePreview();
+            }
+            return;
+        }
+
+        // 松开右键：创建道路
+        createRoad();
+        reset();
+    }
+
+    private static void createRoad() {
+        if (start == null || end == null) {
+            return;
+        }
+
+        if (start.distanceTo(end) < DataValidator.MIN_LENGTH) {
+            return;
+        }
+
+        LineSegment line = LineSegment.straight(
+                start,
+                end,
+                ClientEditDefaults.getWidth(),
+                ClientEditDefaults.getColor(),
+                UUID.randomUUID()
+        );
+
+        CinesClientRequests.addLine(line);
+    }
+
+    private static void updatePreview() {
+        if (start == null || end == null) {
+            return;
+        }
+
+        CinesWorldRenderer.setPreview(LineSegment.straight(
+                start,
+                end,
+                ClientEditDefaults.getWidth(),
+                ClientEditDefaults.getColor(),
+                UUID.randomUUID()
+        ));
+    }
+
+    private static void reset() {
+        start = null;
+        end = null;
+        dragging = false;
+        CinesWorldRenderer.clearPreview();
+    }
+
+    private static boolean isHoldingEditor(Player player) {
+        return player.getMainHandItem().is(ModItems.ROAD_MANAGER.get())
+                || player.getOffhandItem().is(ModItems.ROAD_MANAGER.get());
+    }
+
+    /**
+     * 准星指到的地面点，并吸附到附近的节点 / 已有道路上。
+     *
+     * 用 player.pick(...) 自己打一条射线，而不是读 minecraft.hitResult：
+     * 后者的更新时机跟 tick 顺序有关，自己算更可控，也方便改距离。
+     */
+    private static Vec3 targetPoint(Minecraft minecraft) {
+        HitResult hit = minecraft.player.pick(MAX_TARGET_DISTANCE, 1.0F, false);
+
+        if (!(hit instanceof BlockHitResult blockHit)
+                || blockHit.getType() != HitResult.Type.BLOCK) {
+            return null;
+        }
+
+        BlockPos pos = blockHit.getBlockPos();
+        Vec3 location = blockHit.getLocation();
+        AABB box = new AABB(pos);
+
+        // 和服务端一致：点一定夹在被点击的方块内部
+        Vec3 point = new Vec3(
+                Mth.clamp(location.x, box.minX, box.maxX),
+                Mth.clamp(location.y, box.minY, box.maxY),
+                Mth.clamp(location.z, box.minZ, box.maxZ)
+        );
+
+        return RoadNetwork.snap(point, ClientDataCache.getLines(), RoadNetwork.SNAP_RADIUS);
+    }
+}

@@ -4,11 +4,6 @@
   "key.categories.cines": "Cines",
   "key.cines.open_settings": "Open editor settings",
 
-  "cines.road.start_set": "Start point set - right-click a second point to build the road (Shift+right-click to cancel)",
-  "cines.road.start_set_snapped": "Start snapped to a node - right-click a second point to branch off (Shift+right-click to cancel)",
-  "cines.road.start_cancelled": "Start point cancelled",
-  "cines.road.no_start": "No start point to cancel",
-  "cines.road.created": "Road created",
   "cines.road.too_short": "The two points are too close",
 
   "cines.edit.rejected.permission": "You do not have permission to edit Cines data",
@@ -26,6 +21,7 @@
   "cines.gui.road.end": "End",
   "cines.gui.road.width": "Width",
   "cines.gui.road.color": "Color",
+  "cines.gui.road.curve": "Curve",
   "cines.gui.road.save": "Save",
   "cines.gui.road.delete": "Delete",
   "cines.gui.road.close": "Close"

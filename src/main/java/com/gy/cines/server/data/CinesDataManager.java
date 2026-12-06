@@ -12,7 +12,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.Vec3;
 import com.gy.cines.network.handler.ServerSyncHandler;
 import com.gy.cines.network.payload.DataUpdatePayload;
-import java.util.UUID;
+import com.gy.cines.util.RoadPicker;
 
 
 
@@ -24,6 +24,12 @@ import java.util.UUID;
 public class CinesDataManager extends SavedData {
 
     private static final String DATA_NAME = "cines_data";
+
+    /** 新端点离已有道路中线小于这个距离（方块），就把那条路在这一点拆开 */
+    private static final double SPLIT_EPSILON = 0.08D;
+
+    /** 拆分点离原有端点太近（曲线参数 0~1 的比例）就不拆，当作复用节点 */
+    private static final double ENDPOINT_EPSILON = 0.02D;
 
     public static final Factory<CinesDataManager> FACTORY =
             new Factory<>(
@@ -50,6 +56,12 @@ public class CinesDataManager extends SavedData {
             return false;
         }
 
+        // 端点落在已有道路中间时，先把那条路拆成两段。
+        // 不拆的话只是 “看起来接上了”：数据上还是一条长路 + 一条短路端点重叠，
+        // 以后做路口、限速、红绿灯时就分不清哪里是真正的节点。
+        splitIfEndpointOnSegment(level, line.start());
+        splitIfEndpointOnSegment(level, line.end());
+
         lines.put(line.id(), line);
         setDirty();
         ServerSyncHandler.broadcastLine(
@@ -59,6 +71,75 @@ public class CinesDataManager extends SavedData {
                 line
         );
         return true;
+    }
+
+    /**
+     * 如果这个点正好落在某条已有道路的中间，就把那条路在这一点拆成两段。
+     *
+     * 为什么用几何判断而不是让客户端告诉我 “拆哪条”：
+     * 客户端可以乱说，服务端只信自己算出来的结果；而且这样
+     * 物品直连、网络请求、以后其它入口都自动拥有同样的行为。
+     */
+    private void splitIfEndpointOnSegment(ServerLevel level, Vec3 point) {
+        for (LineSegment existing : List.copyOf(lines.values())) {
+            RoadPicker.ClosestPoint closest = RoadPicker.closestPoint(point, existing);
+
+            if (closest.distance() > SPLIT_EPSILON) {
+                continue;
+            }
+
+            // 太靠近原有端点：那是复用节点，不需要拆
+            if (closest.t() <= ENDPOINT_EPSILON || closest.t() >= 1.0D - ENDPOINT_EPSILON) {
+                continue;
+            }
+
+            splitLine(level, existing, closest.t());
+            return;
+        }
+    }
+
+    /**
+     * 在曲线的 t 处把它拆成两条。
+     *
+     * 用 de Casteljau 算法拆分：两条子曲线的控制点由原控制点插值算出来，
+     * 拆完之后形状和原来完全一样（不是 “拆成两条直线”，那会让弯道突然变钝）。
+     */
+    private void splitLine(ServerLevel level, LineSegment original, double t) {
+        Vec3 p0 = original.start();
+        Vec3 p1 = original.curve();
+        Vec3 p2 = original.end();
+
+        Vec3 leftControl = lerp(p0, p1, t);
+        Vec3 rightControl = lerp(p1, p2, t);
+        Vec3 splitPoint = lerp(leftControl, rightControl, t);
+
+        LineSegment left = new LineSegment(
+                p0, splitPoint, leftControl,
+                original.width(), original.color(), UUID.randomUUID()
+        );
+        LineSegment right = new LineSegment(
+                splitPoint, p2, rightControl,
+                original.width(), original.color(), UUID.randomUUID()
+        );
+
+        lines.remove(original.id());
+        lines.put(left.id(), left);
+        lines.put(right.id(), right);
+        setDirty();
+
+        ServerSyncHandler.broadcastLine(
+                level, DataUpdatePayload.Operation.REMOVE, original.id(), null
+        );
+        ServerSyncHandler.broadcastLine(
+                level, DataUpdatePayload.Operation.ADD, left.id(), left
+        );
+        ServerSyncHandler.broadcastLine(
+                level, DataUpdatePayload.Operation.ADD, right.id(), right
+        );
+    }
+
+    private static Vec3 lerp(Vec3 from, Vec3 to, double t) {
+        return from.add(to.subtract(from).scale(t));
     }
 
     public boolean removeLine(ServerLevel level,UUID id) {
@@ -166,6 +247,10 @@ public class CinesDataManager extends SavedData {
             entry.putDouble("endY", line.end().y);
             entry.putDouble("endZ", line.end().z);
 
+            entry.putDouble("curveX", line.curve().x);
+            entry.putDouble("curveY", line.curve().y);
+            entry.putDouble("curveZ", line.curve().z);
+
             entry.putFloat("width", line.width());
             entry.putInt("color", line.color());
             entry.putUUID("id", line.id());
@@ -226,9 +311,19 @@ public class CinesDataManager extends SavedData {
                         entry.getDouble("endZ")
                 );
 
+                // 老存档没有 curve 字段：当成直线（控制点取中点）
+                Vec3 curve = entry.contains("curveX")
+                        ? new Vec3(
+                                entry.getDouble("curveX"),
+                                entry.getDouble("curveY"),
+                                entry.getDouble("curveZ")
+                        )
+                        : start.add(end).scale(0.5D);
+
                 LineSegment line = new LineSegment(
                         start,
                         end,
+                        curve,
                         entry.getFloat("width"),
                         entry.getInt("color"),
                         entry.getUUID("id")

@@ -57,6 +57,12 @@ public final class CinesWorldRenderer {
     /** 圆环 / 圆点用多少段近似，越大越圆也越费性能 */
     private static final int CIRCLE_SEGMENTS = 24;
 
+    /** 一条弯道拆成多少段折线来画，越大越平滑 */
+    private static final int CURVE_SEGMENTS = 16;
+
+    /** 拖拽预览的颜色（不透明白色，方便和正式道路区分） */
+    private static final int PREVIEW_COLOR = 0xFFFFFFFF;
+
     /** 竖直方向抬高一点，避免和地面闪烁（z-fighting） */
     private static final double SURFACE_OFFSET = 0.03D;
 
@@ -68,6 +74,18 @@ public final class CinesWorldRenderer {
     /** ClientDataCache 每次更新都会换一个新列表，比较引用就知道要不要重算节点 */
     private static List<LineSegment> cachedLines;
     private static List<RoadNetwork.Node> cachedNodes = List.of();
+
+    /** 拖拽中的预览道路，null 表示没有在拖 */
+    private static LineSegment previewLine;
+
+    /** 由 RoadPlacement 每帧更新 */
+    public static void setPreview(LineSegment line) {
+        previewLine = line;
+    }
+
+    public static void clearPreview() {
+        previewLine = null;
+    }
 
     // ----- POI 标记的尺寸（方块） -----
 
@@ -107,7 +125,9 @@ public final class CinesWorldRenderer {
         List<LineSegment> lines = ClientDataCache.getLines();
         List<Poi> pois = ClientDataCache.getPois();
 
-        if (lines.isEmpty() && pois.isEmpty()) {
+        LineSegment preview = previewLine;
+
+        if (lines.isEmpty() && pois.isEmpty() && preview == null) {
             return;
         }
 
@@ -143,6 +163,13 @@ public final class CinesWorldRenderer {
             }
         }
 
+        // 拖拽预览：和正式道路一样的形状，但用白色
+        if (preview != null) {
+            renderSegment(consumer, matrix, preview, PREVIEW_COLOR);
+            renderDot(consumer, matrix, preview.start(), preview.width(), PREVIEW_COLOR);
+            renderDot(consumer, matrix, preview.end(), preview.width(), PREVIEW_COLOR);
+        }
+
         poseStack.popPose();
 
         // 把这一批顶点真正提交给显卡
@@ -172,8 +199,36 @@ public final class CinesWorldRenderer {
             LineSegment line,
             int color
     ) {
-        Vec3 start = line.start().add(0.0D, SURFACE_OFFSET, 0.0D);
-        Vec3 end = line.end().add(0.0D, SURFACE_OFFSET, 0.0D);
+        // 直线只画一个四边形，弯道拆成 CURVE_SEGMENTS 段折线
+        if (line.isStraight()) {
+            renderSubSegment(consumer, matrix, line.start(), line.end(), line.width(), color);
+            return;
+        }
+
+        double step = 1.0D / CURVE_SEGMENTS;
+
+        for (int i = 0; i < CURVE_SEGMENTS; i++) {
+            renderSubSegment(
+                    consumer, matrix,
+                    line.pointAt(i * step),
+                    line.pointAt((i + 1) * step),
+                    line.width(),
+                    color
+            );
+        }
+    }
+
+    /** 两个点之间的一小段带子 */
+    private static void renderSubSegment(
+            VertexConsumer consumer,
+            Matrix4f matrix,
+            Vec3 startPoint,
+            Vec3 endPoint,
+            float width,
+            int color
+    ) {
+        Vec3 start = startPoint.add(0.0D, SURFACE_OFFSET, 0.0D);
+        Vec3 end = endPoint.add(0.0D, SURFACE_OFFSET, 0.0D);
 
         Vec3 direction = end.subtract(start);
         double horizontalLength = Math.sqrt(
@@ -190,7 +245,7 @@ public final class CinesWorldRenderer {
                 -direction.z / horizontalLength,
                 0.0D,
                 direction.x / horizontalLength
-        ).scale(line.width() / 2.0D);
+        ).scale(width / 2.0D);
 
         Vec3 a = start.add(side);
         Vec3 b = start.subtract(side);

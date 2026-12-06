@@ -11,6 +11,8 @@ import net.minecraft.world.entity.player.Player;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.LogicalSide;
+import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
 /**
@@ -65,5 +67,25 @@ public final class ClientRoadInteractions {
         event.setCanceled(true);
 
         RoadPropertyScreen.open(line);
+    }
+
+    /**
+     * 手持编辑器时，右键只用来拖拽画路。
+     *
+     * 不拦的话，右键点箱子会把箱子打开、右键点泥土会放方块，
+     * 一边拖拽一边触发这些交互非常难受。
+     */
+    @SubscribeEvent
+    public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        if (event.getSide() != LogicalSide.CLIENT) {
+            return;
+        }
+
+        if (!event.getItemStack().is(ModItems.ROAD_MANAGER.get())) {
+            return;
+        }
+
+        event.setUseBlock(TriState.FALSE);
+        event.setUseItem(TriState.FALSE);
     }
 }

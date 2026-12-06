@@ -31,7 +31,7 @@ public record FullSyncPayload(
         pois = List.copyOf(pois);
     }
 
-    private static final StreamCodec<ByteBuf, Vec3> VEC3_CODEC =
+    public static final StreamCodec<ByteBuf, Vec3> VEC3_CODEC =
             StreamCodec.composite(
                     ByteBufCodecs.DOUBLE, Vec3::x,
                     ByteBufCodecs.DOUBLE, Vec3::y,
@@ -51,6 +51,7 @@ public record FullSyncPayload(
             StreamCodec.composite(
                     VEC3_CODEC, LineSegment::start,
                     VEC3_CODEC, LineSegment::end,
+                    VEC3_CODEC, LineSegment::curve,
                     ByteBufCodecs.FLOAT, LineSegment::width,
                     ByteBufCodecs.INT, LineSegment::color,
                     UUIDUtil.STREAM_CODEC, LineSegment::id,

@@ -2,10 +2,12 @@ package com.gy.cines.client.gui;
 
 import com.gy.cines.client.CinesClientRequests;
 import com.gy.cines.data.LineSegment;
+import com.gy.cines.util.RoadNetwork;
 import com.lowdragmc.lowdraglib2.gui.holder.ModularUIScreen;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.style.StylesheetManager;
 import net.minecraft.client.Minecraft;
@@ -19,11 +21,16 @@ import net.minecraft.world.phys.Vec3;
  * 面板只负责 “编辑 + 发请求”，自己不修改数据：
  * 点保存 / 删除后调用 CinesClientRequests，服务端校验通过才会真正改，
  * 改完服务端广播回来，ClientDataCache 更新，渲染跟着变。
+ *
+ * 可编辑的三项：
+ * - 宽度：道路粗细；
+ * - 颜色：ARGB，前两位是透明度；
+ * - 曲率：控制点相对中点的横向偏移，0 = 直线，正负 = 往两侧弯。
  */
 public final class RoadPropertyScreen {
 
     private static final int PANEL_WIDTH = 220;
-    private static final int PANEL_HEIGHT = 132;
+    private static final int PANEL_HEIGHT = 140;
     private static final int LABEL_WIDTH = 34;
     private static final int FIELD_WIDTH = 84;
 
@@ -63,8 +70,7 @@ public final class RoadPropertyScreen {
                 8, 24, LABEL_WIDTH, EditorGui.ROW_HEIGHT
         ));
         root.addChild(EditorGui.at(
-                new com.lowdragmc.lowdraglib2.gui.ui.elements.Label()
-                        .setText(formatPosition(line.start())),
+                new Label().setText(formatPosition(line.start())),
                 8 + LABEL_WIDTH, 24, PANEL_WIDTH - 16 - LABEL_WIDTH, EditorGui.ROW_HEIGHT
         ));
 
@@ -73,8 +79,7 @@ public final class RoadPropertyScreen {
                 8, 40, LABEL_WIDTH, EditorGui.ROW_HEIGHT
         ));
         root.addChild(EditorGui.at(
-                new com.lowdragmc.lowdraglib2.gui.ui.elements.Label()
-                        .setText(formatPosition(line.end())),
+                new Label().setText(formatPosition(line.end())),
                 8 + LABEL_WIDTH, 40, PANEL_WIDTH - 16 - LABEL_WIDTH, EditorGui.ROW_HEIGHT
         ));
 
@@ -115,21 +120,42 @@ public final class RoadPropertyScreen {
                 8 + LABEL_WIDTH + FIELD_WIDTH + 6, 78, 26, EditorGui.ROW_HEIGHT
         ));
 
+        // ----- 曲率 -----
+        TextField curveField = EditorGui.field(
+                String.format("%.2f", RoadNetwork.curveOffset(line))
+        );
+        curveField.setNumbersOnlyDouble(
+                -EditorGui.MAX_CURVE_OFFSET,
+                EditorGui.MAX_CURVE_OFFSET
+        );
+
+        root.addChild(EditorGui.at(
+                EditorGui.text("cines.gui.road.curve"),
+                8, 100, LABEL_WIDTH, EditorGui.ROW_HEIGHT
+        ));
+        root.addChild(EditorGui.at(
+                curveField,
+                8 + LABEL_WIDTH, 98, FIELD_WIDTH, EditorGui.ROW_HEIGHT
+        ));
+
         // ----- 按钮 -----
         root.addChild(EditorGui.at(
-                EditorGui.button("cines.gui.road.save", () -> save(line, widthField, colorField)),
-                8, 104, 64, 16
+                EditorGui.button(
+                        "cines.gui.road.save",
+                        () -> save(line, widthField, colorField, curveField)
+                ),
+                8, 120, 64, 16
         ));
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.road.delete", () -> {
                     CinesClientRequests.removeLine(line.id());
                     close();
                 }),
-                78, 104, 64, 16
+                78, 120, 64, 16
         ));
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.road.close", RoadPropertyScreen::close),
-                148, 104, 64, 16
+                148, 120, 64, 16
         ));
 
         return root;
@@ -137,16 +163,28 @@ public final class RoadPropertyScreen {
 
     // -------------------- 回调 --------------------
 
-    private static void save(LineSegment original, TextField widthField, TextField colorField) {
+    private static void save(
+            LineSegment original,
+            TextField widthField,
+            TextField colorField,
+            TextField curveField
+    ) {
         Float width = EditorGui.parseWidth(widthField.getValue());
 
         if (width == null) {
             return;
         }
 
+        // 曲率输入非法就保持原来的弯曲程度
+        Float offset = EditorGui.parseOffset(curveField.getValue());
+        Vec3 curve = offset == null
+                ? original.curve()
+                : RoadNetwork.curveFor(original.start(), original.end(), offset);
+
         LineSegment updated = new LineSegment(
                 original.start(),
                 original.end(),
+                curve,
                 width,
                 EditorGui.parseColor(colorField.getValue(), original.color()),
                 original.id()

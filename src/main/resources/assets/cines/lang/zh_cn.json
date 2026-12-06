@@ -4,11 +4,6 @@
   "key.categories.cines": "Cines",
   "key.cines.open_settings": "打开编辑器设置",
 
-  "cines.road.start_set": "起点已设置——右键第二个点生成道路（Shift+右键取消）",
-  "cines.road.start_set_snapped": "起点已吸附到节点——右键第二个点生成分叉道路（Shift+右键取消）",
-  "cines.road.start_cancelled": "已取消起点",
-  "cines.road.no_start": "没有可以取消的起点",
-  "cines.road.created": "道路已创建",
   "cines.road.too_short": "两个点离得太近了",
 
   "cines.edit.rejected.permission": "你没有修改 Cines 数据的权限",
@@ -26,6 +21,7 @@
   "cines.gui.road.end": "终点",
   "cines.gui.road.width": "宽度",
   "cines.gui.road.color": "颜色",
+  "cines.gui.road.curve": "曲率",
   "cines.gui.road.save": "保存",
   "cines.gui.road.delete": "删除",
   "cines.gui.road.close": "关闭"

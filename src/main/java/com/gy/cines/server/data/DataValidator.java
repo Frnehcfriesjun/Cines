@@ -22,6 +22,9 @@ public final class DataValidator {
     /** 坐标绝对值上限，和 Minecraft 世界边界（±30,000,000）保持一致 */
     public static final double MAX_COORDINATE = 30_000_000.0D;
 
+    /** 一条道路的最短长度（方块），太短的不要 */
+    public static final double MIN_LENGTH = 0.5D;
+
     /** 线段宽度允许范围（方块） */
     public static final float MIN_WIDTH = 0.01F;
     public static final float MAX_WIDTH = 64.0F;
@@ -38,8 +41,15 @@ public final class DataValidator {
      * @return null 表示合法；否则返回拒绝原因的翻译键
      */
     public static String checkLine(LineSegment line) {
-        if (!isInWorld(line.start()) || !isInWorld(line.end())) {
+        // 控制点也要检查：弯得再厉害，也必须落在世界范围内
+        if (!isInWorld(line.start())
+                || !isInWorld(line.end())
+                || !isInWorld(line.curve())) {
             return "cines.edit.rejected.out_of_range";
+        }
+
+        if (line.start().distanceTo(line.end()) < MIN_LENGTH) {
+            return "cines.road.too_short";
         }
 
         // LineSegment 的构造方法已经拦掉了 NaN / 负数，

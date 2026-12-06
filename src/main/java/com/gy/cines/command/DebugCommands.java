@@ -36,7 +36,7 @@ public class DebugCommands {
 
                                     UUID id = UUID.randomUUID();
 
-                                    LineSegment line = new LineSegment(
+                                    LineSegment line = LineSegment.straight(
                                             start,
                                             end,
                                             0.2F,

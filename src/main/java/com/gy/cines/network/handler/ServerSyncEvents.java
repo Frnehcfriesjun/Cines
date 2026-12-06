@@ -1,7 +1,6 @@
 
 package com.gy.cines.network.handler;
 
-import com.gy.cines.server.data.RoadEditSessions;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -43,8 +42,6 @@ public class ServerSyncEvents {
     public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             ServerRequestHandler.forgetPlayer(player.getUUID());
-            // 没连完的道路起点也一起丢掉
-            RoadEditSessions.clear(player.getUUID());
         }
     }
 }

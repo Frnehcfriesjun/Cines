@@ -1,7 +1,6 @@
 package com.gy.cines.util;
 
 import com.gy.cines.data.LineSegment;
-import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -97,39 +96,57 @@ public final class RoadNetwork {
             return bestNode;
         }
 
-        // 2. 没有节点，就看是不是点在已有道路的中线上（T 字分叉）
+        // 2. 没有节点，就看是不是落在已有道路中线上（T 字分叉）
         Vec3 bestOnLine = null;
-        double bestOnLineDistanceSqr = radiusSqr;
+        double bestDistance = radius;
 
         for (LineSegment line : lines) {
-            Vec3 projection = closestPointOnSegment(point, line.start(), line.end());
-            double distanceSqr = projection.distanceToSqr(point);
+            RoadPicker.ClosestPoint closest = RoadPicker.closestPoint(point, line);
 
-            if (distanceSqr <= bestOnLineDistanceSqr) {
-                bestOnLineDistanceSqr = distanceSqr;
-                bestOnLine = projection;
+            if (closest.distance() <= bestDistance) {
+                bestDistance = closest.distance();
+                bestOnLine = closest.point();
             }
         }
 
         return bestOnLine != null ? bestOnLine : point;
     }
 
-    /** 点到线段上最近的点（会夹在线段两端之间） */
-    private static Vec3 closestPointOnSegment(Vec3 point, Vec3 start, Vec3 end) {
-        Vec3 segment = end.subtract(start);
-        double lengthSqr = segment.lengthSqr();
+    // -------------------- 曲线辅助 --------------------
 
-        if (lengthSqr < 1.0E-7D) {
-            return start;
-        }
+    /**
+     * 控制点相对中点的 “横向偏移”：直线是 0，正负表示往哪一边弯。
+     * 属性面板里显示和编辑的就是这个值。
+     */
+    public static double curveOffset(LineSegment line) {
+        return line.curve()
+                .subtract(line.midpoint())
+                .dot(perpendicular(line.start(), line.end()));
+    }
 
-        double t = Mth.clamp(
-                point.subtract(start).dot(segment) / lengthSqr,
-                0.0D,
-                1.0D
+    /** 由起终点和横向偏移算出控制点 */
+    public static Vec3 curveFor(Vec3 start, Vec3 end, double offset) {
+        Vec3 middle = start.add(end).scale(0.5D);
+        Vec3 side = perpendicular(start, end);
+
+        // 竖直的道路没有 “横向”，弯不了
+        return side.lengthSqr() < 1.0E-7D
+                ? middle
+                : middle.add(side.scale(offset));
+    }
+
+    /** XZ 平面里垂直于 start -> end 的单位向量；线段竖直时返回零向量 */
+    private static Vec3 perpendicular(Vec3 start, Vec3 end) {
+        Vec3 direction = end.subtract(start);
+        double horizontal = Math.sqrt(
+                direction.x * direction.x + direction.z * direction.z
         );
 
-        return start.add(segment.scale(t));
+        if (horizontal < 1.0E-6D) {
+            return Vec3.ZERO;
+        }
+
+        return new Vec3(-direction.z / horizontal, 0.0D, direction.x / horizontal);
     }
 
     private static void merge(
