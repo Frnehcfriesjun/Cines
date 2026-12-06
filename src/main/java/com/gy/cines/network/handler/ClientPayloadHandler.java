@@ -33,7 +33,8 @@ public final class ClientPayloadHandler {
         ClientEditDefaults.update(
                 payload.width(),
                 payload.color(),
-                payload.lanesPerSide()
+                payload.lanesPerSide(),
+                payload.centerLine()
         );
     }
 

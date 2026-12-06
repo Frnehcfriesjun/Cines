@@ -1,5 +1,6 @@
 {
-  "cines.item.road_manager": "道路管理器",
+  "item.cines.road_manager": "道路管理器",
+  "item.cines.curve_editor": "曲线编辑器",
 
   "key.categories.cines": "Cines",
   "key.cines.open_settings": "打开编辑器设置",
@@ -19,6 +20,9 @@
 
   "cines.gui.settings.title": "编辑器设置",
   "cines.gui.settings.lanes": "每侧车道数",
+  "cines.gui.settings.centerline": "中间线",
+  "cines.gui.toggle.on": "开",
+  "cines.gui.toggle.off": "关",
   "cines.gui.road.title": "道路属性",
   "cines.gui.road.start": "起点",
   "cines.gui.road.end": "终点",

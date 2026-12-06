@@ -12,7 +12,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
 /**
- * 编辑器设置界面：调整 “新建道路的默认宽度 / 颜色” 以及 “批量车道每侧几条”。
+ * 编辑器设置界面：调整 “新建道路的默认宽度 / 颜色”、“批量车道每侧几条”
+ * 以及 “要不要中间那条”（关掉就是偶数车道）。
  *
  * 手持道路管理器按 G 打开（见 ClientKeyMappings）。
  *
@@ -23,7 +24,7 @@ import net.minecraft.network.chat.Component;
 public final class EditSettingsScreen {
 
     private static final int PANEL_WIDTH = 200;
-    private static final int PANEL_HEIGHT = 120;
+    private static final int PANEL_HEIGHT = 150;
     private static final int LABEL_WIDTH = 32;
     private static final int FIELD_WIDTH = 90;
 
@@ -111,14 +112,25 @@ public final class EditSettingsScreen {
                 8 + LABEL_WIDTH + 20, 68, FIELD_WIDTH - 20, EditorGui.ROW_HEIGHT
         ));
 
+        // ----- 中间线开关（关掉就是 2 × 每侧车道数，偶数车道） -----
+        boolean[] centerLine = {ClientEditDefaults.hasCenterLine()};
+
+        root.addChild(EditorGui.at(
+                EditorGui.toggleButton(centerLine),
+                8, 90, 150, 16
+        ));
+
         // ----- 按钮 -----
         root.addChild(EditorGui.at(
-                EditorGui.button("cines.gui.road.save", () -> save(widthField, colorField, lanesField)),
-                8, 96, 64, 16
+                EditorGui.button(
+                        "cines.gui.road.save",
+                        () -> save(widthField, colorField, lanesField, centerLine)
+                ),
+                8, 118, 64, 16
         ));
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.road.close", EditSettingsScreen::close),
-                78, 96, 64, 16
+                78, 118, 64, 16
         ));
 
         return root;
@@ -127,7 +139,8 @@ public final class EditSettingsScreen {
     private static void save(
             TextField widthField,
             TextField colorField,
-            TextField lanesField
+            TextField lanesField,
+            boolean[] centerLine
     ) {
         Float width = EditorGui.parseWidth(widthField.getValue());
 
@@ -146,8 +159,8 @@ public final class EditSettingsScreen {
         );
 
         // 本地先改，界面看起来立刻生效；服务端回传后会被覆盖成最终值
-        ClientEditDefaults.update(width, color, lanesPerSide);
-        CinesClientRequests.saveDefaultEdit(width, color, lanesPerSide);
+        ClientEditDefaults.update(width, color, lanesPerSide, centerLine[0]);
+        CinesClientRequests.saveDefaultEdit(width, color, lanesPerSide, centerLine[0]);
 
         close();
     }

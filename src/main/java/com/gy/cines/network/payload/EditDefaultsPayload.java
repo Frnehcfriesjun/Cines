@@ -7,7 +7,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * 客户端 -> 服务端：保存 “新建道路的默认宽度、颜色和每侧车道数”。
+ * 客户端 -> 服务端：保存 “新建道路的默认宽度、颜色、每侧车道数和是否带中间线”。
  *
  * 为什么需要发包？因为道路是服务端创建的（服务端才有权威数据），
  * 服务端必须知道该用多大宽度、什么颜色，不能相信客户端在创建那一刻临时传的值。
@@ -17,7 +17,8 @@ import net.minecraft.resources.ResourceLocation;
 public record EditDefaultsPayload(
         float width,
         int color,
-        int lanesPerSide
+        int lanesPerSide,
+        boolean centerLine
 ) implements CustomPacketPayload {
 
     public static final Type<EditDefaultsPayload> TYPE =
@@ -30,6 +31,7 @@ public record EditDefaultsPayload(
                     ByteBufCodecs.FLOAT, EditDefaultsPayload::width,
                     ByteBufCodecs.INT, EditDefaultsPayload::color,
                     ByteBufCodecs.INT, EditDefaultsPayload::lanesPerSide,
+                    ByteBufCodecs.BOOL, EditDefaultsPayload::centerLine,
                     EditDefaultsPayload::new
             );
 

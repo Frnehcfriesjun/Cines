@@ -26,6 +26,14 @@ public final class ModItems {
                     new Item.Properties().stacksTo(1)
             );
 
+    /** 曲线编辑器：手持时拖动一条已有道路的控制点 */
+    public static final DeferredItem<CurveEditor> CURVE_EDITOR =
+            ITEMS.registerItem(
+                    "curve_editor",
+                    CurveEditor::new,
+                    new Item.Properties().stacksTo(1)
+            );
+
     private ModItems() {
     }
 

@@ -13,6 +13,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.LogicalSide;
+import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
@@ -38,6 +39,56 @@ public final class ClientRoadInteractions {
     private static final double PICK_DISTANCE = 32.0D;
 
     private ClientRoadInteractions() {
+    }
+
+    /**
+     * 手持编辑器时的鼠标输入拦截。
+     *
+     * 为什么不能只靠 {@link PlayerInteractEvent.LeftClickBlock}？
+     * 原版在生存模式下即使取消那个事件，仍然会发出 “开始破坏方块” 的包，
+     * 方块照样会被挖掉（取消只在创造模式里生效）。这个事件发生在发包之前，
+     * 在这里取消才是真的拦住了破坏方块；顺便把挥手动画也关掉。
+     *
+     * 右键全部吞掉：右键只用来拖拽（单条 / 批量 / 曲线），
+     * 不触发物品使用，也就不会一直挥手。
+     */
+    @SubscribeEvent
+    public static void onInteractionKey(InputEvent.InteractionKeyMappingTriggered event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        LocalPlayer player = minecraft.player;
+
+        if (player == null || minecraft.level == null || minecraft.screen != null) {
+            return;
+        }
+
+        boolean roadManager = player.getMainHandItem().is(ModItems.ROAD_MANAGER.get())
+                || player.getOffhandItem().is(ModItems.ROAD_MANAGER.get());
+        boolean curveEditor = player.getMainHandItem().is(ModItems.CURVE_EDITOR.get())
+                || player.getOffhandItem().is(ModItems.CURVE_EDITOR.get());
+
+        if (!roadManager && !curveEditor) {
+            return;
+        }
+
+        if (event.isUseItem()) {
+            event.setSwingHand(false);
+            event.setCanceled(true);
+            return;
+        }
+
+        if (!event.isAttack() || !roadManager) {
+            return;
+        }
+
+        // 左键是批量车道的起手式，或者正在拖拽时，不能同时去挖方块
+        boolean gesture = minecraft.options.keyUse.isDown()
+                || RoadPlacement.isDragging()
+                || RoadPlacement.isBatchMode();
+
+        if (gesture) {
+            event.setSwingHand(false);
+            event.setCanceled(true);
+        }
     }
 
     @SubscribeEvent

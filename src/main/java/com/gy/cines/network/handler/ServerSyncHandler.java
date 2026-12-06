@@ -36,7 +36,8 @@ public final class ServerSyncHandler {
         PacketDistributor.sendToPlayer(player, new EditDefaultsSyncPayload(
                 RoadEditSettings.getWidth(player),
                 RoadEditSettings.getColor(player),
-                RoadEditSettings.getLanesPerSide(player)
+                RoadEditSettings.getLanesPerSide(player),
+                RoadEditSettings.hasCenterLine(player)
         ));
     }
 

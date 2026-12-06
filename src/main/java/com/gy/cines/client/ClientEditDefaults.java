@@ -14,6 +14,7 @@ public final class ClientEditDefaults {
     private static float width = RoadManager.DEFAULT_WIDTH;
     private static int color = RoadManager.DEFAULT_COLOR;
     private static int lanesPerSide = RoadUtil.DEFAULT_LANES_PER_SIDE;
+    private static boolean centerLine = RoadUtil.DEFAULT_INCLUDE_CENTER_LINE;
 
     private ClientEditDefaults() {
     }
@@ -31,15 +32,27 @@ public final class ClientEditDefaults {
         return lanesPerSide;
     }
 
-    public static void update(float newWidth, int newColor, int newLanesPerSide) {
+    /** 批量车道是否带中间那条；false = 偶数车道 */
+    public static boolean hasCenterLine() {
+        return centerLine;
+    }
+
+    public static void update(
+            float newWidth,
+            int newColor,
+            int newLanesPerSide,
+            boolean newCenterLine
+    ) {
         width = newWidth;
         color = newColor;
         lanesPerSide = newLanesPerSide;
+        centerLine = newCenterLine;
     }
 
     public static void reset() {
         width = RoadManager.DEFAULT_WIDTH;
         color = RoadManager.DEFAULT_COLOR;
         lanesPerSide = RoadUtil.DEFAULT_LANES_PER_SIDE;
+        centerLine = RoadUtil.DEFAULT_INCLUDE_CENTER_LINE;
     }
 }

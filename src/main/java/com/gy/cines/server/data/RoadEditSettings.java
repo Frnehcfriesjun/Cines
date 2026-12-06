@@ -20,6 +20,7 @@ public final class RoadEditSettings {
     private static final String WIDTH_KEY = "cines.default_width";
     private static final String COLOR_KEY = "cines.default_color";
     private static final String LANES_KEY = "cines.default_lanes";
+    private static final String CENTER_LINE_KEY = "cines.default_center_line";
 
     private RoadEditSettings() {
     }
@@ -49,11 +50,25 @@ public final class RoadEditSettings {
                 : RoadUtil.DEFAULT_LANES_PER_SIDE;
     }
 
-    public static void set(Player player, float width, int color, int lanesPerSide) {
+    /** 批量车道是否带中间那条；老存档没有这个键时默认带（和改动前行为一致） */
+    public static boolean hasCenterLine(Player player) {
+        CompoundTag data = player.getPersistentData();
+
+        return !data.contains(CENTER_LINE_KEY) || data.getBoolean(CENTER_LINE_KEY);
+    }
+
+    public static void set(
+            Player player,
+            float width,
+            int color,
+            int lanesPerSide,
+            boolean centerLine
+    ) {
         CompoundTag data = player.getPersistentData();
 
         data.putFloat(WIDTH_KEY, width);
         data.putInt(COLOR_KEY, color);
         data.putInt(LANES_KEY, lanesPerSide);
+        data.putBoolean(CENTER_LINE_KEY, centerLine);
     }
 }

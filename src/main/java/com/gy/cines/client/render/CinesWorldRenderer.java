@@ -93,6 +93,21 @@ public final class CinesWorldRenderer {
         previewLines = List.of();
     }
 
+    /**
+     * 曲线编辑器的预览（正在改的那条路 + 控制点手柄）。
+     *
+     * 和拖拽预览分开存：三个模式各写各的，谁也不会把别人的预览清掉。
+     */
+    private static List<LineSegment> editorPreview = List.of();
+
+    public static void setEditorPreview(List<LineSegment> lines) {
+        editorPreview = List.copyOf(lines);
+    }
+
+    public static void clearEditorPreview() {
+        editorPreview = List.of();
+    }
+
     // ----- POI 标记的尺寸（方块） -----
 
     /** POI 地面圆盘半径 */
@@ -132,8 +147,9 @@ public final class CinesWorldRenderer {
         List<Poi> pois = ClientDataCache.getPois();
 
         List<LineSegment> preview = previewLines;
+        List<LineSegment> editing = editorPreview;
 
-        if (lines.isEmpty() && pois.isEmpty() && preview.isEmpty()) {
+        if (lines.isEmpty() && pois.isEmpty() && preview.isEmpty() && editing.isEmpty()) {
             return;
         }
 
@@ -171,6 +187,13 @@ public final class CinesWorldRenderer {
 
         // 拖拽预览：和正式道路一样的形状，但用白色
         for (LineSegment line : preview) {
+            renderSegment(consumer, matrix, line, PREVIEW_COLOR);
+            renderDot(consumer, matrix, line.start(), line.width(), PREVIEW_COLOR);
+            renderDot(consumer, matrix, line.end(), line.width(), PREVIEW_COLOR);
+        }
+
+        // 曲线编辑器：白色显示改完之后的样子 + 从中点到控制点的细手柄
+        for (LineSegment line : editing) {
             renderSegment(consumer, matrix, line, PREVIEW_COLOR);
             renderDot(consumer, matrix, line.start(), line.width(), PREVIEW_COLOR);
             renderDot(consumer, matrix, line.end(), line.width(), PREVIEW_COLOR);

@@ -32,6 +32,13 @@ public final class RoadUtil {
     /** 每侧车道数上限：再多了车道会宽得离谱，一次请求的线段数也容易超限 */
     public static final int MAX_LANES_PER_SIDE = 4;
 
+    /**
+     * 默认是否带中间那条车道。
+     *
+     * 带中间线时总数是 2n + 1（奇数）；关掉之后整组偏移半档，总数是 2n（偶数）。
+     */
+    public static final boolean DEFAULT_INCLUDE_CENTER_LINE = true;
+
     /** 两点距离小到这个值就当作同一个点，避免生成零长度的线段 */
     private static final double POINT_EPSILON = 1.0E-6D;
 
@@ -86,9 +93,18 @@ public final class RoadUtil {
      * 两个点在同一格时返回 null（没有可画的东西）。
      */
     public static Curve curve(Vec3 from, Vec3 to) {
-        Vec3 start = corner(from);
-        Vec3 end = corner(to);
+        return curveBetween(corner(from), corner(to));
+    }
 
+    /**
+     * 由两个已经确定的端点算控制点，不再吸附到整格角。
+     *
+     * 单条拖拽用这个：端点可能已经吸到路口节点或者已有道路的中线上，
+     * 再向下取整会把接缝推开，于是路口就断开了。
+     *
+     * 两个点重合时返回 null。
+     */
+    public static Curve curveBetween(Vec3 start, Vec3 end) {
         if (start.distanceTo(end) < POINT_EPSILON) {
             return null;
         }
@@ -119,7 +135,9 @@ public final class RoadUtil {
     /**
      * 一条曲线道路：从 from 到 to，按 {@link #MAX_SEGMENT_LENGTH} 切成多段。
      *
-     * @return 首尾相接的曲线段；两点在同一格时返回空列表
+     * 端点原样使用（不取整），这样单条拖拽吸到的路口节点不会因为取整而错开。
+     *
+     * @return 首尾相接的曲线段；两点重合时返回空列表
      */
     public static List<LineSegment> route(
             Vec3 from,
@@ -127,7 +145,7 @@ public final class RoadUtil {
             float width,
             int color
     ) {
-        Curve base = curve(from, to);
+        Curve base = curveBetween(from, to);
 
         if (base == null) {
             return List.of();
@@ -145,9 +163,13 @@ public final class RoadUtil {
 
     /**
      * 批量 / 车道：以 from -> to 的曲线为骨架，在两侧各生成 laneCount 条平行道路，
-     * 每档间距 offset 格，加上中间那条一共 laneCount * 2 + 1 条。
+     * 每档间距 offset 格。
      *
+     * includeCenterLine = true：加上中间那条，一共 laneCount * 2 + 1 条（奇数）。
      * 例如 laneCount = 1、offset = 2 时得到 -2、0、+2 三条。
+     *
+     * includeCenterLine = false：不放中间那条，整组偏移半档，一共 laneCount * 2 条（偶数）。
+     * 例如 laneCount = 1、offset = 2 时得到 -1、+1 两条；laneCount = 2 时得到 -3、-1、+1、+3。
      *
      * 平移是以 “关节” 为单位做的：同一个拐点只算一次法线，左右两条车道共用同一个
      * 平移后的点，所以同一条车道相邻两段严丝合缝。如果每一小段各算各的法线，
@@ -156,8 +178,9 @@ public final class RoadUtil {
      * 关节处的法线取前后两段法线的角平分线，并按夹角往外推（miter），
      * 这样外弯侧的车道间距也能保持 offset 格。
      *
-     * @param laneCount 每侧车道数，会被夹到 0 ~ {@link #MAX_LANES_PER_SIDE}
-     * @return 按偏移量从小到大排列的线段（最负的一侧 → 中心 → 最正的一侧）
+     * @param laneCount       每侧车道数，会被夹到 0 ~ {@link #MAX_LANES_PER_SIDE}
+     * @param includeCenterLine 是否放中间那条；关掉就是偶数车道
+     * @return 按偏移量从小到大排列的线段（最负的一侧 → 最正的一侧）
      */
     public static List<LineSegment> lanes(
             Vec3 from,
@@ -165,7 +188,8 @@ public final class RoadUtil {
             float width,
             int color,
             int laneCount,
-            double offset
+            double offset,
+            boolean includeCenterLine
     ) {
         Curve base = curve(from, to);
 
@@ -222,9 +246,7 @@ public final class RoadUtil {
                 count * (lanesPerSide * 2 + 1)
         );
 
-        for (int i = -lanesPerSide; i <= lanesPerSide; i++) {
-            double distance = i * offset;
-
+        for (double distance : laneDistances(lanesPerSide, offset, includeCenterLine)) {
             for (int j = 0; j < count; j++) {
                 Vec3 startDelta = jointNormals[j].scale(distance * jointReach[j]);
                 Vec3 endDelta = jointNormals[j + 1].scale(distance * jointReach[j + 1]);
@@ -245,6 +267,32 @@ public final class RoadUtil {
         }
 
         return result;
+    }
+
+    /**
+     * 每条车道相对骨架的横向偏移量。
+     *
+     * 带中间线：-n·offset … 0 … +n·offset（2n + 1 条）；
+     * 不带中间线：从 ±0.5·offset 开始，整组关于拖动线对称（2n 条）。
+     */
+    private static List<Double> laneDistances(
+            int lanesPerSide,
+            double offset,
+            boolean includeCenterLine
+    ) {
+        List<Double> distances = new ArrayList<>(lanesPerSide * 2 + 1);
+
+        if (includeCenterLine) {
+            for (int i = -lanesPerSide; i <= lanesPerSide; i++) {
+                distances.add(i * offset);
+            }
+        } else {
+            for (int i = -lanesPerSide; i < lanesPerSide; i++) {
+                distances.add((i + 0.5D) * offset);
+            }
+        }
+
+        return distances;
     }
 
     /**

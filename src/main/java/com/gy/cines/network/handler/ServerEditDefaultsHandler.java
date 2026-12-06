@@ -47,12 +47,14 @@ public final class ServerEditDefaultsHandler {
                 RoadUtil.MAX_LANES_PER_SIDE
         );
 
-        RoadEditSettings.set(player, width, payload.color(), lanesPerSide);
+        RoadEditSettings.set(player, width, payload.color(), lanesPerSide, payload.centerLine());
 
         // 把最终生效的值回传，客户端用它刷新界面
         PacketDistributor.sendToPlayer(
                 player,
-                new EditDefaultsSyncPayload(width, payload.color(), lanesPerSide)
+                new EditDefaultsSyncPayload(
+                        width, payload.color(), lanesPerSide, payload.centerLine()
+                )
         );
     }
 }

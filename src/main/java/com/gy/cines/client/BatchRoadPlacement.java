@@ -19,9 +19,10 @@ import java.util.List;
  * 批量放置 / 车道（客户端）。
  *
  * 操作：手持道路管理器，右键 + 左键同时按住并拖动，松开任意一个键即完成。
- * 一次会沿拖动方向放出一整组平行道路 —— 中间一条 + 两侧各 laneCount 条，
- * 也就是 laneCount * 2 + 1 条，正好是“道路两侧的车道”。
- * laneCount 来自设置界面（默认每侧 1 条），预览和放置都用同一个值。
+ * 一次会沿拖动方向放出一整组平行道路 —— 两侧各 laneCount 条，
+ * 设置里开着中间线时再加上中间一条（laneCount * 2 + 1 条），
+ * 关掉中间线时整组偏移半档（laneCount * 2 条，也就是偶数车道）。
+ * laneCount 和中间线开关都来自设置界面，预览和放置都用同一个值。
  *
  * 和单条拖拽（{@link RoadPlacement}）的分工：
  * - 右键单独按 → 单条拖拽；
@@ -95,11 +96,22 @@ public final class BatchRoadPlacement {
             end = target;
             active = true;
             RoadPlacement.setBatchMode(true);
+
+            // 左键是这次的起手式：如果刚才已经按住左键在挖方块，赶紧停下，
+            // 不然服务端会继续把那个方块挖掉（取消 LeftClickBlock 在生存模式拦不住）。
+            if (minecraft.gameMode != null) {
+                minecraft.gameMode.stopDestroyBlock();
+            }
+
             updatePreview();
             return;
         }
 
         if (both) {
+            if (minecraft.gameMode != null && minecraft.gameMode.isDestroying()) {
+                minecraft.gameMode.stopDestroyBlock();
+            }
+
             Vec3 target = RoadPlacement.targetPoint(minecraft, SNAP_RADIUS);
 
             if (target != null) {
@@ -134,7 +146,8 @@ public final class BatchRoadPlacement {
                 ClientEditDefaults.getWidth(),
                 ClientEditDefaults.getColor(),
                 ClientEditDefaults.getLanesPerSide(),
-                LANE_SPACING
+                LANE_SPACING,
+                ClientEditDefaults.hasCenterLine()
         );
 
         if (segments.isEmpty()) {
@@ -155,7 +168,8 @@ public final class BatchRoadPlacement {
                 ClientEditDefaults.getWidth(),
                 ClientEditDefaults.getColor(),
                 ClientEditDefaults.getLanesPerSide(),
-                LANE_SPACING
+                LANE_SPACING,
+                ClientEditDefaults.hasCenterLine()
         ));
     }
 

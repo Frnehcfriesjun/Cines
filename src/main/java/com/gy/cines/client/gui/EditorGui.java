@@ -90,6 +90,34 @@ public final class EditorGui {
         return button;
     }
 
+    /**
+     * 开关按钮：点一下把 state[0] 取反，按钮文字同步变成 “开 / 关”。
+     *
+     * 用数组而不是 boolean，是因为点击回调是 lambda，需要能改到外部的值。
+     */
+    public static Button toggleButton(boolean[] state) {
+        Button button = new Button();
+
+        button.style(style -> style.background(new ColorRectTexture(COLOR_BUTTON)));
+        setToggleText(button, state[0]);
+        button.setOnClick(event -> {
+            state[0] = !state[0];
+            setToggleText(button, state[0]);
+        });
+
+        return button;
+    }
+
+    private static void setToggleText(Button button, boolean value) {
+        button.setText(
+                Component.translatable("cines.gui.settings.centerline")
+                        .append(Component.literal(": "))
+                        .append(Component.translatable(
+                                value ? "cines.gui.toggle.on" : "cines.gui.toggle.off"
+                        ))
+        );
+    }
+
     /** 颜色小方块预览 */
     public static UIElement colorPreview(int color) {
         UIElement preview = new UIElement();

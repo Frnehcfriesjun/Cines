@@ -7,6 +7,7 @@ import com.gy.cines.data.LineSegment;
 import com.gy.cines.item.ModItems;
 import com.gy.cines.server.data.DataValidator;
 import com.gy.cines.util.RoadNetwork;
+import com.gy.cines.util.RoadUtil;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
@@ -21,7 +22,6 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 
 import java.util.List;
-import java.util.UUID;
 
 /**
  * 拖拽放置道路（客户端，单条）。
@@ -29,7 +29,10 @@ import java.util.UUID;
  * 流程和 Cities: Skylines 一样：
  * 1. 手持道路管理器，按住右键，准星指到地面 —— 记下起点；
  * 2. 拖动过程中每帧更新终点，实时画出预览（白色）；
- * 3. 松开右键 —— 把这条道路作为 addLine 请求发给服务端。
+ * 3. 松开右键 —— 把这条道路发给服务端。
+ *
+ * 和批量模式一样，拖出来的是二次贝塞尔曲线：斜着拖会平滑地拐弯，
+ * 单轴拖动仍然是直线。长路会被切成多段，整组一次性发给服务端。
  *
  * 全部位置都在客户端算，但客户端只负责 “提议”：
  * 服务端会再校验权限、坐标范围、数量上限，然后才真正写入并广播。
@@ -151,15 +154,23 @@ public final class RoadPlacement {
             return;
         }
 
-        LineSegment line = LineSegment.straight(
+        List<LineSegment> route = RoadUtil.route(
                 start,
                 end,
                 ClientEditDefaults.getWidth(),
-                ClientEditDefaults.getColor(),
-                UUID.randomUUID()
+                ClientEditDefaults.getColor()
         );
 
-        CinesClientRequests.addLine(line);
+        if (route.isEmpty()) {
+            return;
+        }
+
+        // 短的一步到位；长路被切成多段，整组一次发出去，避免逐条加入时互相拆分
+        if (route.size() == 1) {
+            CinesClientRequests.addLine(route.get(0));
+        } else {
+            CinesClientRequests.addPath(route);
+        }
     }
 
     private static void updatePreview() {
@@ -167,13 +178,12 @@ public final class RoadPlacement {
             return;
         }
 
-        CinesWorldRenderer.setPreview(List.of(LineSegment.straight(
+        CinesWorldRenderer.setPreview(RoadUtil.route(
                 start,
                 end,
                 ClientEditDefaults.getWidth(),
-                ClientEditDefaults.getColor(),
-                UUID.randomUUID()
-        )));
+                ClientEditDefaults.getColor()
+        ));
     }
 
     private static void reset() {
