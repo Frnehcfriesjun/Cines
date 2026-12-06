@@ -95,6 +95,7 @@ Cines 是一个 Minecraft NeoForge 模组，在游戏里做城市道路规划与
 - 同一时刻在路上的居民数受密度配置和路网规模限制（取两者较小值），住宅和目的地之间走不通时退回随机游走，不会让路空着。
 - 没有住宅 POI 的维度（例如还没放 POI 的存档）仍然按老规则在任意路段随机生成、随机游走。
 - 每维度最多 96 辆车；生成时和已有车辆保持 4 格以上间距。
+- **早晚高峰**：目标车辆数按游戏内时间缩放——早上 7~9 点、傍晚 17~19 点是 1.5 倍，深夜 22~5 点只有 0.3 倍；居民出门的目的地也随时间偏——早上更偏上班，傍晚以后更偏去兴趣点。
 - **跟车**：同一条路、同一方向上前车小于 6 格开始减速，小于 1.5 格停住，所以车流会自己排队，不会穿过前车。
 - **路口让行**：快到终点时如果路口里已经有别的车，按车辆 UUID 排优先级，只有优先级低的一辆等待，避免两车面对面死等。
 - **随机游走**：没有目的地时，到终点在路口的出边里挑走向最接近的一条，不原地掉头；单向道路走到断头就消失，双向道路到断头才掉头（停顿 8 步）。
@@ -224,7 +225,7 @@ JAVA_HOME=/tmp/jdk sh ./gradlew runServer
 - `LaneChangeWidthTest`：7 项：7 格宽车道在 7 格 / 2 格间距下能变道、30 格间距不能；2 格宽车道在 3 格间距能、4 格不能；单向道路只有正向边；
 - `ArrowStyleTest`：10 项：深色路面白箭头、浅色路面黑箭头，以及路面颜色带透明度时箭头仍为不透明色；
 - `TrafficNetworkTest`：13 项：双向道路拆成两条方向相反、各偏半幅的单向车道（横向间隔 = 宽度 / 2），单向道路只有一条居中车道；最短路按道路顺序给出车道、单向不能倒着走。
-- `TrafficEngineTest`：33 项：有路就生成车、车始终贴着路面、单向车不逆行、单向断头不会越攒越多、双向车靠右各占一侧、红灯时车停在路口前、直角弯前会减速、住宅出发的行程车能开到目的地 POI、居民到办公楼后会开回家（停约 10 秒再走）、密度 / 开关能控制车辆数、空世界不生成、删路后车立即消失；
+- `TrafficEngineTest`：31 项：有路就生成车、车始终贴着路面、单向车不逆行、单向断头不会越攒越多、双向车靠右各占一侧、红灯时车停在路口前、直角弯前会减速、住宅出发的行程车能开到目的地 POI、居民到办公楼后会开回家（停约 10 秒再走）、密度 / 开关能控制车辆数、空世界不生成、删路后车立即消失；
 - `TrafficSignalsTest`：11 项：只有 3 条以上道路交汇才有灯（T 字 3 个、十字 4 个）、普通路段没有灯、对向同时同色、垂直方向不同时绿、一轮里红黄绿都会出现且结果确定。
 
 运行方式：
@@ -237,7 +238,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 ```
 
 当前状态：`compileJava` / `build` 通过（产物 `build/libs/cines-1.0.0.jar`）；`PathTest` 38 项、`RoadAttrTest` 12 项、
-`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficNetworkTest` 13 项、`TrafficEngineTest` 33 项、`TrafficSignalsTest` 11 项全部通过；中英文 lang JSON 校验通过。
+`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficNetworkTest` 13 项、`TrafficEngineTest` 31 项、`TrafficSignalsTest` 11 项全部通过；中英文 lang JSON 校验通过。
 
 ### 本机实测（2026-12-06）
 
@@ -256,7 +257,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 - 信号灯只有两组相位（直行对放），没有左转专用相位；黄灯对车流按“可通行”处理，不会强制停车。
 - 客户端每 4 tick 才收到一次车辆位置，靠指数平滑追上去：正常情况看不出来，卡顿时会短暂落后于服务端位置。
 - 车辆和 POI 图标都还是几何拼出来的低模（没有贴图 / 实体模型 / 发光贴图）；车辆只有一种车型，没有公交、货车等区别。
-- 居民的工作地点 / 兴趣 POI 是“推导”出来的（按住宅 ID + 序号），没有单独存进存档；POI 增删后分配可能变化。行程按“上班 →（兴趣）→ 回家”走，没有按游戏内时间区分早晚高峰，也没有真正占用 / 释放建筑容量。
+- 居民的工作地点 / 兴趣 POI 是“推导”出来的（按住宅 ID + 序号），没有单独存进存档；POI 增删后分配可能变化。行程按“上班 →（兴趣）→ 回家”走，有早晚高峰的车流缩放但没有精确的作息表（深夜仍会有少量出门），也没有真正占用 / 释放建筑容量。
 - 一条路每个方向只有一条车道：双向道路拆成两条半幅车道，但批量放出的多条平行线各自独立，没有再按车道编号做超车 / 排队；也没有避让行人的逻辑。
 - 变道只在道路分段端点生效（默认 8 格一段），段中间不能换道。
 - 单向道路不禁止玩家逆向行驶，只在寻路 / 导航与交通模拟时生效。
@@ -267,6 +268,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 ## 8. 近期提交
 
 ```
+26763b0 Scale traffic with the in-game time of day and prefer work trips in the morning
 b209990 Interpolate vehicle motion between updates, add road/traffic display toggles and type icons for POIs
 b69c2dc Make residents stay about ten seconds at their workplace before driving home
 ad6bfdc Add POI residents with fixed workplaces and interest POIs, and make trips return home
