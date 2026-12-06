@@ -2,6 +2,7 @@ package com.gy.cines.client;
 
 import com.gy.cines.Cines;
 import com.gy.cines.client.gui.EditSettingsScreen;
+import com.gy.cines.client.gui.PoiNavScreen;
 import com.gy.cines.item.ModItems;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
@@ -34,12 +35,21 @@ public final class ClientKeyMappings {
             "key.categories.cines"
     );
 
+    /** 打开 POI 导航列表；不需要手持物品，普通玩家也能用 */
+    public static final KeyMapping OPEN_NAVIGATION = new KeyMapping(
+            "key.cines.navigate",
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_N,
+            "key.categories.cines"
+    );
+
     private ClientKeyMappings() {
     }
 
     @SubscribeEvent
     public static void onRegisterKeys(RegisterKeyMappingsEvent event) {
         event.register(OPEN_SETTINGS);
+        event.register(OPEN_NAVIGATION);
     }
 
     @SubscribeEvent
@@ -58,6 +68,17 @@ public final class ClientKeyMappings {
             }
 
             EditSettingsScreen.open();
+        }
+
+        while (OPEN_NAVIGATION.consumeClick()) {
+            Minecraft minecraft = Minecraft.getInstance();
+
+            // 已经开着别的界面时不再叠一层；在游戏里按 N 才打开导航列表
+            if (minecraft.player == null || minecraft.screen != null) {
+                continue;
+            }
+
+            PoiNavScreen.open();
         }
     }
 }

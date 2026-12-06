@@ -1,8 +1,10 @@
 package com.gy.cines.client.render;
 
 import com.gy.cines.Cines;
+import com.gy.cines.client.Navigation;
 import com.gy.cines.data.LineSegment;
 import com.gy.cines.data.Poi;
+import com.gy.cines.item.ModItems;
 import com.gy.cines.util.RoadNetwork;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -27,6 +29,10 @@ import java.util.List;
  *
  * 节点不是存在数据里的，而是从所有道路端点推导出来的（见 RoadNetwork）：
  * 同一个路口无论连了几条路，圆点只画一次，不会互相叠在一起。
+ * 节点只在玩家手持任意一个 Cines 编辑物品时显示，平时画面保持干净。
+ *
+ * POI 不画成立杆，而是画成一个始终朝向相机、悬在节点上方的圆形图标。
+ * 导航路线画成一条亮色带子，铺在道路上面一点。
  *
  * 颜色来自 LineSegment.color()，由调用处作为参数传进每个绘制函数。
  *
@@ -108,19 +114,27 @@ public final class CinesWorldRenderer {
         editorPreview = List.of();
     }
 
-    // ----- POI 标记的尺寸（方块） -----
+    // ----- POI 图标（朝向相机的圆形标签） -----
 
-    /** POI 地面圆盘半径 */
-    private static final double POI_DISC_RADIUS = 0.35D;
+    /** 图标中心比道路高多少格，避免贴在地面被切一半 */
+    private static final double POI_ICON_HEIGHT = 0.9D;
 
-    /** POI 立杆高度（从地面到顶部小圆盘） */
-    private static final double POI_HEIGHT = 1.5D;
+    /** 圆形图标半径 */
+    private static final double POI_ICON_RADIUS = 0.32D;
 
-    /** POI 立杆半宽 */
-    private static final double POI_POLE_HALF_WIDTH = 0.06D;
+    /** 外圈描边的厚度 */
+    private static final double POI_ICON_RING = 0.06D;
 
-    /** POI 顶部小圆盘半径 */
-    private static final double POI_TOP_RADIUS = 0.25D;
+    // ----- 导航路线 -----
+
+    /** 导航路线比道路宽一点，好认 */
+    private static final float NAVIGATION_WIDTH = 0.35F;
+
+    /** 导航路线颜色（亮青色） */
+    private static final int NAVIGATION_COLOR = 0xFF32D2FF;
+
+    /** 导航路线再抬高一点，压住道路不闪 (z-fighting) */
+    private static final double NAVIGATION_LIFT = 0.05D;
 
     private CinesWorldRenderer() {
     }
@@ -148,12 +162,22 @@ public final class CinesWorldRenderer {
 
         List<LineSegment> preview = previewLines;
         List<LineSegment> editing = editorPreview;
+        List<Vec3> navigation = Navigation.points();
 
-        if (lines.isEmpty() && pois.isEmpty() && preview.isEmpty() && editing.isEmpty()) {
+        if (lines.isEmpty() && pois.isEmpty() && preview.isEmpty()
+                && editing.isEmpty() && navigation.isEmpty()) {
             return;
         }
 
         Vec3 camera = event.getCamera().getPosition();
+
+        // POI 图标是面向相机的 billboard：用相机朝向算出图标的 “右” 和 “上”
+        Vec3 look = Vec3.directionFromRotation(
+                event.getCamera().getXRot(),
+                event.getCamera().getYRot()
+        );
+        Vec3 billboardRight = billboardRight(look);
+        Vec3 billboardUp = billboardRight.cross(look);
 
         PoseStack poseStack = event.getPoseStack();
         poseStack.pushPose();
@@ -172,17 +196,33 @@ public final class CinesWorldRenderer {
             renderSegment(consumer, matrix, line, line.color());
         }
 
-        // 节点单独画：同一个路口只画一个圆点
-        for (RoadNetwork.Node node : nodesOf(lines)) {
-            if (isWithinRenderDistance(camera, node.position(), 2.0D)) {
-                renderDot(consumer, matrix, node.position(), node.width(), node.color());
+        // 节点单独画：同一个路口只画一个圆点。
+        // 不拿任何编辑物品时节点全部隐藏，避免平时画面里飘着一堆圆点。
+        if (minecraft.player != null && ModItems.isHoldingTool(minecraft.player)) {
+            for (RoadNetwork.Node node : nodesOf(lines)) {
+                if (isWithinRenderDistance(camera, node.position(), 2.0D)) {
+                    renderDot(consumer, matrix, node.position(), node.width(), node.color());
+                }
             }
         }
 
         for (Poi poi : pois) {
-            if (isWithinRenderDistance(camera, poi.position(), POI_HEIGHT)) {
-                renderPoi(consumer, matrix, poi);
+            if (isWithinRenderDistance(camera, poi.position(), POI_ICON_HEIGHT)) {
+                renderPoi(consumer, matrix, poi, billboardRight, billboardUp);
             }
+        }
+
+        // 导航路线：沿节点画一条亮色带子，比道路高一点，不会被路面盖住
+        for (int i = 0; i + 1 < navigation.size(); i++) {
+            Vec3 from = navigation.get(i).add(0.0D, NAVIGATION_LIFT, 0.0D);
+            Vec3 to = navigation.get(i + 1).add(0.0D, NAVIGATION_LIFT, 0.0D);
+
+            renderRibbon(
+                    consumer, matrix,
+                    new Vec3[]{from, to},
+                    NAVIGATION_WIDTH,
+                    NAVIGATION_COLOR
+            );
         }
 
         // 拖拽预览：和正式道路一样的形状，但用白色
@@ -404,48 +444,76 @@ public final class CinesWorldRenderer {
         );
     }
 
-    // -------------------- POI 标记 --------------------
+    // -------------------- POI 图标 --------------------
 
     /**
-     * 一个 POI 画成：地面圆盘 + 两根交叉的竖直立杆 + 顶部小圆盘。
+     * 一个 POI 画成一个悬在节点上方、始终面向相机的圆形图标。
      *
-     * 立杆画成两个互相垂直的四边形（十字），这样从任何角度看都有东西可看；
-     * 只画一个面的话，从侧面看会变成一条看不见的细线。
+     * 圆盘顶点落在相机平面的 right / up 两个方向上，所以无论玩家从哪个角度看，
+     * 它都是一个正圆而不是被压扁的椭圆。外圈用一半亮度描边，深色背景下也看得清。
      */
     private static void renderPoi(
             VertexConsumer consumer,
             Matrix4f matrix,
-            Poi poi
+            Poi poi,
+            Vec3 right,
+            Vec3 up
     ) {
+        Vec3 center = poi.position().add(
+                0.0D,
+                POI_ICON_HEIGHT + SURFACE_OFFSET,
+                0.0D
+        );
+
         int color = poi.color();
-        Vec3 base = poi.position().add(0.0D, SURFACE_OFFSET, 0.0D);
-        Vec3 top = base.add(0.0D, POI_HEIGHT, 0.0D);
+        int edge = dim(color);
 
-        addDisc(consumer, matrix, base, POI_DISC_RADIUS, color);
+        double innerRadius = POI_ICON_RADIUS - POI_ICON_RING;
 
-        double halfWidth = POI_POLE_HALF_WIDTH;
+        for (int i = 0; i < CIRCLE_SEGMENTS; i++) {
+            Vec3 inner0 = onBillboard(center, right, up, innerRadius, i);
+            Vec3 inner1 = onBillboard(center, right, up, innerRadius, i + 1);
+            Vec3 outer0 = onBillboard(center, right, up, POI_ICON_RADIUS, i);
+            Vec3 outer1 = onBillboard(center, right, up, POI_ICON_RADIUS, i + 1);
 
-        // 沿 X 方向的立杆
-        addQuad(
-                consumer, matrix,
-                base.add(-halfWidth, 0.0D, 0.0D),
-                base.add(halfWidth, 0.0D, 0.0D),
-                top.add(halfWidth, 0.0D, 0.0D),
-                top.add(-halfWidth, 0.0D, 0.0D),
-                color
-        );
+            // 外圈描边
+            addQuad(consumer, matrix, inner0, outer0, outer1, inner1, edge);
 
-        // 沿 Z 方向的立杆
-        addQuad(
-                consumer, matrix,
-                base.add(0.0D, 0.0D, -halfWidth),
-                base.add(0.0D, 0.0D, halfWidth),
-                top.add(0.0D, 0.0D, halfWidth),
-                top.add(0.0D, 0.0D, -halfWidth),
-                color
-        );
+            // 内部实心圆（中心两个顶点重合的四边形 = 三角形）
+            addQuad(consumer, matrix, center, inner0, inner1, center, color);
+        }
+    }
 
-        addDisc(consumer, matrix, top, POI_TOP_RADIUS, color);
+    private static Vec3 onBillboard(
+            Vec3 center,
+            Vec3 right,
+            Vec3 up,
+            double radius,
+            int segment
+    ) {
+        double angle = 2.0D * Math.PI * segment / CIRCLE_SEGMENTS;
+
+        return center
+                .add(right.scale(Math.cos(angle) * radius))
+                .add(up.scale(Math.sin(angle) * radius));
+    }
+
+    /** 相机朝向算出的屏幕 “右” 方向；竖直看天看地时退回到世界 X 轴 */
+    private static Vec3 billboardRight(Vec3 look) {
+        Vec3 right = look.cross(new Vec3(0.0D, 1.0D, 0.0D));
+        double length = right.length();
+
+        return length < 1.0E-6D
+                ? new Vec3(1.0D, 0.0D, 0.0D)
+                : right.scale(1.0D / length);
+    }
+
+    /** 颜色调暗一半，保留透明度，用来给图标描边 */
+    private static int dim(int color) {
+        int alpha = color & 0xFF000000;
+        int rgb = (color & 0x00FFFFFF) >> 1;
+
+        return alpha | (rgb & 0x007F7F7F);
     }
 
     // -------------------- 顶点工具 --------------------

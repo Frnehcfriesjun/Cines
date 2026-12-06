@@ -4,9 +4,11 @@
   "item.cines.road_manager": "Road Manager",
   "item.cines.curve_editor": "Curve Editor",
   "item.cines.road_eraser": "Road Eraser",
+  "item.cines.poi_tool": "POI Tool",
 
   "key.categories.cines": "Cines",
   "key.cines.open_settings": "Open editor settings",
+  "key.cines.navigate": "Open POI navigation",
 
   "cines.road.too_short": "The two points are too close",
 
@@ -34,5 +36,27 @@
   "cines.gui.road.curve": "Curve",
   "cines.gui.road.save": "Save",
   "cines.gui.road.delete": "Delete",
-  "cines.gui.road.close": "Close"
+  "cines.gui.road.close": "Close",
+
+  "cines.poi.no_node": "No road node nearby",
+  "cines.poi.type.crossroad": "Crossroad",
+  "cines.poi.type.station": "Station",
+  "cines.poi.type.house": "House",
+  "cines.poi.type.office": "Office",
+  "cines.poi.type.factory": "Factory",
+
+  "cines.gui.poi.title": "POI Properties",
+  "cines.gui.poi.name": "Name",
+  "cines.gui.poi.type": "Type",
+  "cines.gui.poi.navigable": "Navigable",
+  "cines.gui.poi.navigate": "Navigate",
+
+  "cines.gui.nav.title": "POI Navigation",
+  "cines.gui.nav.empty": "No navigable POIs",
+  "cines.gui.nav.stop": "Stop navigation",
+  "cines.gui.nav.prev": "Previous",
+  "cines.gui.nav.next": "Next",
+
+  "cines.nav.started": "Navigating to %s",
+  "cines.nav.unreachable": "No road route to that POI"
 }

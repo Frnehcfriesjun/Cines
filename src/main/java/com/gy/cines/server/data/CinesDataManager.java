@@ -333,6 +333,7 @@ public class CinesDataManager extends SavedData {
             entry.putString("label", poi.label());
             entry.putInt("color", poi.color());
             entry.putUUID("id", poi.id());
+            entry.putBoolean("navigable", poi.navigable());
 
             poiList.add(entry);
         }
@@ -415,12 +416,14 @@ public class CinesDataManager extends SavedData {
 
                 Poi.Type type = Poi.Type.valueOf(entry.getString("type"));
 
+                // 老存档没有 navigable 字段：默认不可导航
                 Poi poi = new Poi(
                         position,
                         type,
                         entry.getString("label"),
                         entry.getInt("color"),
-                        entry.getUUID("id")
+                        entry.getUUID("id"),
+                        entry.getBoolean("navigable")
                 );
 
                 manager.pois.put(poi.id(), poi);

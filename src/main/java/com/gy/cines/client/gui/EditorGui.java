@@ -81,9 +81,14 @@ public final class EditorGui {
     }
 
     public static Button button(String translationKey, Runnable action) {
+        return textButton(Component.translatable(translationKey), action);
+    }
+
+    /** 自定义文字的按钮（例如列表里的 POI 名称） */
+    public static Button textButton(Component text, Runnable action) {
         Button button = new Button();
 
-        button.setText(Component.translatable(translationKey));
+        button.setText(text);
         button.style(style -> style.background(new ColorRectTexture(COLOR_BUTTON)));
         button.setOnClick(event -> action.run());
 
@@ -96,21 +101,28 @@ public final class EditorGui {
      * 用数组而不是 boolean，是因为点击回调是 lambda，需要能改到外部的值。
      */
     public static Button toggleButton(boolean[] state) {
+        return toggleButton("cines.gui.settings.centerline", state);
+    }
+
+    /**
+     * 通用开关按钮：点一下取反，文字是 “<翻译键>: 开 / 关”。
+     */
+    public static Button toggleButton(String translationKey, boolean[] state) {
         Button button = new Button();
 
         button.style(style -> style.background(new ColorRectTexture(COLOR_BUTTON)));
-        setToggleText(button, state[0]);
+        setToggleText(button, translationKey, state[0]);
         button.setOnClick(event -> {
             state[0] = !state[0];
-            setToggleText(button, state[0]);
+            setToggleText(button, translationKey, state[0]);
         });
 
         return button;
     }
 
-    private static void setToggleText(Button button, boolean value) {
+    private static void setToggleText(Button button, String translationKey, boolean value) {
         button.setText(
-                Component.translatable("cines.gui.settings.centerline")
+                Component.translatable(translationKey)
                         .append(Component.literal(": "))
                         .append(Component.translatable(
                                 value ? "cines.gui.toggle.on" : "cines.gui.toggle.off"

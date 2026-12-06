@@ -65,6 +65,7 @@ public record FullSyncPayload(
                     ByteBufCodecs.STRING_UTF8, Poi::label,
                     ByteBufCodecs.INT, Poi::color,
                     UUIDUtil.STREAM_CODEC, Poi::id,
+                    ByteBufCodecs.BOOL, Poi::navigable,
                     Poi::new
             );
 

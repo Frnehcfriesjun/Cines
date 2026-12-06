@@ -49,7 +49,7 @@ public final class ClientRoadInteractions {
      * 方块照样会被挖掉（取消只在创造模式里生效）。这个事件发生在发包之前，
      * 在这里取消才是真的拦住了破坏方块；顺便把挥手动画也关掉。
      *
-     * 右键全部吞掉：右键只用来拖拽（单条 / 批量 / 曲线）或删除道路，
+     * 右键全部吞掉：右键只用来拖拽（单条 / 批量 / 曲线）、删道路或放 POI，
      * 不触发物品使用，也就不会一直挥手。
      */
     @SubscribeEvent
@@ -61,16 +61,12 @@ public final class ClientRoadInteractions {
             return;
         }
 
-        boolean roadManager = player.getMainHandItem().is(ModItems.ROAD_MANAGER.get())
-                || player.getOffhandItem().is(ModItems.ROAD_MANAGER.get());
-        boolean curveEditor = player.getMainHandItem().is(ModItems.CURVE_EDITOR.get())
-                || player.getOffhandItem().is(ModItems.CURVE_EDITOR.get());
-        boolean eraser = player.getMainHandItem().is(ModItems.ROAD_ERASER.get())
-                || player.getOffhandItem().is(ModItems.ROAD_ERASER.get());
-
-        if (!roadManager && !curveEditor && !eraser) {
+        if (!ModItems.isHoldingTool(player)) {
             return;
         }
+
+        boolean roadManager = player.getMainHandItem().is(ModItems.ROAD_MANAGER.get())
+                || player.getOffhandItem().is(ModItems.ROAD_MANAGER.get());
 
         if (event.isUseItem()) {
             event.setSwingHand(false);
@@ -145,9 +141,7 @@ public final class ClientRoadInteractions {
             return;
         }
 
-        if (!event.getItemStack().is(ModItems.ROAD_MANAGER.get())
-                && !event.getItemStack().is(ModItems.CURVE_EDITOR.get())
-                && !event.getItemStack().is(ModItems.ROAD_ERASER.get())) {
+        if (!ModItems.isTool(event.getItemStack())) {
             return;
         }
 

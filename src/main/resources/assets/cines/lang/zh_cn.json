@@ -4,9 +4,11 @@
   "item.cines.road_manager": "道路管理器",
   "item.cines.curve_editor": "曲线编辑器",
   "item.cines.road_eraser": "道路删除器",
+  "item.cines.poi_tool": "POI 工具",
 
   "key.categories.cines": "Cines",
   "key.cines.open_settings": "打开编辑器设置",
+  "key.cines.navigate": "打开 POI 导航",
 
   "cines.road.too_short": "两个点离得太近了",
 
@@ -34,5 +36,27 @@
   "cines.gui.road.curve": "曲率",
   "cines.gui.road.save": "保存",
   "cines.gui.road.delete": "删除",
-  "cines.gui.road.close": "关闭"
+  "cines.gui.road.close": "关闭",
+
+  "cines.poi.no_node": "附近没有道路节点",
+  "cines.poi.type.crossroad": "路口",
+  "cines.poi.type.station": "车站",
+  "cines.poi.type.house": "住宅",
+  "cines.poi.type.office": "办公",
+  "cines.poi.type.factory": "工厂",
+
+  "cines.gui.poi.title": "POI 属性",
+  "cines.gui.poi.name": "名称",
+  "cines.gui.poi.type": "类型",
+  "cines.gui.poi.navigable": "可导航",
+  "cines.gui.poi.navigate": "导航",
+
+  "cines.gui.nav.title": "POI 导航",
+  "cines.gui.nav.empty": "没有可导航的 POI",
+  "cines.gui.nav.stop": "停止导航",
+  "cines.gui.nav.prev": "上一页",
+  "cines.gui.nav.next": "下一页",
+
+  "cines.nav.started": "开始导航：%s",
+  "cines.nav.unreachable": "无法沿道路到达该 POI"
 }

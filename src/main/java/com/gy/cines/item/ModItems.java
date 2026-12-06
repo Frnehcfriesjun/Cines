@@ -3,6 +3,7 @@ package com.gy.cines.item;
 import com.gy.cines.Cines;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -50,6 +51,14 @@ public final class ModItems {
                     new Item.Properties().stacksTo(1)
             );
 
+    /** POI 工具：右键把 POI 放到最近的道路节点上，或编辑已有的 POI */
+    public static final DeferredItem<PoiTool> POI_TOOL =
+            ITEMS.registerItem(
+                    "poi_tool",
+                    PoiTool::new,
+                    new Item.Properties().stacksTo(1)
+            );
+
     /** 创造模式物品栏页签，三个编辑物品都放在这里 */
     public static final DeferredRegister<CreativeModeTab> CREATIVE_TABS =
             DeferredRegister.create(Registries.CREATIVE_MODE_TAB, Cines.MODID);
@@ -62,10 +71,30 @@ public final class ModItems {
                         output.accept(ROAD_MANAGER.get());
                         output.accept(CURVE_EDITOR.get());
                         output.accept(ROAD_ERASER.get());
+                        output.accept(POI_TOOL.get());
                     })
                     .build());
 
     private ModItems() {
+    }
+
+    /**
+     * 手上（主手或副手）是不是任何一个 Cines 编辑物品。
+     *
+     * 渲染时用它决定要不要画道路节点：不拿工具的时候节点应该藏起来，
+     * 平时的画面才干净。
+     */
+    public static boolean isHoldingTool(Player player) {
+        return player != null
+                && (isTool(player.getMainHandItem())
+                || isTool(player.getOffhandItem()));
+    }
+
+    public static boolean isTool(ItemStack stack) {
+        return stack.is(ROAD_MANAGER.get())
+                || stack.is(CURVE_EDITOR.get())
+                || stack.is(ROAD_ERASER.get())
+                || stack.is(POI_TOOL.get());
     }
 
     /** 在 Mod 主类的构造方法里调用一次 */
