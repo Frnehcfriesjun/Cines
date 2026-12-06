@@ -15,12 +15,16 @@ public final class ClientPayloadHandler {
     private ClientPayloadHandler() {
     }
 
-    /** 服务端推来的一帧交通车辆位置 */
+    /** 服务端推来的一帧交通状态：车辆位置 + 模拟时钟 */
     public static void handleTrafficState(
             TrafficStatePayload payload,
             IPayloadContext context
     ) {
-        ClientTrafficCache.replace(payload.dimension(), payload.vehicles());
+        ClientTrafficCache.replace(
+                payload.dimension(),
+                payload.simTime(),
+                payload.vehicles()
+        );
     }
 
     public static void handleFullSync(

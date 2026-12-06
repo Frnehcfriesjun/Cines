@@ -68,10 +68,19 @@ final class TrafficNetwork {
     private final List<List<Lane>> outgoing;
     private final List<Lane> lanes;
 
-    private TrafficNetwork(List<Vec3> nodes, List<List<Lane>> outgoing, List<Lane> lanes) {
+    /** 这个节点是不是真正的路口（连了 3 条以上不同的路），信号灯只装在路口 */
+    private final boolean[] intersections;
+
+    private TrafficNetwork(
+            List<Vec3> nodes,
+            List<List<Lane>> outgoing,
+            List<Lane> lanes,
+            boolean[] intersections
+    ) {
         this.nodes = nodes;
         this.outgoing = outgoing;
         this.lanes = lanes;
+        this.intersections = intersections;
     }
 
     /** 从一批线段构建整张路网；每条线段最多贡献两条边 */
@@ -111,10 +120,25 @@ final class TrafficNetwork {
             Collections.sort(list, (a, b) -> a.line().id().compareTo(b.line().id()));
         }
 
+        // 一个节点连了 3 条以上不同的路才算路口；只是道路分段点（同一两条方向）
+        // 不算，否则每 8 格就会撞上一个“红绿灯”。
+        boolean[] intersections = new boolean[nodes.size()];
+
+        for (int i = 0; i < nodes.size(); i++) {
+            java.util.Set<java.util.UUID> lineIds = new java.util.HashSet<>();
+
+            for (Lane lane : outgoing.get(i)) {
+                lineIds.add(lane.line().id());
+            }
+
+            intersections[i] = lineIds.size() >= 3;
+        }
+
         return new TrafficNetwork(
                 List.copyOf(nodes),
                 List.copyOf(outgoing),
-                List.copyOf(lanes)
+                List.copyOf(lanes),
+                intersections
         );
     }
 
@@ -147,6 +171,11 @@ final class TrafficNetwork {
 
     Vec3 node(int index) {
         return nodes.get(index);
+    }
+
+    /** 这个节点是不是路口（3 条以上不同的路交汇） */
+    boolean isIntersection(int node) {
+        return node >= 0 && node < intersections.length && intersections[node];
     }
 
     List<Vec3> nodes() {

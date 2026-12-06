@@ -126,9 +126,11 @@ public final class TrafficManager {
 
             List<TrafficVehicle> vehicles = frame.vehiclesIn(dimension);
             int previous = lastSentCounts.getOrDefault(dimension, 0);
+            TrafficSnapshot snapshot = snapshots.get(dimension);
+            boolean hasRoads = snapshot != null && !snapshot.lines().isEmpty();
 
-            // 一直没有车：不需要发
-            if (vehicles.isEmpty() && previous == 0) {
+            // 没车也没有路：不需要发。有路但暂时没车时还要发，客户端靠这里的时钟画信号灯
+            if (vehicles.isEmpty() && previous == 0 && !hasRoads) {
                 continue;
             }
 
@@ -141,7 +143,11 @@ public final class TrafficManager {
 
             PacketDistributor.sendToPlayersInDimension(
                     level,
-                    new TrafficStatePayload(dimension, vehicles)
+                    new TrafficStatePayload(
+                            dimension,
+                            frame.elapsedSeconds(),
+                            vehicles
+                    )
             );
         }
 

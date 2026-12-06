@@ -59,6 +59,12 @@ final class TrafficEngine {
     /** 掉头 / 让行后的停顿步数 */
     static final int TURN_PAUSE_STEPS = 8;
 
+    /** 红灯时停在离路口这么远的地方（格） */
+    static final double SIGNAL_STOP_DISTANCE = 2.0D;
+
+    /** 离停车线多远开始按信号灯减速；太远就不管，免得整条路都提前刹车 */
+    static final double SIGNAL_LOOKAHEAD = 8.0D;
+
     private final Random random;
 
     private TrafficWorld world = TrafficWorld.EMPTY;
@@ -87,7 +93,7 @@ final class TrafficEngine {
         }
 
         for (Dimension dimension : dimensions.values()) {
-            dimension.tick(seconds);
+            dimension.tick(seconds, elapsedSeconds);
         }
 
         steps++;
@@ -187,7 +193,7 @@ final class TrafficEngine {
             }
         }
 
-        private void tick(double seconds) {
+        private void tick(double seconds, double clock) {
             for (int i = 0; i < MAX_SPAWNS_PER_STEP; i++) {
                 spawn();
             }
@@ -195,7 +201,7 @@ final class TrafficEngine {
             for (int i = vehicles.size() - 1; i >= 0; i--) {
                 Vehicle vehicle = vehicles.get(i);
 
-                if (!advance(vehicle, seconds)) {
+                if (!advance(vehicle, seconds, clock)) {
                     vehicles.remove(i);
                 }
             }
@@ -236,7 +242,7 @@ final class TrafficEngine {
          *
          * @return false 表示这辆车应该被移除（单向断头路走到头了）
          */
-        private boolean advance(Vehicle vehicle, double seconds) {
+        private boolean advance(Vehicle vehicle, double seconds, double clock) {
             if (vehicle.pauseSteps > 0) {
                 vehicle.pauseSteps--;
                 vehicle.speed = 0.0D;
@@ -256,6 +262,15 @@ final class TrafficEngine {
                 desired = 0.0D;
             }
 
+            // 红灯：在停车线前减速停住
+            double signalStopT = signalStopT(vehicle, clock);
+
+            if (signalStopT >= 0.0D) {
+                double distanceToStop = (signalStopT - vehicle.t) * length;
+
+                desired = Math.min(desired, Math.max(0.0D, distanceToStop * 1.5D));
+            }
+
             double delta = desired - vehicle.speed;
             double limit = (delta > 0.0D ? MAX_ACCEL : MAX_DECEL) * seconds;
 
@@ -267,6 +282,12 @@ final class TrafficEngine {
 
             vehicle.t += vehicle.speed * seconds / length;
 
+            // 别蹭过停车线：这一步多走出来的距离直接退回线前
+            if (signalStopT >= 0.0D && vehicle.t > signalStopT) {
+                vehicle.t = signalStopT;
+                vehicle.speed = 0.0D;
+            }
+
             while (vehicle.t >= 1.0D) {
                 if (!crossNode(vehicle)) {
                     return false;
@@ -274,6 +295,36 @@ final class TrafficEngine {
             }
 
             return true;
+        }
+
+        /**
+         * 这个路口现在对当前来向是不是红灯。
+         *
+         * @return 需要停车时返回停车线所在的 t；不用停（绿灯 / 黄灯 / 不是路口 / 已经过线）返回 -1
+         */
+        private double signalStopT(Vehicle vehicle, double clock) {
+            if (!network.isIntersection(vehicle.lane.to())) {
+                return -1.0D;
+            }
+
+            double length = vehicle.lane.length();
+            double stopT = 1.0D - SIGNAL_STOP_DISTANCE / length;
+
+            if (stopT <= 0.0D || vehicle.t >= stopT) {
+                return -1.0D;
+            }
+
+            if ((stopT - vehicle.t) * length > SIGNAL_LOOKAHEAD) {
+                return -1.0D;
+            }
+
+            int state = TrafficSignals.state(
+                    network.node(vehicle.lane.to()),
+                    vehicle.lane.directionAt(0.99D),
+                    clock
+            );
+
+            return state == TrafficSignals.RED ? stopT : -1.0D;
         }
 
         /** 到终点：换到下一条边；单向断头返回 false */

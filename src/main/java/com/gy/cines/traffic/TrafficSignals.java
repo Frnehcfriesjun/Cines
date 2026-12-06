@@ -1,0 +1,162 @@
+package com.gy.cines.traffic;
+
+import com.gy.cines.data.LineSegment;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * 路口信号灯。
+ *
+ * 不单独存数据：只要一个节点连了 3 条以上不同的路，它就是一个路口，自动有信号灯。
+ * 来向按 90° 分成 4 组，南北 / 东西成对放行：0、2 组一起绿，然后是黄灯，
+ * 再换 1、3 组绿，周期 {@value #CYCLE_SECONDS} 秒。
+ *
+ * 服务端放行和客户端画灯用的是同一个公式、同一个时间（模拟时间随车辆快照下发），
+ * 所以看到的灯和车停不停是一致的。相位偏移由路口坐标哈希出来，每个路口错开一点，
+ * 不会整张地图同时变灯。
+ */
+public final class TrafficSignals {
+
+    /** 绿灯、黄灯时长（秒） */
+    public static final double GREEN_SECONDS = 10.0D;
+    public static final double YELLOW_SECONDS = 2.0D;
+
+    /** 一整轮：两组各一次绿 + 黄 */
+    public static final double CYCLE_SECONDS = 2.0D * (GREEN_SECONDS + YELLOW_SECONDS);
+
+    /** 灯色 */
+    public static final int RED = 0;
+    public static final int YELLOW = 1;
+    public static final int GREEN = 2;
+
+    /** 坐标量化：和 RoadNetwork / TrafficNetwork 一致 */
+    private static final double QUANTIZE = 100.0D;
+
+    private TrafficSignals() {
+    }
+
+    /**
+     * 一个来向的信号灯。
+     *
+     * @param node     路口位置（画灯的位置）
+     * @param approach 车辆“朝路口开”的方向（单位向量）
+     */
+    public record Lamp(Vec3 node, Vec3 approach) {
+    }
+
+    /** 某个路口、某个来向在 {@code timeSeconds} 时的灯色 */
+    public static int state(Vec3 node, Vec3 approach, double timeSeconds) {
+        if (approach.lengthSqr() < 1.0E-8D) {
+            return RED;
+        }
+
+        double phase = wrap(timeSeconds + offset(node), CYCLE_SECONDS);
+        boolean firstHalf = phase < GREEN_SECONDS + YELLOW_SECONDS;
+        double inHalf = firstHalf ? phase : phase - (GREEN_SECONDS + YELLOW_SECONDS);
+
+        int group = group(approach);
+
+        // 第一轮放行 0、2 组（可以理解成南北），第二轮放行 1、3 组（东西）
+        boolean green = firstHalf ? (group % 2 == 0) : (group % 2 == 1);
+
+        if (!green) {
+            return RED;
+        }
+
+        return inHalf < GREEN_SECONDS ? GREEN : YELLOW;
+    }
+
+    /**
+     * 所有路口的信号灯。
+     *
+     * 每个能开进路口的来向给一个灯：双向道路两端都能进，单向道路只有终点能进。
+     * 客户端按这份列表画，和 {@link #state} 配合就能显示当前灯色。
+     */
+    public static List<Lamp> lamps(List<LineSegment> lines) {
+        Map<Long, Set<UUID>> linesByNode = new HashMap<>();
+
+        // 先数每个节点连了几条不同的路
+        for (LineSegment line : lines) {
+            linesByNode.computeIfAbsent(key(line.start()), ignored -> new HashSet<>())
+                    .add(line.id());
+            linesByNode.computeIfAbsent(key(line.end()), ignored -> new HashSet<>())
+                    .add(line.id());
+        }
+
+        List<Lamp> result = new ArrayList<>();
+
+        for (LineSegment line : lines) {
+            // 终点总能开进来
+            if (isIntersection(linesByNode, line.end())) {
+                Vec3 approach = tangent(line, 1.0D);
+
+                if (approach.lengthSqr() > 1.0E-8D) {
+                    result.add(new Lamp(line.end(), approach));
+                }
+            }
+
+            // 起点只有双向道路才开得进来
+            if (!line.isOneWay() && isIntersection(linesByNode, line.start())) {
+                Vec3 approach = tangent(line, 0.0D).scale(-1.0D);
+
+                if (approach.lengthSqr() > 1.0E-8D) {
+                    result.add(new Lamp(line.start(), approach));
+                }
+            }
+        }
+
+        return List.copyOf(result);
+    }
+
+    private static boolean isIntersection(Map<Long, Set<UUID>> linesByNode, Vec3 node) {
+        Set<UUID> ids = linesByNode.get(key(node));
+
+        return ids != null && ids.size() >= 3;
+    }
+
+    /** 曲线在 t 处沿 start -> end 方向的水平切线 */
+    private static Vec3 tangent(LineSegment line, double t) {
+        double before = Math.max(0.0D, t - 0.01D);
+        double after = Math.min(1.0D, t + 0.01D);
+
+        return TrafficNetwork.horizontalUnit(
+                line.pointAt(after).subtract(line.pointAt(before))
+        );
+    }
+
+    /** 来向分组：每 90° 一组，对向相差 2（所以成对放行） */
+    private static int group(Vec3 approach) {
+        double yaw = Math.atan2(approach.x, approach.z);
+        int group = (int) Math.floor((yaw + Math.PI / 4.0D) / (Math.PI / 2.0D));
+
+        return Math.floorMod(group, 4);
+    }
+
+    /** 每个路口固定的相位偏移（秒），让相邻路口不会同时变灯 */
+    private static double offset(Vec3 node) {
+        int hash = 31 * Double.hashCode(node.x) + 17 * Double.hashCode(node.z);
+
+        return Math.floorMod(hash, (int) CYCLE_SECONDS);
+    }
+
+    private static double wrap(double value, double period) {
+        double mod = value % period;
+
+        return mod < 0.0D ? mod + period : mod;
+    }
+
+    private static long key(Vec3 position) {
+        long x = Math.round(position.x * QUANTIZE);
+        long y = Math.round(position.y * QUANTIZE);
+        long z = Math.round(position.z * QUANTIZE);
+
+        return (x * 73856093L) ^ (y * 19349663L) ^ (z * 83492791L);
+    }
+}

@@ -5,6 +5,7 @@ import com.gy.cines.client.Navigation;
 import com.gy.cines.data.LineSegment;
 import com.gy.cines.data.Poi;
 import com.gy.cines.item.ModItems;
+import com.gy.cines.traffic.TrafficSignals;
 import com.gy.cines.traffic.TrafficVehicle;
 import com.gy.cines.util.RoadNetwork;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -229,6 +230,9 @@ public final class CinesWorldRenderer {
         List<Vec3> navigation = Navigation.points();
         List<TrafficVehicle> vehicles = ClientTrafficCache.get(
                 minecraft.level.dimension().location()
+        ).vehicles();
+        double trafficTime = ClientTrafficCache.simTime(
+                minecraft.level.dimension().location()
         );
 
         if (lines.isEmpty() && pois.isEmpty() && preview.isEmpty()
@@ -270,6 +274,9 @@ public final class CinesWorldRenderer {
 
         // 车辆：服务端模拟出来的位置，客户端只画一个小盒子
         renderVehicles(consumer, matrix, vehicles, camera);
+
+        // 路口信号灯：颜色由服务端下发的模拟时钟决定，和服务端放行一致
+        renderSignals(consumer, matrix, lines, camera, trafficTime);
 
         // 同一个节点上两条路的末端是各自垂直的平口，角度一变就会露出楔形缝。
         // 以前靠节点圆点盖着，现在圆点平时不画，所以这里自己把缝补上。
@@ -884,6 +891,74 @@ public final class CinesWorldRenderer {
     ) {
         addQuad(consumer, matrix, a, b, c, d, color);
         addQuad(consumer, matrix, d, c, b, a, color);
+    }
+
+    // -------------------- 路口信号灯 --------------------
+
+    /** 信号灯悬在路面上方多高、灯面多大、离路口中心多远 */
+    private static final double SIGNAL_LAMP_HEIGHT = 1.4D;
+    private static final double SIGNAL_LAMP_SIZE = 0.22D;
+    private static final double SIGNAL_LAMP_SIDE_OFFSET = 1.6D;
+
+    private static final int SIGNAL_RED_COLOR = 0xFFFF3B30;
+    private static final int SIGNAL_YELLOW_COLOR = 0xFFFFCC00;
+    private static final int SIGNAL_GREEN_COLOR = 0xFF34C759;
+
+    /** 信号灯列表跟道路数据走，数据没换就不重算 */
+    private static List<TrafficSignals.Lamp> cachedLamps = List.of();
+    private static List<LineSegment> cachedLampsSource;
+
+    private static List<TrafficSignals.Lamp> lampsOf(List<LineSegment> lines) {
+        if (lines != cachedLampsSource) {
+            cachedLampsSource = lines;
+            cachedLamps = TrafficSignals.lamps(lines);
+        }
+
+        return cachedLamps;
+    }
+
+    /**
+     * 每个路口每个来向画一个小灯面，颜色是当前灯色。
+     *
+     * 灯面是朝向车流方向的竖直小方块，正反两面都画，任何角度都看得见。
+     */
+    private static void renderSignals(
+            VertexConsumer consumer,
+            Matrix4f matrix,
+            List<LineSegment> lines,
+            Vec3 camera,
+            double timeSeconds
+    ) {
+        for (TrafficSignals.Lamp lamp : lampsOf(lines)) {
+            if (!isWithinRenderDistance(camera, lamp.node(), 3.0D)) {
+                continue;
+            }
+
+            Vec3 approach = lamp.approach();
+            Vec3 right = new Vec3(-approach.z, 0.0D, approach.x);
+
+            Vec3 center = lamp.node()
+                    .add(right.scale(SIGNAL_LAMP_SIDE_OFFSET))
+                    .add(0.0D, SIGNAL_LAMP_HEIGHT, 0.0D);
+
+            Vec3 halfRight = right.scale(SIGNAL_LAMP_SIZE);
+            Vec3 halfUp = new Vec3(0.0D, SIGNAL_LAMP_SIZE, 0.0D);
+
+            int color = switch (TrafficSignals.state(lamp.node(), approach, timeSeconds)) {
+                case TrafficSignals.GREEN -> SIGNAL_GREEN_COLOR;
+                case TrafficSignals.YELLOW -> SIGNAL_YELLOW_COLOR;
+                default -> SIGNAL_RED_COLOR;
+            };
+
+            addQuadBothWays(
+                    consumer, matrix,
+                    center.subtract(halfRight).subtract(halfUp),
+                    center.add(halfRight).subtract(halfUp),
+                    center.add(halfRight).add(halfUp),
+                    center.subtract(halfRight).add(halfUp),
+                    color
+            );
+        }
     }
 
     // -------------------- 两端节点 --------------------
