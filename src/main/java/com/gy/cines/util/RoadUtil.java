@@ -14,62 +14,112 @@ import java.util.UUID;
  * 客户端预览和服务端真正落库用的是同一份代码（这个类不依赖客户端类），
  * 所以“看到什么”和“存下什么”不会出现偏差。
  *
- * 道路本身仍然是 LineSegment（二次贝塞尔），这里只负责把一条折线
- * 拆成若干条首尾相接的直线，或者把整条折线沿法线平移出多条车道。
+ * 拖动出来的路是一条二次贝塞尔曲线：起点 -> 控制点 -> 终点。
+ * - 单轴拖动（只走 x 或只走 z）时控制点放在中点，也就是直线；
+ * - 斜着拖动时控制点放在折角上，得到一条平滑的弯，而不是两个 90° 直角。
+ *
+ * 长路会按 {@link #MAX_SEGMENT_LENGTH} 切成多段，切分用 de Casteljau 的
+ * 子曲线公式，切完之后每一段的首尾和形状加起来仍然等于原来那条曲线。
  */
 public final class RoadUtil {
 
     /** 单条 LineSegment 的最大长度（格）。长路切段，短的一步到位 */
     public static final double MAX_SEGMENT_LENGTH = 8.0D;
 
+    /** 每侧默认车道数（1 = 中间一条 + 两侧各一条，共 3 条） */
+    public static final int DEFAULT_LANES_PER_SIDE = 1;
+
+    /** 每侧车道数上限：再多了车道会宽得离谱，一次请求的线段数也容易超限 */
+    public static final int MAX_LANES_PER_SIDE = 4;
+
     /** 两点距离小到这个值就当作同一个点，避免生成零长度的线段 */
     private static final double POINT_EPSILON = 1.0E-6D;
+
+    /** 估算曲线长度时切多少段 */
+    private static final int LENGTH_SAMPLES = 32;
+
+    /** 拐点处 miter 最多伸到几倍间距，防止很尖的拐角把车道拉飞 */
+    private static final double MAX_MITER = 3.0D;
+
+    /** miter 的最小 cos 值，太尖就不再做延伸 */
+    private static final double MIN_MITER_COS = 0.34D;
 
     private RoadUtil() {
     }
 
     /**
-     * from -> to 的折线：起点 -> 折点 -> 终点，坐标取整数格角。
+     * 一条二次贝塞尔的骨架。
      *
-     * 为什么折点要落在整数格角上？
-     * 车道是整条折线沿法线平移出来的，只有折点在格角上，
-     * 平移后各车道的拐角才对得齐，不会出现“拐角漂了半格”。
-     *
-     * 只折一次：先走差值更大的那个轴。
-     * 两个点在同一格时返回空列表（没有可画的东西）。
+     * 单独拿出来是因为 “切段” 和 “平移出车道” 都要对同一组控制点做运算，
+     * 直接存三个点是唯一不会产生歧义的表示。
      */
-    public static List<Vec3> corners(Vec3 from, Vec3 to) {
-        double x0 = Mth.floor(from.x);
-        double x1 = Mth.floor(to.x);
-        double z0 = Mth.floor(from.z);
-        double z1 = Mth.floor(to.z);
+    public record Curve(Vec3 start, Vec3 control, Vec3 end) {
 
-        double dx = x1 - x0;
-        double dz = z1 - z0;
+        /** 曲线上的点：t = 0 是起点，t = 1 是终点 */
+        public Vec3 pointAt(double t) {
+            double u = 1.0D - t;
 
-        if (dx == 0 && dz == 0) {
-            return List.of();
+            return start.scale(u * u)
+                    .add(control.scale(2.0D * u * t))
+                    .add(end.scale(t * t));
         }
 
-        List<Vec3> points = new ArrayList<>(3);
-        points.add(new Vec3(x0, from.y, z0));
-
-        // 两个轴都要走时才需要折点，单轴直线只有起点和终点
-        if (dx != 0 && dz != 0) {
-            boolean xFirst = Math.abs(dx) >= Math.abs(dz);
-            points.add(xFirst
-                    ? new Vec3(x1, from.y, z0)
-                    : new Vec3(x0, from.y, z1));
+        public LineSegment toSegment(float width, int color) {
+            return new LineSegment(
+                    start,
+                    end,
+                    control,
+                    width,
+                    color,
+                    UUID.randomUUID()
+            );
         }
-
-        points.add(new Vec3(x1, from.y, z1));
-        return points;
     }
 
     /**
-     * 一条折线道路：从 from 到 to，按 {@link #MAX_SEGMENT_LENGTH} 切成多段。
+     * from -> to 的曲线骨架，端点取整数格角。
      *
-     * @return 首尾相接的线段；两点在同一格时返回空列表
+     * 为什么端点要落在整数格角上？
+     * 车道是整条曲线沿法线平移出来的，只有端点对齐格角，
+     * 平移后各车道的起点 / 终点才对得齐，不会出现“车道漂了半格”。
+     *
+     * 两个点在同一格时返回 null（没有可画的东西）。
+     */
+    public static Curve curve(Vec3 from, Vec3 to) {
+        Vec3 start = corner(from);
+        Vec3 end = corner(to);
+
+        if (start.distanceTo(end) < POINT_EPSILON) {
+            return null;
+        }
+
+        Vec3 middle = start.add(end).scale(0.5D);
+
+        double dx = end.x - start.x;
+        double dz = end.z - start.z;
+
+        // 单轴直线：控制点在中点上，画出来就是一条直路
+        if (dx == 0.0D || dz == 0.0D) {
+            return new Curve(start, middle, end);
+        }
+
+        // 斜拖：控制点放在折角上，曲线会从起点平滑地拐向终点
+        Vec3 elbow = Math.abs(dx) >= Math.abs(dz)
+                ? new Vec3(end.x, start.y, start.z)
+                : new Vec3(start.x, start.y, end.z);
+
+        return new Curve(start, elbow, end);
+    }
+
+    /** 把点吸到整数格角（x / z 向下取整，y 不变） */
+    public static Vec3 corner(Vec3 point) {
+        return new Vec3(Mth.floor(point.x), point.y, Mth.floor(point.z));
+    }
+
+    /**
+     * 一条曲线道路：从 from 到 to，按 {@link #MAX_SEGMENT_LENGTH} 切成多段。
+     *
+     * @return 首尾相接的曲线段；两点在同一格时返回空列表
      */
     public static List<LineSegment> route(
             Vec3 from,
@@ -77,23 +127,36 @@ public final class RoadUtil {
             float width,
             int color
     ) {
-        List<Vec3> points = corners(from, to);
-        List<LineSegment> lines = new ArrayList<>(Math.max(1, points.size() - 1));
+        Curve base = curve(from, to);
 
-        for (int i = 0; i + 1 < points.size(); i++) {
-            lines.addAll(split(points.get(i), points.get(i + 1), width, color));
+        if (base == null) {
+            return List.of();
+        }
+
+        List<Curve> pieces = pieces(base);
+        List<LineSegment> lines = new ArrayList<>(pieces.size());
+
+        for (Curve piece : pieces) {
+            lines.add(piece.toSegment(width, color));
         }
 
         return lines;
     }
 
     /**
-     * 批量 / 车道：以 from -> to 的折线为骨架，在两侧各生成 laneCount 条平行道路，
+     * 批量 / 车道：以 from -> to 的曲线为骨架，在两侧各生成 laneCount 条平行道路，
      * 每档间距 offset 格，加上中间那条一共 laneCount * 2 + 1 条。
      *
      * 例如 laneCount = 1、offset = 2 时得到 -2、0、+2 三条。
-     * 所有车道共用同一组折点，只是整体平移，因此形状完全一致。
      *
+     * 平移是以 “关节” 为单位做的：同一个拐点只算一次法线，左右两条车道共用同一个
+     * 平移后的点，所以同一条车道相邻两段严丝合缝。如果每一小段各算各的法线，
+     * 弯道处前后两段的偏移方向不同，车道就会断开。
+     *
+     * 关节处的法线取前后两段法线的角平分线，并按夹角往外推（miter），
+     * 这样外弯侧的车道间距也能保持 offset 格。
+     *
+     * @param laneCount 每侧车道数，会被夹到 0 ~ {@link #MAX_LANES_PER_SIDE}
      * @return 按偏移量从小到大排列的线段（最负的一侧 → 中心 → 最正的一侧）
      */
     public static List<LineSegment> lanes(
@@ -104,24 +167,79 @@ public final class RoadUtil {
             int laneCount,
             double offset
     ) {
-        List<Vec3> path = corners(from, to);
+        Curve base = curve(from, to);
 
-        if (path.size() < 2) {
+        if (base == null) {
             return List.of();
         }
 
-        Vec3 side = perpendicular(from, to);
-        List<LineSegment> result = new ArrayList<>();
+        List<Curve> pieces = pieces(base);
+        int count = pieces.size();
+        int lanesPerSide = Mth.clamp(laneCount, 0, MAX_LANES_PER_SIDE);
 
-        for (int i = -laneCount; i <= laneCount; i++) {
-            Vec3 delta = side.scale(i * offset);
+        if (count == 0) {
+            return List.of();
+        }
 
-            for (int j = 0; j + 1 < path.size(); j++) {
-                result.addAll(split(
-                        path.get(j).add(delta),
-                        path.get(j + 1).add(delta),
+        // 关节 = 第 0 段的起点，以及每一段的终点（= 下一段的起点）
+        Vec3[] joints = new Vec3[count + 1];
+        joints[0] = pieces.get(0).start();
+
+        for (int i = 0; i < count; i++) {
+            joints[i + 1] = pieces.get(i).end();
+        }
+
+        // 每一小段自己的水平法线
+        Vec3[] pieceNormals = new Vec3[count];
+
+        for (int i = 0; i < count; i++) {
+            pieceNormals[i] = perpendicular(pieces.get(i).start(), pieces.get(i).end());
+        }
+
+        Vec3[] jointNormals = new Vec3[count + 1];
+        double[] jointReach = new double[count + 1];
+
+        for (int j = 0; j <= count; j++) {
+            Vec3 previous = j > 0 ? pieceNormals[j - 1] : null;
+            Vec3 next = j < count ? pieceNormals[j] : null;
+
+            if (previous == null || next == null) {
+                jointNormals[j] = previous == null ? next : previous;
+                jointReach[j] = 1.0D;
+                continue;
+            }
+
+            Vec3 bisector = bisect(previous, next);
+            jointNormals[j] = bisector;
+
+            double cos = bisector.dot(next);
+            jointReach[j] = cos > MIN_MITER_COS
+                    ? Math.min(1.0D / cos, MAX_MITER)
+                    : 1.0D;
+        }
+
+        List<LineSegment> result = new ArrayList<>(
+                count * (lanesPerSide * 2 + 1)
+        );
+
+        for (int i = -lanesPerSide; i <= lanesPerSide; i++) {
+            double distance = i * offset;
+
+            for (int j = 0; j < count; j++) {
+                Vec3 startDelta = jointNormals[j].scale(distance * jointReach[j]);
+                Vec3 endDelta = jointNormals[j + 1].scale(distance * jointReach[j + 1]);
+
+                // 控制点跟着两个端点的平均偏移走，弯道形状才不会和端点脱节
+                Vec3 control = pieces.get(j).control()
+                        .add(startDelta.add(endDelta).scale(0.5D));
+
+                result.add(new LineSegment(
+                        joints[j].add(startDelta),
+                        joints[j + 1].add(endDelta),
+                        control,
                         width,
-                        color
+                        color,
+                        UUID.randomUUID()
                 ));
             }
         }
@@ -130,38 +248,76 @@ public final class RoadUtil {
     }
 
     /**
-     * 两点之间切成若干条首尾相接的直线，每段不超过 {@link #MAX_SEGMENT_LENGTH}。
+     * 按 {@link #MAX_SEGMENT_LENGTH} 把一条曲线切成首尾相接的子曲线。
+     *
+     * 切分点用 de Casteljau 的子曲线公式算，控制点一起跟着推，因此
+     * 每一段都是真正的曲线段，而不是把弯道切成折线。
      */
-    private static List<LineSegment> split(
-            Vec3 from,
-            Vec3 to,
-            float width,
-            int color
-    ) {
-        double length = from.distanceTo(to);
+    private static List<Curve> pieces(Curve base) {
+        double length = length(base);
 
         if (length < POINT_EPSILON) {
             return List.of();
         }
 
-        int count = (int) Math.ceil(length / MAX_SEGMENT_LENGTH);
-        List<LineSegment> lines = new ArrayList<>(count);
+        int count = Math.max(1, (int) Math.ceil(length / MAX_SEGMENT_LENGTH));
+        List<Curve> pieces = new ArrayList<>(count);
 
-        // 用 i / count 的比例插值：所有段的端点严格重合，不会因为累加产生缝隙
         for (int i = 0; i < count; i++) {
-            Vec3 a = from.add(to.subtract(from).scale((double) i / count));
-            Vec3 b = from.add(to.subtract(from).scale((double) (i + 1) / count));
-
-            lines.add(LineSegment.straight(
-                    a,
-                    b,
-                    width,
-                    color,
-                    UUID.randomUUID()
-            ));
+            // 用 i / count 的比例切：所有段的端点严格重合，不会因为累加产生缝隙
+            pieces.add(subCurve(base, (double) i / count, (double) (i + 1) / count));
         }
 
-        return lines;
+        return pieces;
+    }
+
+    /**
+     * 原曲线在 [t0, t1] 区间上的那一段，表示成一条新的二次贝塞尔。
+     *
+     * 端点直接取曲线上的点；控制点由导数推出来：
+     * Q1 = Q0 + Δ * ((1 - t0) * (P1 - P0) + t0 * (P2 - P1))，
+     * 其中 Δ = t1 - t0。t0 = 0、t1 = 1 时它正好退化回原来的控制点。
+     */
+    private static Curve subCurve(Curve base, double t0, double t1) {
+        Vec3 p0 = base.start();
+        Vec3 p1 = base.control();
+        Vec3 p2 = base.end();
+
+        Vec3 start = base.pointAt(t0);
+        Vec3 end = base.pointAt(t1);
+
+        double delta = t1 - t0;
+
+        Vec3 control = start
+                .add(p1.subtract(p0).scale((1.0D - t0) * delta))
+                .add(p2.subtract(p1).scale(t0 * delta));
+
+        return new Curve(start, control, end);
+    }
+
+    /** 曲线长度：采样成折线累加，用来决定切几段 */
+    private static double length(Curve curve) {
+        double total = 0.0D;
+        Vec3 previous = curve.start();
+
+        for (int i = 1; i <= LENGTH_SAMPLES; i++) {
+            Vec3 next = curve.pointAt((double) i / LENGTH_SAMPLES);
+
+            total += previous.distanceTo(next);
+            previous = next;
+        }
+
+        return total;
+    }
+
+    /** 两个水平单位法线的角平分线；反向（180°）时退回第一个法线 */
+    private static Vec3 bisect(Vec3 first, Vec3 second) {
+        Vec3 sum = first.add(second);
+        double length = Math.sqrt(sum.x * sum.x + sum.z * sum.z);
+
+        return length < POINT_EPSILON
+                ? first
+                : new Vec3(sum.x / length, 0.0D, sum.z / length);
     }
 
     /**

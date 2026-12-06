@@ -18,6 +18,7 @@
   "cines.edit.rejected.too_many_segments": "Too many road segments in one placement",
 
   "cines.gui.settings.title": "Editor Settings",
+  "cines.gui.settings.lanes": "Lanes per side",
   "cines.gui.road.title": "Road Properties",
   "cines.gui.road.start": "Start",
   "cines.gui.road.end": "End",

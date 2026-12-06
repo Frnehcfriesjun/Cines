@@ -60,6 +60,12 @@ public final class CinesWorldRenderer {
     /** 一条弯道拆成多少段折线来画，越大越平滑 */
     private static final int CURVE_SEGMENTS = 16;
 
+    /** 拐角处 miter 最多伸到半宽的几倍，防止急转弯时拉出一根长尖刺 */
+    private static final double MAX_MITER = 3.0D;
+
+    /** miter 的最小 cos 值（约 70° 折角），再尖就直接用半宽，不再延伸 */
+    private static final double MIN_MITER_COS = 0.34D;
+
     /** 拖拽预览的颜色（不透明白色，方便和正式道路区分） */
     private static final int PREVIEW_COLOR = 0xFFFFFFFF;
 
@@ -199,60 +205,105 @@ public final class CinesWorldRenderer {
             LineSegment line,
             int color
     ) {
-        // 直线只画一个四边形，弯道拆成 CURVE_SEGMENTS 段折线
-        if (line.isStraight()) {
-            renderSubSegment(consumer, matrix, line.start(), line.end(), line.width(), color);
-            return;
+        // 直线只有两个采样点，弯道按 CURVE_SEGMENTS 采样
+        int steps = line.isStraight() ? 1 : CURVE_SEGMENTS;
+        Vec3[] points = new Vec3[steps + 1];
+
+        for (int i = 0; i <= steps; i++) {
+            points[i] = steps == 1
+                    ? (i == 0 ? line.start() : line.end())
+                    : line.pointAt((double) i / steps);
         }
 
-        double step = 1.0D / CURVE_SEGMENTS;
-
-        for (int i = 0; i < CURVE_SEGMENTS; i++) {
-            renderSubSegment(
-                    consumer, matrix,
-                    line.pointAt(i * step),
-                    line.pointAt((i + 1) * step),
-                    line.width(),
-                    color
-            );
-        }
+        renderRibbon(consumer, matrix, points, line.width(), color);
     }
 
-    /** 两个点之间的一小段带子 */
-    private static void renderSubSegment(
+    /**
+     * 一整条路画成一条连续的带子。
+     *
+     * 不能 “一段一个四边形” 各自算法线：弯道上相邻两段的横截面方向不同，
+     * 各画各的会在外弯侧留下一个个三角形缝隙。
+     *
+     * 这里每个采样点只算一次横截面（左右两个顶点），相邻采样点共用这两个顶点，
+     * 所以接缝处严丝合缝、不会露出地面。拐角处用 miter（沿角平分线把顶点往外推
+     * 半宽 / cos(夹角/2)），两段的外侧边缘正好在同一点相交。
+     */
+    private static void renderRibbon(
             VertexConsumer consumer,
             Matrix4f matrix,
-            Vec3 startPoint,
-            Vec3 endPoint,
+            Vec3[] points,
             float width,
             int color
     ) {
-        Vec3 start = startPoint.add(0.0D, SURFACE_OFFSET, 0.0D);
-        Vec3 end = endPoint.add(0.0D, SURFACE_OFFSET, 0.0D);
+        int count = points.length;
 
-        Vec3 direction = end.subtract(start);
-        double horizontalLength = Math.sqrt(
-                direction.x * direction.x + direction.z * direction.z
-        );
-
-        // 垂直向下的一条线没有 “水平宽度”，跳过主体，只留两端圆点
-        if (horizontalLength < 1.0E-6D) {
+        if (count < 2) {
             return;
         }
 
-        // 水平方向的法向量：把道路方向在 XZ 平面里旋转 90°
-        Vec3 side = new Vec3(
-                -direction.z / horizontalLength,
-                0.0D,
-                direction.x / horizontalLength
-        ).scale(width / 2.0D);
+        // 每个采样点的水平单位法向量；竖直段没有水平宽度，记为 null
+        Vec3[] normals = new Vec3[count];
 
-        Vec3 a = start.add(side);
-        Vec3 b = start.subtract(side);
-        Vec3 c = end.subtract(side);
-        Vec3 d = end.add(side);
+        for (int i = 0; i < count; i++) {
+            Vec3 tangent = i == 0
+                    ? points[1].subtract(points[0])
+                    : i == count - 1
+                    ? points[count - 1].subtract(points[count - 2])
+                    : points[i + 1].subtract(points[i - 1]);
 
-        addQuad(consumer, matrix, a, b, c, d, color);
+            double horizontal = Math.sqrt(
+                    tangent.x * tangent.x + tangent.z * tangent.z
+            );
+
+            normals[i] = horizontal < 1.0E-6D
+                    ? null
+                    : new Vec3(-tangent.z / horizontal, 0.0D, tangent.x / horizontal);
+        }
+
+        Vec3[] left = new Vec3[count];
+        Vec3[] right = new Vec3[count];
+        double halfWidth = width / 2.0D;
+
+        for (int i = 0; i < count; i++) {
+            if (normals[i] == null) {
+                continue;
+            }
+
+            Vec3 normal = normals[i];
+            double reach = halfWidth;
+
+            // 中间的点：取前后两段法线的角平分线，并按夹角把顶点往外推
+            if (i > 0 && i < count - 1
+                    && normals[i - 1] != null && normals[i + 1] != null) {
+                Vec3 sum = normals[i - 1].add(normals[i + 1]);
+                double sumLength = Math.sqrt(sum.x * sum.x + sum.z * sum.z);
+
+                if (sumLength > 1.0E-6D) {
+                    Vec3 miter = new Vec3(sum.x / sumLength, 0.0D, sum.z / sumLength);
+                    double cos = miter.dot(normal);
+
+                    if (cos > MIN_MITER_COS) {
+                        normal = miter;
+                        reach = Math.min(halfWidth / cos, halfWidth * MAX_MITER);
+                    }
+                }
+            }
+
+            Vec3 side = normal.scale(reach);
+            Vec3 middle = points[i].add(0.0D, SURFACE_OFFSET, 0.0D);
+
+            left[i] = middle.add(side);
+            right[i] = middle.subtract(side);
+        }
+
+        // 相邻两个横截面之间连一个四边形：接缝处顶点完全重合
+        for (int i = 0; i + 1 < count; i++) {
+            if (left[i] == null || left[i + 1] == null) {
+                continue;
+            }
+
+            addQuad(consumer, matrix, left[i], right[i], right[i + 1], left[i + 1], color);
+        }
     }
 
     // -------------------- 两端节点 --------------------

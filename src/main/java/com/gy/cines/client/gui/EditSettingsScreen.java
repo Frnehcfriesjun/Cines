@@ -12,17 +12,18 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
 /**
- * 编辑器设置界面：调整 “新建道路的默认宽度 / 颜色”。
+ * 编辑器设置界面：调整 “新建道路的默认宽度 / 颜色” 以及 “批量车道每侧几条”。
  *
  * 手持道路管理器按 G 打开（见 ClientKeyMappings）。
  *
  * 数据流：点保存 -> 发给服务端 -> 服务端夹到合法范围并保存 -> 回传 ->
  * ClientEditDefaults 更新。界面显示的值永远等于服务端实际会用的值。
+ * 车道数也走同一条路，所以进游戏 / 重登之后还是上次设置的那个数。
  */
 public final class EditSettingsScreen {
 
     private static final int PANEL_WIDTH = 200;
-    private static final int PANEL_HEIGHT = 100;
+    private static final int PANEL_HEIGHT = 120;
     private static final int LABEL_WIDTH = 32;
     private static final int FIELD_WIDTH = 90;
 
@@ -95,20 +96,39 @@ public final class EditSettingsScreen {
                 8 + LABEL_WIDTH + FIELD_WIDTH + 6, 48, 24, EditorGui.ROW_HEIGHT
         ));
 
+        // ----- 每侧车道数 -----
+        TextField lanesField = EditorGui.field(
+                String.valueOf(ClientEditDefaults.getLanesPerSide())
+        );
+        lanesField.setAnyString();
+
+        root.addChild(EditorGui.at(
+                EditorGui.text("cines.gui.settings.lanes"),
+                8, 70, LABEL_WIDTH + 20, EditorGui.ROW_HEIGHT
+        ));
+        root.addChild(EditorGui.at(
+                lanesField,
+                8 + LABEL_WIDTH + 20, 68, FIELD_WIDTH - 20, EditorGui.ROW_HEIGHT
+        ));
+
         // ----- 按钮 -----
         root.addChild(EditorGui.at(
-                EditorGui.button("cines.gui.road.save", () -> save(widthField, colorField)),
-                8, 76, 64, 16
+                EditorGui.button("cines.gui.road.save", () -> save(widthField, colorField, lanesField)),
+                8, 96, 64, 16
         ));
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.road.close", EditSettingsScreen::close),
-                78, 76, 64, 16
+                78, 96, 64, 16
         ));
 
         return root;
     }
 
-    private static void save(TextField widthField, TextField colorField) {
+    private static void save(
+            TextField widthField,
+            TextField colorField,
+            TextField lanesField
+    ) {
         Float width = EditorGui.parseWidth(widthField.getValue());
 
         if (width == null) {
@@ -120,9 +140,14 @@ public final class EditSettingsScreen {
                 ClientEditDefaults.getColor()
         );
 
+        int lanesPerSide = EditorGui.parseLanes(
+                lanesField.getValue(),
+                ClientEditDefaults.getLanesPerSide()
+        );
+
         // 本地先改，界面看起来立刻生效；服务端回传后会被覆盖成最终值
-        ClientEditDefaults.update(width, color);
-        CinesClientRequests.saveDefaultEdit(width, color);
+        ClientEditDefaults.update(width, color, lanesPerSide);
+        CinesClientRequests.saveDefaultEdit(width, color, lanesPerSide);
 
         close();
     }

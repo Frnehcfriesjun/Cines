@@ -7,7 +7,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * 服务端 -> 客户端：告诉客户端 “你现在的默认宽度和颜色是多少”。
+ * 服务端 -> 客户端：告诉客户端 “你现在的默认宽度、颜色和每侧车道数是多少”。
  *
  * 进入世界时发一次，玩家改设置后再发一次。
  * 这样客户端界面显示的永远是服务端真正会用的值，
@@ -15,7 +15,8 @@ import net.minecraft.resources.ResourceLocation;
  */
 public record EditDefaultsSyncPayload(
         float width,
-        int color
+        int color,
+        int lanesPerSide
 ) implements CustomPacketPayload {
 
     public static final Type<EditDefaultsSyncPayload> TYPE =
@@ -27,6 +28,7 @@ public record EditDefaultsSyncPayload(
             StreamCodec.composite(
                     ByteBufCodecs.FLOAT, EditDefaultsSyncPayload::width,
                     ByteBufCodecs.INT, EditDefaultsSyncPayload::color,
+                    ByteBufCodecs.INT, EditDefaultsSyncPayload::lanesPerSide,
                     EditDefaultsSyncPayload::new
             );
 

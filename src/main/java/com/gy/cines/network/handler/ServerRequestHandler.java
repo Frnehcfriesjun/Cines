@@ -41,6 +41,14 @@ public final class ServerRequestHandler {
     /** 同一个玩家两次请求之间至少间隔的 tick 数（2 tick = 100ms） */
     private static final int MIN_TICKS_BETWEEN_REQUESTS = 2;
 
+    /**
+     * 批量建路的独立冷却（10 tick = 500ms）。
+     *
+     * 一次拖拽会放出整组车道，双击 / 连点很容易在上一组还没同步回来时又铺一遍，
+     * 所以它比单条请求的间隔长；两套计数分开，建一组车道不会把单条建路卡住太久。
+     */
+    private static final int MIN_TICKS_BETWEEN_PATHS = 10;
+
     /** 超过这么久没有请求的玩家记录可以被清理掉 */
     private static final int STALE_ENTRY_TICKS = 200;
 
@@ -49,6 +57,9 @@ public final class ServerRequestHandler {
 
     /** 玩家 UUID -> 上次请求的 tick。只在内存中存在，不会写进存档。 */
     private static final Map<UUID, Integer> LAST_REQUEST_TICK = new HashMap<>();
+
+    /** 玩家 UUID -> 上次批量建路的 tick。和单条请求分开计数。 */
+    private static final Map<UUID, Integer> LAST_PATH_TICK = new HashMap<>();
 
     private ServerRequestHandler() {
     }
@@ -65,7 +76,8 @@ public final class ServerRequestHandler {
     /**
      * 批量建路（车道）入口。
      *
-     * 权限 / 频率和单条请求完全一致，区别只在“一次校验一整组，再整组落库”：
+     * 权限和单条请求一致，但频率用的是更长的批量冷却（见 {@link #MIN_TICKS_BETWEEN_PATHS}），
+     * 区别在于“一次校验一整组，再整组落库”：
      * CinesDataManager 会先把这些新端点落在旧路上的旧线拆开，然后才统一加入新线，
      * 这样拐点才会成为真正的节点，而不是几条线互相拆分。
      */
@@ -89,7 +101,12 @@ public final class ServerRequestHandler {
         }
 
         int now = server.getTickCount();
-        if (isTooFrequent(player.getUUID(), now)) {
+        if (isTooFrequent(
+                LAST_PATH_TICK,
+                MIN_TICKS_BETWEEN_PATHS,
+                player.getUUID(),
+                now
+        )) {
             reject(player, "cines.edit.rejected.too_frequent");
             return;
         }
@@ -145,7 +162,12 @@ public final class ServerRequestHandler {
 
         // 2. 频率：防止恶意客户端每 tick 发几百个请求造成广播风暴
         int now = server.getTickCount();
-        if (isTooFrequent(player.getUUID(), now)) {
+        if (isTooFrequent(
+                LAST_REQUEST_TICK,
+                MIN_TICKS_BETWEEN_REQUESTS,
+                player.getUUID(),
+                now
+        )) {
             reject(player, "cines.edit.rejected.too_frequent");
             return;
         }
@@ -273,10 +295,21 @@ public final class ServerRequestHandler {
         );
     }
 
-    private static boolean isTooFrequent(UUID playerId, int now) {
-        if (LAST_REQUEST_TICK.size() > CLEANUP_THRESHOLD) {
+    /**
+     * 通用频率检查：记录本次时间，并判断距离上次是否太近。
+     *
+     * @param lastTicks 这个请求类型自己的记录表（单条 / 批量各一份）
+     * @param minTicks  两次之间至少要隔多少 tick
+     */
+    private static boolean isTooFrequent(
+            Map<UUID, Integer> lastTicks,
+            int minTicks,
+            UUID playerId,
+            int now
+    ) {
+        if (lastTicks.size() > CLEANUP_THRESHOLD) {
             Iterator<Map.Entry<UUID, Integer>> iterator =
-                    LAST_REQUEST_TICK.entrySet().iterator();
+                    lastTicks.entrySet().iterator();
 
             while (iterator.hasNext()) {
                 if (now - iterator.next().getValue() > STALE_ENTRY_TICKS) {
@@ -285,9 +318,9 @@ public final class ServerRequestHandler {
             }
         }
 
-        Integer last = LAST_REQUEST_TICK.put(playerId, now);
+        Integer last = lastTicks.put(playerId, now);
 
-        return last != null && now - last < MIN_TICKS_BETWEEN_REQUESTS;
+        return last != null && now - last < minTicks;
     }
 
     /**
@@ -296,5 +329,6 @@ public final class ServerRequestHandler {
      */
     public static void forgetPlayer(UUID playerId) {
         LAST_REQUEST_TICK.remove(playerId);
+        LAST_PATH_TICK.remove(playerId);
     }
 }

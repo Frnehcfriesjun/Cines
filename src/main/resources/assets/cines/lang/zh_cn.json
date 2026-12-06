@@ -18,6 +18,7 @@
   "cines.edit.rejected.too_many_segments": "一次放置的道路太多了",
 
   "cines.gui.settings.title": "编辑器设置",
+  "cines.gui.settings.lanes": "每侧车道数",
   "cines.gui.road.title": "道路属性",
   "cines.gui.road.start": "起点",
   "cines.gui.road.end": "终点",

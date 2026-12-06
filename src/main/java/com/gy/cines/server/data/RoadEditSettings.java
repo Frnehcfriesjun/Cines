@@ -1,11 +1,12 @@
 package com.gy.cines.server.data;
 
 import com.gy.cines.item.RoadManager;
+import com.gy.cines.util.RoadUtil;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.player.Player;
 
 /**
- * 每个玩家的道路默认设置（新道路用什么宽度和颜色）。
+ * 每个玩家的道路默认设置（新道路用什么宽度、颜色，批量车道每侧几条）。
  *
  * 存在玩家的 persistentData 里：
  * - 会跟着玩家存档一起保存，重启后还在；
@@ -18,6 +19,7 @@ public final class RoadEditSettings {
 
     private static final String WIDTH_KEY = "cines.default_width";
     private static final String COLOR_KEY = "cines.default_color";
+    private static final String LANES_KEY = "cines.default_lanes";
 
     private RoadEditSettings() {
     }
@@ -38,10 +40,20 @@ public final class RoadEditSettings {
                 : RoadManager.DEFAULT_COLOR;
     }
 
-    public static void set(Player player, float width, int color) {
+    /** 批量车道时每侧放几条；老存档没有这个键时用默认值 */
+    public static int getLanesPerSide(Player player) {
+        CompoundTag data = player.getPersistentData();
+
+        return data.contains(LANES_KEY)
+                ? data.getInt(LANES_KEY)
+                : RoadUtil.DEFAULT_LANES_PER_SIDE;
+    }
+
+    public static void set(Player player, float width, int color, int lanesPerSide) {
         CompoundTag data = player.getPersistentData();
 
         data.putFloat(WIDTH_KEY, width);
         data.putInt(COLOR_KEY, color);
+        data.putInt(LANES_KEY, lanesPerSide);
     }
 }

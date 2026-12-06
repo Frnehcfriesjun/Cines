@@ -1,6 +1,7 @@
 package com.gy.cines.client.gui;
 
 import com.gy.cines.server.data.DataValidator;
+import com.gy.cines.util.RoadUtil;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
@@ -116,6 +117,24 @@ public final class EditorGui {
             return offset;
         } catch (NumberFormatException ignored) {
             return null;
+        }
+    }
+
+    /**
+     * 每侧车道数：0 ~ {@link RoadUtil#MAX_LANES_PER_SIDE} 的整数。
+     * 输入非法（不是整数 / 超范围）时返回 fallback，也就是保留原来的设置。
+     */
+    public static int parseLanes(String raw, int fallback) {
+        try {
+            int lanes = Integer.parseInt(raw.trim());
+
+            if (lanes < 0 || lanes > RoadUtil.MAX_LANES_PER_SIDE) {
+                return fallback;
+            }
+
+            return lanes;
+        } catch (NumberFormatException ignored) {
+            return fallback;
         }
     }
 

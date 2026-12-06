@@ -21,13 +21,15 @@ import java.util.List;
  * 操作：手持道路管理器，右键 + 左键同时按住并拖动，松开任意一个键即完成。
  * 一次会沿拖动方向放出一整组平行道路 —— 中间一条 + 两侧各 laneCount 条，
  * 也就是 laneCount * 2 + 1 条，正好是“道路两侧的车道”。
+ * laneCount 来自设置界面（默认每侧 1 条），预览和放置都用同一个值。
  *
  * 和单条拖拽（{@link RoadPlacement}）的分工：
  * - 右键单独按 → 单条拖拽；
  * - 右键 + 左键一起按 → 这里接管，并让 RoadPlacement 暂时让出控制权。
  *
- * 折点会吸到整数格角（{@link RoadUtil#corners}），所以车道在拐弯处也是整格的，
- * 一组车道形状完全一致、不会互相穿插。
+ * 拖动出来的路是二次贝塞尔曲线：斜着拖时控制点落在折角上，得到一个平滑的弯
+ * 而不是 90° 直角；单轴拖动仍然是直线。起终点吸到整数格角
+ * （{@link RoadUtil#curve}），所以一组车道形状完全一致、不会互相穿插。
  */
 @EventBusSubscriber(
         modid = Cines.MODID,
@@ -37,9 +39,6 @@ public final class BatchRoadPlacement {
 
     /** 每条车道之间的间距（格） */
     public static final double LANE_SPACING = 2.0D;
-
-    /** 两侧各放几条车道（默认 1 → 共 3 条） */
-    public static final int DEFAULT_LANES = 1;
 
     /** 批量模式的吸附半径：小一点，让车道落在整格上 */
     private static final double SNAP_RADIUS = 1.0D;
@@ -134,7 +133,7 @@ public final class BatchRoadPlacement {
                 end,
                 ClientEditDefaults.getWidth(),
                 ClientEditDefaults.getColor(),
-                DEFAULT_LANES,
+                ClientEditDefaults.getLanesPerSide(),
                 LANE_SPACING
         );
 
@@ -155,7 +154,7 @@ public final class BatchRoadPlacement {
                 end,
                 ClientEditDefaults.getWidth(),
                 ClientEditDefaults.getColor(),
-                DEFAULT_LANES,
+                ClientEditDefaults.getLanesPerSide(),
                 LANE_SPACING
         ));
     }
