@@ -75,16 +75,16 @@ public final class CinesWorldRenderer {
     private static List<LineSegment> cachedLines;
     private static List<RoadNetwork.Node> cachedNodes = List.of();
 
-    /** 拖拽中的预览道路，null 表示没有在拖 */
-    private static LineSegment previewLine;
+    /** 拖拽中的预览道路（单条拖拽是 1 条，批量 / 车道是一整组），空表示没在拖 */
+    private static List<LineSegment> previewLines = List.of();
 
-    /** 由 RoadPlacement 每帧更新 */
-    public static void setPreview(LineSegment line) {
-        previewLine = line;
+    /** 由 RoadPlacement / BatchRoadPlacement 每帧更新 */
+    public static void setPreview(List<LineSegment> lines) {
+        previewLines = List.copyOf(lines);
     }
 
     public static void clearPreview() {
-        previewLine = null;
+        previewLines = List.of();
     }
 
     // ----- POI 标记的尺寸（方块） -----
@@ -125,9 +125,9 @@ public final class CinesWorldRenderer {
         List<LineSegment> lines = ClientDataCache.getLines();
         List<Poi> pois = ClientDataCache.getPois();
 
-        LineSegment preview = previewLine;
+        List<LineSegment> preview = previewLines;
 
-        if (lines.isEmpty() && pois.isEmpty() && preview == null) {
+        if (lines.isEmpty() && pois.isEmpty() && preview.isEmpty()) {
             return;
         }
 
@@ -164,10 +164,10 @@ public final class CinesWorldRenderer {
         }
 
         // 拖拽预览：和正式道路一样的形状，但用白色
-        if (preview != null) {
-            renderSegment(consumer, matrix, preview, PREVIEW_COLOR);
-            renderDot(consumer, matrix, preview.start(), preview.width(), PREVIEW_COLOR);
-            renderDot(consumer, matrix, preview.end(), preview.width(), PREVIEW_COLOR);
+        for (LineSegment line : preview) {
+            renderSegment(consumer, matrix, line, PREVIEW_COLOR);
+            renderDot(consumer, matrix, line.start(), line.width(), PREVIEW_COLOR);
+            renderDot(consumer, matrix, line.end(), line.width(), PREVIEW_COLOR);
         }
 
         poseStack.popPose();

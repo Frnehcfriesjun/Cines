@@ -16,6 +16,7 @@ import com.gy.cines.util.RoadPicker;
 
 
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -71,6 +72,67 @@ public class CinesDataManager extends SavedData {
                 line
         );
         return true;
+    }
+
+    /**
+     * 批量建路：一整组线段一次性落库。
+     *
+     * 顺序很重要：
+     * 1. 先把这组端点里落在旧路上的旧线拆开（此时新线还没进入 lines）；
+     * 2. 再统一加入新线。
+     *
+     * 如果反过来（或循环调用 addLine），先加进去的平行车道会被后面的车道当成旧路拆开，
+     * 拐点会被拆得七零八落。这样处理后，折线上的每个拐点都是一个真正的节点。
+     *
+     * @return 真正加入的线段数量
+     */
+    public int addPath(ServerLevel level, List<LineSegment> segments) {
+        List<LineSegment> accepted = new ArrayList<>(segments.size());
+
+        for (LineSegment line : segments) {
+            if (!lines.containsKey(line.id())) {
+                accepted.add(line);
+            }
+        }
+
+        if (accepted.isEmpty()) {
+            return 0;
+        }
+
+        // 端点去重：一组车道里相邻两条线共用拐点，没必要重复扫描旧路
+        List<Vec3> points = new ArrayList<>();
+
+        for (LineSegment line : accepted) {
+            addUniquePoint(points, line.start());
+            addUniquePoint(points, line.end());
+        }
+
+        for (Vec3 point : points) {
+            splitIfEndpointOnSegment(level, point);
+        }
+
+        for (LineSegment line : accepted) {
+            lines.put(line.id(), line);
+            ServerSyncHandler.broadcastLine(
+                    level,
+                    DataUpdatePayload.Operation.ADD,
+                    line.id(),
+                    line
+            );
+        }
+
+        setDirty();
+        return accepted.size();
+    }
+
+    private static void addUniquePoint(List<Vec3> points, Vec3 point) {
+        for (Vec3 existing : points) {
+            if (existing.distanceTo(point) <= SPLIT_EPSILON) {
+                return;
+            }
+        }
+
+        points.add(point);
     }
 
     /**

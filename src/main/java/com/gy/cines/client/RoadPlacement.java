@@ -20,10 +20,11 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
- * 拖拽放置道路（客户端）。
+ * 拖拽放置道路（客户端，单条）。
  *
  * 流程和 Cities: Skylines 一样：
  * 1. 手持道路管理器，按住右键，准星指到地面 —— 记下起点；
@@ -34,6 +35,9 @@ import java.util.UUID;
  * 服务端会再校验权限、坐标范围、数量上限，然后才真正写入并广播。
  * 吸附（吸到节点 / 已有道路上）也在客户端做，因为它只是让预览更好看；
  * 服务端拆分旧路段时按最终坐标自己算，不依赖客户端说 “吸到了哪条”。
+ *
+ * 右键 + 左键同时按住时是批量 / 车道模式，由 {@link BatchRoadPlacement} 接管，
+ * 这里通过 {@link #setBatchMode(boolean)} 让出控制权。
  */
 @EventBusSubscriber(
         modid = Cines.MODID,
@@ -48,6 +52,9 @@ public final class RoadPlacement {
     private static Vec3 end;
     private static boolean dragging;
 
+    /** 批量模式接管时这里什么都不做，避免两套拖拽抢同一个预览 */
+    private static boolean batchMode;
+
     private RoadPlacement() {
     }
 
@@ -56,7 +63,42 @@ public final class RoadPlacement {
         tick(Minecraft.getInstance());
     }
 
+    /**
+     * 批量 / 车道模式开关。
+     *
+     * 打开时会取消正在进行的单条拖拽，避免预览里残留一条普通道路。
+     * 关闭由批量模式自己负责（它要等到按键松开才还回控制权）。
+     */
+    static void setBatchMode(boolean value) {
+        if (value && !batchMode) {
+            reset();
+        }
+
+        batchMode = value;
+    }
+
+    static boolean isBatchMode() {
+        return batchMode;
+    }
+
+    /** 单条拖拽是否正在进行（批量模式用它判断该不该接管） */
+    static boolean isDragging() {
+        return dragging;
+    }
+
+    /**
+     * 放弃当前的单条拖拽：不提交、不发请求。
+     * 玩家在拖拽途中按下左键时，把这次操作让给批量 / 车道模式。
+     */
+    static void abort() {
+        reset();
+    }
+
     private static void tick(Minecraft minecraft) {
+        if (batchMode) {
+            return;
+        }
+
         // 打开界面、换维度、退出世界时都把状态清干净
         if (minecraft.player == null || minecraft.level == null || minecraft.screen != null) {
             reset();
@@ -69,9 +111,15 @@ public final class RoadPlacement {
         }
 
         boolean useDown = minecraft.options.keyUse.isDown();
-        Vec3 target = targetPoint(minecraft);
+        boolean attackDown = minecraft.options.keyAttack.isDown();
+        Vec3 target = targetPoint(minecraft, RoadNetwork.SNAP_RADIUS);
 
         if (!dragging) {
+            // 左右键一起按 = 批量模式，先别抢着开始单条拖拽
+            if (useDown && attackDown) {
+                return;
+            }
+
             if (useDown && target != null) {
                 start = target;
                 end = target;
@@ -119,13 +167,13 @@ public final class RoadPlacement {
             return;
         }
 
-        CinesWorldRenderer.setPreview(LineSegment.straight(
+        CinesWorldRenderer.setPreview(List.of(LineSegment.straight(
                 start,
                 end,
                 ClientEditDefaults.getWidth(),
                 ClientEditDefaults.getColor(),
                 UUID.randomUUID()
-        ));
+        )));
     }
 
     private static void reset() {
@@ -145,8 +193,14 @@ public final class RoadPlacement {
      *
      * 用 player.pick(...) 自己打一条射线，而不是读 minecraft.hitResult：
      * 后者的更新时机跟 tick 顺序有关，自己算更可控，也方便改距离。
+     *
+     * @param radius 吸附半径（格）；批量模式用更小的半径，保证车道是整格的
      */
-    private static Vec3 targetPoint(Minecraft minecraft) {
+    static Vec3 targetPoint(Minecraft minecraft, double radius) {
+        if (minecraft.player == null) {
+            return null;
+        }
+
         HitResult hit = minecraft.player.pick(MAX_TARGET_DISTANCE, 1.0F, false);
 
         if (!(hit instanceof BlockHitResult blockHit)
@@ -165,6 +219,6 @@ public final class RoadPlacement {
                 Mth.clamp(location.z, box.minZ, box.maxZ)
         );
 
-        return RoadNetwork.snap(point, ClientDataCache.getLines(), RoadNetwork.SNAP_RADIUS);
+        return RoadNetwork.snap(point, ClientDataCache.getLines(), radius);
     }
 }

@@ -2,12 +2,14 @@ package com.gy.cines.client;
 
 import com.gy.cines.data.LineSegment;
 import com.gy.cines.data.Poi;
+import com.gy.cines.network.payload.DataRequestPath;
 import com.gy.cines.network.payload.DataRequestPayload;
 import com.gy.cines.network.payload.EditDefaultsPayload;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.neoforged.neoforge.network.PacketDistributor;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -44,6 +46,15 @@ public final class CinesClientRequests {
 
     public static boolean removeLine(UUID id) {
         return send(DataRequestPayload.removeLine(Objects.requireNonNull(id)));
+    }
+
+    /**
+     * 批量建路（车道）：一整组线段一次发给服务端。
+     *
+     * 不要拆成多次 addLine —— 服务端有频率限制，而且逐条加入会让新线互相拆分。
+     */
+    public static boolean addPath(List<LineSegment> segments) {
+        return send(new DataRequestPath(Objects.requireNonNull(segments)));
     }
 
     // -------------------- POI --------------------

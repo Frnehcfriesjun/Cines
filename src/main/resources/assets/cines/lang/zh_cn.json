@@ -14,6 +14,8 @@
   "cines.edit.rejected.limit": "该维度的数据数量已达上限",
   "cines.edit.rejected.exists": "该 ID 的对象已存在",
   "cines.edit.rejected.missing": "找不到该对象",
+  "cines.edit.rejected.empty_path": "没有可放置的道路",
+  "cines.edit.rejected.too_many_segments": "一次放置的道路太多了",
 
   "cines.gui.settings.title": "编辑器设置",
   "cines.gui.road.title": "道路属性",

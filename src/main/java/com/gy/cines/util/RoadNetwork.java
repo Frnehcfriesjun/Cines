@@ -70,10 +70,14 @@ public final class RoadNetwork {
      * 第二种情况对应 “在一条路的中间接一条岔路”（T 字路口）：
      * 新路的端点正好落在旧路中线上，视觉上就是分叉。
      *
-     * @param radius 吸附半径（格）
+     * @param radius 吸附半径（格）；小于等于 0 表示不吸附，直接用原始点
      * @return 吸附后的位置；没有东西可吸附时原样返回
      */
     public static Vec3 snap(Vec3 point, List<LineSegment> lines, double radius) {
+        if (radius <= 0.0D) {
+            return point;
+        }
+
         double radiusSqr = radius * radius;
 
         // 1. 优先吸附到端点（节点）：新建的道路会从已存在的路口出发

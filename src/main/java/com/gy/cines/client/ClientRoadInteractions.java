@@ -6,6 +6,7 @@ import com.gy.cines.client.render.ClientDataCache;
 import com.gy.cines.data.LineSegment;
 import com.gy.cines.item.ModItems;
 import com.gy.cines.util.RoadPicker;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.api.distmarker.Dist;
@@ -49,6 +50,16 @@ public final class ClientRoadInteractions {
         }
 
         if (!event.getItemStack().is(ModItems.ROAD_MANAGER.get())) {
+            return;
+        }
+
+        // 左键在这里是用来画路的（单条拖拽 / 批量车道），不能挖掉脚下方块。
+        // 左右键同时按是批量模式的起手式，那一刻也要拦住。
+        boolean batchGesture = Minecraft.getInstance().options.keyUse.isDown()
+                && Minecraft.getInstance().options.keyAttack.isDown();
+
+        if (batchGesture || RoadPlacement.isDragging() || RoadPlacement.isBatchMode()) {
+            event.setCanceled(true);
             return;
         }
 

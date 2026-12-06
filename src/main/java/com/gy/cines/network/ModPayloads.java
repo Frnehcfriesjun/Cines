@@ -1,6 +1,7 @@
 
 package com.gy.cines.network;
 
+import com.gy.cines.network.payload.DataRequestPath;
 import com.gy.cines.network.payload.DataRequestPayload;
 import com.gy.cines.network.payload.DataUpdatePayload;
 import com.gy.cines.network.payload.EditDefaultsPayload;
@@ -45,6 +46,11 @@ public class ModPayloads {
                 DataRequestPayload.TYPE,
                 DataRequestPayload.STREAM_CODEC,
                 ServerRequestHandler::handle
+        );
+        registrar.playToServer(
+                DataRequestPath.TYPE,
+                DataRequestPath.STREAM_CODEC,
+                ServerRequestHandler::handlePath
         );
         registrar.playToServer(
                 EditDefaultsPayload.TYPE,

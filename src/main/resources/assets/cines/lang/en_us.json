@@ -14,6 +14,8 @@
   "cines.edit.rejected.limit": "Data limit for this dimension reached",
   "cines.edit.rejected.exists": "Object with this ID already exists",
   "cines.edit.rejected.missing": "Object not found",
+  "cines.edit.rejected.empty_path": "No road to place",
+  "cines.edit.rejected.too_many_segments": "Too many road segments in one placement",
 
   "cines.gui.settings.title": "Editor Settings",
   "cines.gui.road.title": "Road Properties",

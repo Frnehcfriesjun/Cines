@@ -2,6 +2,7 @@ package com.gy.cines.network.handler;
 
 import com.gy.cines.data.LineSegment;
 import com.gy.cines.data.Poi;
+import com.gy.cines.network.payload.DataRequestPath;
 import com.gy.cines.network.payload.DataRequestPayload;
 import com.gy.cines.network.payload.DataUpdatePayload;
 import com.gy.cines.server.data.CinesDataManager;
@@ -14,6 +15,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.HashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -58,6 +60,71 @@ public final class ServerRequestHandler {
         // 网络线程直接改世界数据会引发 ConcurrentModificationException 之类的问题，
         // enqueueWork 会把任务排到服务端主线程执行。
         context.enqueueWork(() -> apply(payload, context));
+    }
+
+    /**
+     * 批量建路（车道）入口。
+     *
+     * 权限 / 频率和单条请求完全一致，区别只在“一次校验一整组，再整组落库”：
+     * CinesDataManager 会先把这些新端点落在旧路上的旧线拆开，然后才统一加入新线，
+     * 这样拐点才会成为真正的节点，而不是几条线互相拆分。
+     */
+    public static void handlePath(DataRequestPath payload, IPayloadContext context) {
+        context.enqueueWork(() -> applyPath(payload, context));
+    }
+
+    private static void applyPath(DataRequestPath payload, IPayloadContext context) {
+        if (!(context.player() instanceof ServerPlayer player)) {
+            return;
+        }
+
+        MinecraftServer server = player.getServer();
+        if (server == null) {
+            return;
+        }
+
+        if (!player.hasPermissions(REQUIRED_PERMISSION_LEVEL)) {
+            reject(player, "cines.edit.rejected.permission");
+            return;
+        }
+
+        int now = server.getTickCount();
+        if (isTooFrequent(player.getUUID(), now)) {
+            reject(player, "cines.edit.rejected.too_frequent");
+            return;
+        }
+
+        List<LineSegment> segments = payload.segments();
+
+        if (segments.isEmpty()) {
+            reject(player, "cines.edit.rejected.empty_path");
+            return;
+        }
+
+        if (segments.size() > DataRequestPath.MAX_SEGMENTS_PER_PATH) {
+            reject(player, "cines.edit.rejected.too_many_segments");
+            return;
+        }
+
+        ServerLevel level = player.serverLevel();
+        CinesDataManager data = CinesDataManager.get(level);
+
+        if (data.getLines().size() + segments.size() > DataValidator.MAX_LINES) {
+            reject(player, "cines.edit.rejected.limit");
+            return;
+        }
+
+        // 整组一起校验：只要有一条不合法就整组拒绝，避免只建了一半的车道
+        for (LineSegment line : segments) {
+            String error = DataValidator.checkLine(line);
+
+            if (error != null) {
+                reject(player, error);
+                return;
+            }
+        }
+
+        data.addPath(level, segments);
     }
 
     private static void apply(DataRequestPayload payload, IPayloadContext context) {
