@@ -278,6 +278,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 - 另用带住宅（默认 4 人）+ 办公 POI 的副本世界确认：路上正好 4 辆车（受居民数限制），轿车 / 货车的大小与座舱、轮子都正常显示，车辆在住宅—办公之间往返。
 - 再进同一个副本世界确认新渲染：双向路中间的黑色虚线、左右两组方向箭头、车头灯 / 车窗 / 轮子，以及住宅 POI 的红色房子图标都正常。
 - 用带丁字路口 + 住宅 / 办公 / 兴趣 POI 的副本世界确认：路口立起了带灯杆、灯头、红黄绿灯面的真实信号灯（能看到一边红、一边绿），POI 上方有名称 + 人数的文字标签，停进 POI 的车确实从路上消失。
+- 修复过一次 `IllegalStateException: Not building!` 崩溃：POI 文字标签原来用共享的 `BufferSource.endBatch()` 整体冲刷，会把还在用的 DEBUG_QUADS builder 结束掉；现在文字改用独立的 immediate buffer，只冲刷自己的那一份，实测进游戏 35 秒无异常。
 
 ## 7. 已知限制 / 待办
 

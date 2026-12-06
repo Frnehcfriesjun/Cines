@@ -355,16 +355,25 @@ public final class CinesWorldRenderer {
             }
         }
 
-        // POI 名称 + 人数（住宅是居住人数，其它 POI 是当前停在里面的人数）
-        renderPoiLabels(
-                minecraft,
-                poseStack,
-                buffers,
-                pois,
-                camera,
-                event.getCamera().getYRot(),
-                minecraft.level.dimension().location()
-        );
+        // POI 名称 + 人数（住宅是居住人数，其它 POI 是当前停在里面的人数）。
+        // 文字单独用一个 immediate BufferSource：共享的 BufferSource 不能整体 flush，
+        // 否则会把还在用的 builder 结束掉，下一次 getBuffer 拿回一个“没在构建”的 builder（Not building!）。
+        try (com.mojang.blaze3d.vertex.ByteBufferBuilder textBuffer =
+                     new com.mojang.blaze3d.vertex.ByteBufferBuilder(512)) {
+            MultiBufferSource.BufferSource textBuffers = MultiBufferSource.immediate(textBuffer);
+
+            renderPoiLabels(
+                    minecraft,
+                    poseStack,
+                    textBuffers,
+                    pois,
+                    camera,
+                    event.getCamera().getYRot(),
+                    minecraft.level.dimension().location()
+            );
+
+            textBuffers.endBatch();
+        }
 
         // 导航路线：这些点已经是沿真实道路曲线采样出来的，整条一次画完。
         // 若两点一段各画各的，弯道上相邻两段的横截面方向不同，外侧会裂开小缝。
@@ -394,9 +403,9 @@ public final class CinesWorldRenderer {
 
         poseStack.popPose();
 
-        // 把这一批顶点真正提交给显卡（文字用的是另一套 RenderType，单独再冲一次）
+        // 把这一批顶点真正提交给显卡；文字已经在自己的 buffer 里提交过了。
+        // 注意这里只能 endBatch(DEBUG_QUADS)，不能 endBatch() 整个 BufferSource。
         buffers.endBatch(RenderType.DEBUG_QUADS);
-        buffers.endBatch();
     }
 
     /**
