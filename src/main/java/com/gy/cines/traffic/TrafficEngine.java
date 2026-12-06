@@ -43,10 +43,10 @@ final class TrafficEngine {
     static final int MAX_SPAWNS_PER_STEP = 2;
 
     /** 跟车距离：前车在这个距离内就开始减速 */
-    static final double FOLLOW_DISTANCE = 6.0D;
+    static final double FOLLOW_DISTANCE = 8.0D;
 
     /** 最小车距：再近就完全停住 */
-    static final double MIN_GAP = 1.5D;
+    static final double MIN_GAP = 3.6D;
 
     /** 加速度 / 减速度（格 / 秒²） */
     static final double MAX_ACCEL = 4.0D;
@@ -56,7 +56,7 @@ final class TrafficEngine {
     static final double BLOCK_RADIUS = 2.5D;
 
     /** 生成车辆时，离已有车辆至少这么远 */
-    static final double SPAWN_CLEARANCE = 4.0D;
+    static final double SPAWN_CLEARANCE = 8.0D;
 
     /** 掉头 / 让行后的停顿步数 */
     static final int TURN_PAUSE_STEPS = 8;
@@ -498,6 +498,65 @@ final class TrafficEngine {
                     vehicles.remove(i);
                 }
             }
+
+            // 先把所有车都往前推，再统一做一次“最小车距”修正：
+            // 分段端点、路口、超车并线这些地方前后车可能属于不同的车道对象，
+            // 只按“同一条车道”查前车是查不到的，必须按实际世界坐标再兜一次底。
+            separateVehicles();
+        }
+
+        /**
+         * 保证任意两辆车之间至少留出 {@link #MIN_GAP} 的中心距。
+         *
+         * 只要 B 在 A 车头前方、横向偏差不大且距离小于 MIN_GAP，就把 A 往回夹一点。
+         * 这一步很便宜（每维度最多几十辆车），但能彻底避免排队时前后穿模。
+         */
+        private void separateVehicles() {
+            for (int i = 0; i < vehicles.size(); i++) {
+                Vehicle trailing = vehicles.get(i);
+
+                if (trailing.parkedPoi != null) {
+                    continue;
+                }
+
+                Vec3 trailingPosition = trailing.lane.pointAt(trailing.t);
+                Vec3 forward = trailing.lane.directionAt(trailing.t);
+
+                if (forward.lengthSqr() < 1.0E-8D) {
+                    continue;
+                }
+
+                for (int j = 0; j < vehicles.size(); j++) {
+                    if (i == j) {
+                        continue;
+                    }
+
+                    Vehicle other = vehicles.get(j);
+
+                    if (other.parkedPoi != null) {
+                        continue;
+                    }
+
+                    Vec3 delta = other.lane.pointAt(other.t).subtract(trailingPosition);
+                    double along = delta.dot(forward);
+
+                    if (along < 0.0D || along >= MIN_GAP) {
+                        continue;
+                    }
+
+                    double lateral = delta.subtract(forward.scale(along)).length();
+
+                    if (lateral >= 1.2D) {
+                        continue;
+                    }
+
+                    // other 在正前方且太近：把 trailing 往后退，速度也压到不高于前车
+                    double pushBack = (MIN_GAP - along) / trailing.lane.length();
+
+                    trailing.t = Math.max(0.0D, trailing.t - pushBack);
+                    trailing.speed = Math.min(trailing.speed, Math.max(0.0D, other.speed));
+                }
+            }
         }
 
         /** 生成一辆车：只有居民会出门，没有居民就没有车（不再随机刷车） */
@@ -623,8 +682,14 @@ final class TrafficEngine {
                 vehicle.pauseSteps--;
                 vehicle.speed = 0.0D;
 
-                // 停够了就“从 POI 里开出来”，重新出现在路上
+                // 停够了就“从 POI 里开出来”，重新出现在路上；
+                // 出口还堵着就先继续待着，免得一出来就和路上的车叠在一起
                 if (vehicle.pauseSteps == 0) {
+                    if (laneEntryBlocked(vehicle.lane, vehicle)) {
+                        vehicle.pauseSteps = 1;
+                        return true;
+                    }
+
                     vehicle.parkedPoi = null;
                 }
 
@@ -679,13 +744,77 @@ final class TrafficEngine {
                 vehicle.speed = 0.0D;
             }
 
+            // 硬性最小车距：刹车再快也可能一步走过，这里直接夹住，
+            // 保证排队 / 堵车时前后车不会穿模（车长 1.7~2.6 格，MIN_GAP 留了余量）
+            Vehicle leader = leaderAhead(vehicle);
+
+            if (leader != null) {
+                double maxT = leader.t - MIN_GAP / length;
+
+                if (vehicle.t > maxT) {
+                    vehicle.t = Math.max(0.0D, maxT);
+                    vehicle.speed = Math.min(vehicle.speed, Math.max(0.0D, leader.speed));
+                }
+            }
+
             while (vehicle.t >= 1.0D) {
+                // 下一条车道入口还堵着（刚有车开进去）就先停在线后，
+                // 否则两辆车会在节点上叠在一起，看起来就是穿模。
+                if (holdBeforeNode(vehicle)) {
+                    break;
+                }
+
                 if (!crossNode(vehicle)) {
                     return false;
                 }
             }
 
             return true;
+        }
+
+        /**
+         * 下一条车道入口是否被占：占着就停在当前车道末端前 {@link #MIN_GAP} 格。
+         *
+         * @return true 表示已经拦住了这辆车（本步不再过节点）
+         */
+        private boolean holdBeforeNode(Vehicle vehicle) {
+            if (vehicle.route.isEmpty()) {
+                return false;
+            }
+
+            TrafficNetwork.Lane next = vehicle.route.peekFirst();
+
+            if (next == null || next.from() != vehicle.lane.to()) {
+                return false;
+            }
+
+            if (!laneEntryBlocked(next, vehicle)) {
+                return false;
+            }
+
+            vehicle.t = Math.max(0.0D, 1.0D - MIN_GAP / vehicle.lane.length());
+            vehicle.speed = 0.0D;
+
+            return true;
+        }
+
+        /** 目标车道上有没有车还堵在入口附近（离起点小于 MIN_GAP）；停着的车不算 */
+        private boolean laneEntryBlocked(TrafficNetwork.Lane lane, Vehicle ignore) {
+            for (Vehicle other : vehicles) {
+                if (other == ignore
+                        || other.parkedPoi != null
+                        || !other.lane.line().id().equals(lane.line().id())
+                        || other.lane.forward() != lane.forward()
+                        || other.lane.laneIndex() != lane.laneIndex()) {
+                    continue;
+                }
+
+                if (other.t * lane.length() < MIN_GAP) {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /**
@@ -990,25 +1119,42 @@ final class TrafficEngine {
         }
 
         /** 同一条路、同一条车道、同一方向上最近的前车距离；没有前车时返回正无穷 */
-        private double gapAhead(Vehicle vehicle) {            double length = vehicle.lane.length();
+        private double gapAhead(Vehicle vehicle) {
+            Vehicle leader = leaderAhead(vehicle);
+
+            if (leader == null) {
+                return Double.MAX_VALUE;
+            }
+
+            return (leader.t - vehicle.t) * vehicle.lane.length();
+        }
+
+        /** 同车道最近的前车；没有就返回 null */
+        private Vehicle leaderAhead(Vehicle vehicle) {
+            double length = vehicle.lane.length();
             double best = Double.MAX_VALUE;
+            Vehicle leader = null;
 
             for (Vehicle other : vehicles) {
-                if (other == vehicle
-                        || !other.lane.line().id().equals(vehicle.lane.line().id())
-                        || other.lane.forward() != vehicle.lane.forward()
-                        || other.lane.laneIndex() != vehicle.lane.laneIndex()) {
+                if (other == vehicle || !sameLane(other, vehicle)) {
                     continue;
                 }
 
                 double ahead = (other.t - vehicle.t) * length;
 
-                if (ahead > 0.05D && ahead < best) {
+                if (ahead > 0.0D && ahead < best) {
                     best = ahead;
+                    leader = other;
                 }
             }
 
-            return best;
+            return leader;
+        }
+
+        private static boolean sameLane(Vehicle first, Vehicle second) {
+            return first.lane.line().id().equals(second.lane.line().id())
+                    && first.lane.forward() == second.lane.forward()
+                    && first.lane.laneIndex() == second.lane.laneIndex();
         }
 
         /**
