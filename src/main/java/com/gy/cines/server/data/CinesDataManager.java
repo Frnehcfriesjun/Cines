@@ -3,6 +3,7 @@ package com.gy.cines.server.data;
 
 import com.gy.cines.data.LineSegment;
 import com.gy.cines.data.Poi;
+import com.gy.cines.traffic.SignalConfig;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -45,6 +46,9 @@ public class CinesDataManager extends SavedData {
 
     private final Map<UUID, LineSegment> lines = new LinkedHashMap<>();
     private final Map<UUID, Poi> pois = new LinkedHashMap<>();
+
+    /** 每个路口的信号灯配置，key 是量化后的节点坐标（{@link SignalConfig#keyOf}） */
+    private final Map<String, SignalConfig> signals = new LinkedHashMap<>();
 
     /** 每次数据变化 +1；交通模拟靠它判断要不要重建快照，比逐条通知简单也不容易漏 */
     private long revision;
@@ -319,6 +323,33 @@ public class CinesDataManager extends SavedData {
         return List.copyOf(pois.values());
     }
 
+    // -------------------- 信号灯配置 --------------------
+
+    /** 所有路口的信号灯配置（key 是量化后的节点坐标） */
+    public Map<String, SignalConfig> getSignals() {
+        return Map.copyOf(signals);
+    }
+
+    public SignalConfig getSignal(String key) {
+        return signals.get(key);
+    }
+
+    /**
+     * 设置某个路口的信号灯配置；传 {@code null} 或默认值就删掉这条记录。
+     */
+    public void setSignal(ServerLevel level, String key, SignalConfig config) {
+        if (config == null || config.isDefault()) {
+            if (signals.remove(key) == null) {
+                return;
+            }
+        } else {
+            signals.put(key, config);
+        }
+
+        setDirty();
+        ServerSyncHandler.broadcastSignals(level, this);
+    }
+
     /**
      * 删掉已经不属于任何道路端点的 POI，并同步给客户端。
      *
@@ -462,8 +493,27 @@ public class CinesDataManager extends SavedData {
             poiList.add(entry);
         }
 
+        ListTag signalList = new ListTag();
+
+        for (Map.Entry<String, SignalConfig> entry : signals.entrySet()) {
+            CompoundTag signalTag = new CompoundTag();
+            SignalConfig config = entry.getValue();
+
+            signalTag.putString("key", entry.getKey());
+            signalTag.putDouble("green", config.greenSeconds());
+            signalTag.putDouble("yellow", config.yellowSeconds());
+            signalTag.putDouble("offset", config.offsetSeconds());
+            signalTag.putDouble("lateral", config.lateralOffset());
+            signalTag.putDouble("along", config.alongOffset());
+            signalTag.putDouble("pole", config.poleHeight());
+            signalTag.putBoolean("flip", config.flipPhases());
+
+            signalList.add(signalTag);
+        }
+
         tag.put("lines", lineList);
         tag.put("pois", poiList);
+        tag.put("signals", signalList);
 
         return tag;
     }
@@ -571,6 +621,31 @@ public class CinesDataManager extends SavedData {
 
         // 节点所在的道路已经没了的 POI 直接丢掉，不要留成点不开的幽灵 POI
         manager.dropOrphanPois();
+
+        ListTag signalList = tag.getList("signals", Tag.TAG_COMPOUND);
+
+        for (int i = 0; i < signalList.size(); i++) {
+            CompoundTag entry = signalList.getCompound(i);
+            String key = entry.getString("key");
+
+            if (key.isEmpty()) {
+                continue;
+            }
+
+            try {
+                manager.signals.put(key, new SignalConfig(
+                        entry.getDouble("green"),
+                        entry.getDouble("yellow"),
+                        entry.getDouble("offset"),
+                        entry.getDouble("lateral"),
+                        entry.getDouble("along"),
+                        entry.getDouble("pole"),
+                        entry.getBoolean("flip")
+                ));
+            } catch (IllegalArgumentException ignored) {
+                // 跳过无效的信号灯配置
+            }
+        }
 
         return manager;
     }

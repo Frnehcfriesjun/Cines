@@ -6,6 +6,7 @@ import com.gy.cines.client.Navigation;
 import com.gy.cines.data.LineSegment;
 import com.gy.cines.data.Poi;
 import com.gy.cines.item.ModItems;
+import com.gy.cines.traffic.SignalConfig;
 import com.gy.cines.traffic.TrafficSignals;
 import com.gy.cines.traffic.TrafficVehicle;
 import com.gy.cines.util.RoadNetwork;
@@ -319,7 +320,7 @@ public final class CinesWorldRenderer {
 
         // 路口信号灯：颜色由服务端下发的模拟时钟决定，和服务端放行一致
         if (showRoads) {
-            renderSignals(consumer, matrix, lines, camera, trafficTime, signalGreen, signalYellow);
+            renderSignals(consumer, matrix, lines, camera, trafficTime, signalGreen, signalYellow, dimension);
         }
 
         // 同一个节点上两条路的末端是各自垂直的平口，角度一变就会露出楔形缝。
@@ -1305,9 +1306,8 @@ public final class CinesWorldRenderer {
 
     // -------------------- 路口信号灯 --------------------
 
-    /** 灯杆高度、灯头高度、灯头尺寸、离路口中心多远 */
-    private static final double SIGNAL_POLE_HEIGHT = 2.1D;
-    private static final double SIGNAL_HEAD_HEIGHT = 2.35D;
+    /** 灯头尺寸、离路口中心多远（灯杆高度 / 位置来自 SignalConfig） */
+    private static final double SIGNAL_HEAD_OFFSET = 0.25D;
     private static final double SIGNAL_HEAD_HALF_WIDTH = 0.20D;
     private static final double SIGNAL_HEAD_HALF_HEIGHT = 0.42D;
     private static final double SIGNAL_HEAD_HALF_DEPTH = 0.12D;
@@ -1351,7 +1351,8 @@ public final class CinesWorldRenderer {
             Vec3 camera,
             double timeSeconds,
             double greenSeconds,
-            double yellowSeconds
+            double yellowSeconds,
+            net.minecraft.resources.ResourceLocation dimension
     ) {
         for (TrafficSignals.Lamp lamp : lampsOf(lines)) {
             if (!isWithinRenderDistance(camera, lamp.node(), 3.0D)) {
@@ -1362,7 +1363,26 @@ public final class CinesWorldRenderer {
             Vec3 right = new Vec3(-approach.z, 0.0D, approach.x);
             Vec3 up = new Vec3(0.0D, 1.0D, 0.0D);
 
-            Vec3 base = lamp.node().add(right.scale(SIGNAL_LAMP_SIDE_OFFSET));
+            // 这个路口自己的配置：没单独配过就用服务端下发的全局绿灯 / 黄灯时长
+            SignalConfig custom = ClientSignalCache.get(dimension, lamp.node());
+            SignalConfig config = custom.isDefault()
+                    ? new SignalConfig(
+                            greenSeconds,
+                            yellowSeconds,
+                            0.0D,
+                            0.0D,
+                            0.0D,
+                            custom.poleHeight(),
+                            false
+                    )
+                    : custom;
+
+            Vec3 base = lamp.node()
+                    .add(right.scale(SIGNAL_LAMP_SIDE_OFFSET + config.lateralOffset()))
+                    .subtract(approach.scale(config.alongOffset()));
+
+            double poleHeight = config.poleHeight();
+            double headHeight = poleHeight + SIGNAL_HEAD_OFFSET;
 
             // 停止线：画在车辆真正会停下的位置，深浅跟路面反着来
             Vec3 stopCenter = lamp.node()
@@ -1385,14 +1405,14 @@ public final class CinesWorldRenderer {
             // 灯杆
             addOrientedBox(
                     consumer, matrix,
-                    base.add(up.scale(SIGNAL_POLE_HEIGHT / 2.0D)),
+                    base.add(up.scale(poleHeight / 2.0D)),
                     approach, right, up,
-                    0.06D, 0.06D, SIGNAL_POLE_HEIGHT / 2.0D,
+                    0.06D, 0.06D, poleHeight / 2.0D,
                     SIGNAL_POLE_COLOR
             );
 
             // 灯头
-            Vec3 headCenter = base.add(up.scale(SIGNAL_HEAD_HEIGHT));
+            Vec3 headCenter = base.add(up.scale(headHeight));
 
             addOrientedBox(
                     consumer, matrix,
@@ -1402,7 +1422,7 @@ public final class CinesWorldRenderer {
                     SIGNAL_HEAD_COLOR
             );
 
-            int state = TrafficSignals.state(lamp.node(), approach, timeSeconds, greenSeconds, yellowSeconds);
+            int state = TrafficSignals.state(lamp.node(), approach, timeSeconds, config);
 
             // 三个灯面贴在灯头朝向车流的那一面
             Vec3 face = headCenter.subtract(approach.scale(SIGNAL_HEAD_HALF_DEPTH + 0.01D));

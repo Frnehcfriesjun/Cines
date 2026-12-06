@@ -9,7 +9,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * 路口信号灯。
@@ -63,16 +62,15 @@ public final class TrafficSignals {
     ) {
     }
 
-    /** 某个路口、某个来向在 {@code timeSeconds} 时的灯色（用默认绿灯 / 黄灯时长） */
+    /** 某个路口、某个来向在 {@code timeSeconds} 时的灯色（用默认配置） */
     public static int state(Vec3 node, Vec3 approach, double timeSeconds) {
-        return state(node, approach, timeSeconds, GREEN_SECONDS, YELLOW_SECONDS);
+        return state(node, approach, timeSeconds, SignalConfig.DEFAULT);
     }
 
     /**
-     * 某个路口、某个来向在 {@code timeSeconds} 时的灯色。
+     * 某个路口、某个来向在 {@code timeSeconds} 时的灯色（指定绿灯 / 黄灯时长）。
      *
-     * 绿灯 / 黄灯时长由服务端配置决定（客户端从交通快照里拿到同样的值），
-     * 这样画出来的灯和车辆实际停走一致。
+     * 保留这个重载是给只关心时长的调用方 / 测试用的。
      */
     public static int state(
             Vec3 node,
@@ -81,6 +79,35 @@ public final class TrafficSignals {
             double greenSeconds,
             double yellowSeconds
     ) {
+        return compute(node, approach, timeSeconds, greenSeconds, yellowSeconds, 0.0D, false);
+    }
+
+    /**
+     * 某个路口、某个来向在 {@code timeSeconds} 时的灯色（用这个路口自己的配置）。
+     *
+     * 服务端放行和客户端画灯都用这一份配置，灯色和车辆停走始终一致。
+     */
+    public static int state(Vec3 node, Vec3 approach, double timeSeconds, SignalConfig config) {
+        return compute(
+                node,
+                approach,
+                timeSeconds,
+                config.greenSeconds(),
+                config.yellowSeconds(),
+                config.offsetSeconds(),
+                config.flipPhases()
+        );
+    }
+
+    private static int compute(
+            Vec3 node,
+            Vec3 approach,
+            double timeSeconds,
+            double greenSeconds,
+            double yellowSeconds,
+            double phaseOffsetSeconds,
+            boolean flipPhases
+    ) {
         if (approach.lengthSqr() < 1.0E-8D) {
             return RED;
         }
@@ -88,14 +115,23 @@ public final class TrafficSignals {
         double green = Math.max(1.0D, greenSeconds);
         double yellow = Math.max(0.5D, yellowSeconds);
         double halfCycle = green + yellow;
-        double phase = wrap(timeSeconds + offset(node), 2.0D * halfCycle);
+        double phase = wrap(
+                timeSeconds + offset(node) + phaseOffsetSeconds,
+                2.0D * halfCycle
+        );
         boolean firstHalf = phase < halfCycle;
         double inHalf = firstHalf ? phase : phase - halfCycle;
 
         int group = group(approach);
 
         // 第一轮放行 0、2 组（可以理解成南北），第二轮放行 1、3 组（东西）
-        boolean greenNow = firstHalf ? (group % 2 == 0) : (group % 2 == 1);
+        boolean evenGroup = group % 2 == 0;
+
+        if (flipPhases) {
+            evenGroup = !evenGroup;
+        }
+
+        boolean greenNow = firstHalf ? evenGroup : !evenGroup;
 
         if (!greenNow) {
             return RED;
@@ -111,21 +147,13 @@ public final class TrafficSignals {
      * 客户端按这份列表画，和 {@link #state} 配合就能显示当前灯色。
      */
     public static List<Lamp> lamps(List<LineSegment> lines) {
-        Map<Long, Set<UUID>> linesByNode = new HashMap<>();
-
-        // 先数每个节点连了几条不同的路
-        for (LineSegment line : lines) {
-            linesByNode.computeIfAbsent(key(line.start()), ignored -> new HashSet<>())
-                    .add(line.id());
-            linesByNode.computeIfAbsent(key(line.end()), ignored -> new HashSet<>())
-                    .add(line.id());
-        }
+        Map<Long, Set<Integer>> groupsByNode = approachGroupsByNode(lines);
 
         List<Lamp> result = new ArrayList<>();
 
         for (LineSegment line : lines) {
             // 终止总能开进来；双向道路一条路拆成两条半幅车道，所以停止线只占半幅
-            if (isIntersection(linesByNode, line.end())) {
+            if (isIntersection(groupsByNode, line.end())) {
                 Vec3 approach = tangent(line, 1.0D);
 
                 if (approach.lengthSqr() > 1.0E-8D) {
@@ -140,7 +168,7 @@ public final class TrafficSignals {
             }
 
             // 起点只有双向道路才开得进来
-            if (!line.isOneWay() && isIntersection(linesByNode, line.start())) {
+            if (!line.isOneWay() && isIntersection(groupsByNode, line.start())) {
                 Vec3 approach = tangent(line, 0.0D).scale(-1.0D);
 
                 if (approach.lengthSqr() > 1.0E-8D) {
@@ -158,10 +186,42 @@ public final class TrafficSignals {
         return List.copyOf(result);
     }
 
-    private static boolean isIntersection(Map<Long, Set<UUID>> linesByNode, Vec3 node) {
-        Set<UUID> ids = linesByNode.get(key(node));
+    /**
+     * 每个节点上“开进路口”的方向分组（0 ~ 3）。
+     *
+     * 和 {@link TrafficNetwork} 判定路口用的是同一套规则：3 个以上不同来向才算路口。
+     * 这样多车道道路交叉、或者两条双向路十字相交时也会有红绿灯。
+     */
+    private static Map<Long, Set<Integer>> approachGroupsByNode(List<LineSegment> lines) {
+        Map<Long, Set<Integer>> groupsByNode = new HashMap<>();
 
-        return ids != null && ids.size() >= 3;
+        for (LineSegment line : lines) {
+            Vec3 endApproach = tangent(line, 1.0D);
+
+            if (endApproach.lengthSqr() > 1.0E-8D) {
+                groupsByNode
+                        .computeIfAbsent(key(line.end()), ignored -> new HashSet<>())
+                        .add(group(endApproach));
+            }
+
+            if (!line.isOneWay()) {
+                Vec3 startApproach = tangent(line, 0.0D).scale(-1.0D);
+
+                if (startApproach.lengthSqr() > 1.0E-8D) {
+                    groupsByNode
+                            .computeIfAbsent(key(line.start()), ignored -> new HashSet<>())
+                            .add(group(startApproach));
+                }
+            }
+        }
+
+        return groupsByNode;
+    }
+
+    private static boolean isIntersection(Map<Long, Set<Integer>> groupsByNode, Vec3 node) {
+        Set<Integer> groups = groupsByNode.get(key(node));
+
+        return groups != null && groups.size() >= 3;
     }
 
     /** 曲线在 t 处沿 start -> end 方向的水平切线 */

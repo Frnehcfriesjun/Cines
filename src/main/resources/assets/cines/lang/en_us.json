@@ -5,6 +5,7 @@
   "item.cines.curve_editor": "Curve Editor",
   "item.cines.road_eraser": "Road Eraser",
   "item.cines.poi_tool": "POI Tool",
+  "item.cines.signal_tool": "Signal Configurator",
 
   "key.categories.cines": "Cines",
   "key.cines.open_settings": "Open editor settings",
@@ -53,6 +54,19 @@
   "cines.gui.road.save": "Save",
   "cines.gui.road.delete": "Delete",
   "cines.gui.road.close": "Close",
+
+  "cines.gui.signal.title": "Traffic light",
+  "cines.gui.signal.position": "Phases",
+  "cines.gui.signal.green": "Green (s)",
+  "cines.gui.signal.yellow": "Yellow (s)",
+  "cines.gui.signal.offset": "Phase offset (s)",
+  "cines.gui.signal.lateral": "Side offset (blocks)",
+  "cines.gui.signal.along": "Along offset (blocks)",
+  "cines.gui.signal.pole_height": "Pole height (blocks)",
+  "cines.gui.signal.flip": "Swap the two phases",
+  "cines.gui.signal.save": "Save",
+  "cines.gui.signal.reset": "Reset",
+  "cines.gui.signal.close": "Close",
 
   "cines.poi.no_node": "No road node nearby",
   "cines.poi.type.house": "House",

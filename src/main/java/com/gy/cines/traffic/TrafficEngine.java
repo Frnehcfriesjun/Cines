@@ -107,6 +107,9 @@ final class TrafficEngine {
     private volatile double signalGreenSeconds = TrafficSignals.GREEN_SECONDS;
     private volatile double signalYellowSeconds = TrafficSignals.YELLOW_SECONDS;
 
+    /** 没有单独配置的路口用的默认配置（绿灯 / 黄灯来自服务端配置） */
+    private volatile SignalConfig defaultSignal = SignalConfig.DEFAULT;
+
     private TrafficWorld world = TrafficWorld.EMPTY;
     private final Map<ResourceLocation, Dimension> dimensions = new LinkedHashMap<>();
 
@@ -192,6 +195,15 @@ final class TrafficEngine {
     void setSignalTiming(double greenSeconds, double yellowSeconds) {
         this.signalGreenSeconds = Math.max(1.0D, greenSeconds);
         this.signalYellowSeconds = Math.max(0.5D, yellowSeconds);
+        this.defaultSignal = new SignalConfig(
+                this.signalGreenSeconds,
+                this.signalYellowSeconds,
+                0.0D,
+                0.0D,
+                0.0D,
+                SignalConfig.DEFAULT.poleHeight(),
+                false
+        );
     }
 
     double signalGreenSeconds() {
@@ -253,7 +265,12 @@ final class TrafficEngine {
 
         for (TrafficSnapshot snapshot : next.dimensions()) {
             TrafficNetwork network = TrafficNetwork.build(snapshot.lines());
-            Dimension dimension = new Dimension(snapshot.dimension(), network, snapshot.pois());
+            Dimension dimension = new Dimension(
+                    snapshot.dimension(),
+                    network,
+                    snapshot.pois(),
+                    snapshot.signals()
+            );
             Dimension old = previous.get(snapshot.dimension());
 
             if (old != null) {
@@ -292,12 +309,21 @@ final class TrafficEngine {
         /** 这个维度的 POI，按 ID 查（停靠点用 ID 记，方便算“里面有多少人”） */
         private final Map<UUID, Poi> poisById = new HashMap<>();
 
+        /** 每个路口自己的信号灯配置，key 是量化后的节点坐标 */
+        private final Map<String, SignalConfig> signals = new HashMap<>();
+
         /** 当前已经出门、还在路上的居民 key */
         private final java.util.Set<String> residentsAway = new java.util.HashSet<>();
 
-        private Dimension(ResourceLocation id, TrafficNetwork network, List<Poi> pois) {
+        private Dimension(
+                ResourceLocation id,
+                TrafficNetwork network,
+                List<Poi> pois,
+                Map<String, SignalConfig> signals
+        ) {
             this.id = id;
             this.network = network;
+            this.signals.putAll(signals);
             this.totalLength = network.totalLength();
 
             List<Poi> homeList = new ArrayList<>();
@@ -683,12 +709,18 @@ final class TrafficEngine {
                 return -1.0D;
             }
 
+            Vec3 node = network.node(vehicle.lane.to());
+
+            SignalConfig config = signals.getOrDefault(
+                    SignalConfig.keyOf(node),
+                    defaultSignal
+            );
+
             int state = TrafficSignals.state(
-                    network.node(vehicle.lane.to()),
+                    node,
                     vehicle.lane.directionAt(0.99D),
                     clock,
-                    signalGreenSeconds,
-                    signalYellowSeconds
+                    config
             );
 
             if (state == TrafficSignals.RED) {

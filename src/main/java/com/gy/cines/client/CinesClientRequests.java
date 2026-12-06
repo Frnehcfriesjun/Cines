@@ -5,6 +5,8 @@ import com.gy.cines.data.Poi;
 import com.gy.cines.network.payload.DataRequestPath;
 import com.gy.cines.network.payload.DataRequestPayload;
 import com.gy.cines.network.payload.EditDefaultsPayload;
+import com.gy.cines.network.payload.SignalConfigRequestPayload;
+import com.gy.cines.traffic.SignalConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -84,6 +86,23 @@ public final class CinesClientRequests {
     ) {
         return send(new EditDefaultsPayload(
                 width, color, lanesPerSide, centerLine, oneWay, laneChange
+        ));
+    }
+
+    // -------------------- 信号灯配置 --------------------
+
+    /** 保存某个路口的信号灯配置（相位 / 位置 / 高度） */
+    public static boolean updateSignal(String key, SignalConfig config) {
+        Minecraft minecraft = Minecraft.getInstance();
+
+        if (minecraft.level == null) {
+            return false;
+        }
+
+        return send(new SignalConfigRequestPayload(
+                minecraft.level.dimension().location(),
+                Objects.requireNonNull(key),
+                Objects.requireNonNull(config)
         ));
     }
 

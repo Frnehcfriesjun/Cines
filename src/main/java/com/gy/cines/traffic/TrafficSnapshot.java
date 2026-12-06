@@ -5,6 +5,7 @@ import com.gy.cines.data.Poi;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 某一维度道路数据的只读快照。
@@ -16,15 +17,23 @@ import java.util.List;
  * @param dimension 维度
  * @param lines     这个维度的全部道路
  * @param pois      这个维度的全部 POI
+ * @param signals   每个路口自己的信号灯配置（key 是 {@link SignalConfig#keyOf}）
  */
 public record TrafficSnapshot(
         ResourceLocation dimension,
         List<LineSegment> lines,
-        List<Poi> pois
+        List<Poi> pois,
+        Map<String, SignalConfig> signals
 ) {
 
     public TrafficSnapshot {
         lines = List.copyOf(lines);
         pois = List.copyOf(pois);
+        signals = Map.copyOf(signals);
+    }
+
+    /** 没有自定义信号灯配置的快照 */
+    public TrafficSnapshot(ResourceLocation dimension, List<LineSegment> lines, List<Poi> pois) {
+        this(dimension, lines, pois, Map.of());
     }
 }

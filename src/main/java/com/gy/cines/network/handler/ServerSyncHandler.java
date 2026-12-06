@@ -6,12 +6,17 @@ import com.gy.cines.data.Poi;
 import com.gy.cines.network.payload.DataUpdatePayload;
 import com.gy.cines.network.payload.EditDefaultsSyncPayload;
 import com.gy.cines.network.payload.FullSyncPayload;
+import com.gy.cines.network.payload.SignalConfigSyncPayload;
+import com.gy.cines.traffic.SignalConfig;
 import com.gy.cines.server.data.CinesDataManager;
 import com.gy.cines.server.data.RoadEditSettings;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -31,6 +36,9 @@ public final class ServerSyncHandler {
         );
 
         PacketDistributor.sendToPlayer(player, payload);
+
+        // 每个路口自己的信号灯配置
+        PacketDistributor.sendToPlayer(player, buildSignals(level, data));
 
         // 顺带把玩家的默认宽度 / 颜色 / 车道 / 方向 / 可变道同步过去，客户端界面用得到
         PacketDistributor.sendToPlayer(player, new EditDefaultsSyncPayload(
@@ -80,5 +88,29 @@ public final class ServerSyncHandler {
             DataUpdatePayload payload
     ) {
         PacketDistributor.sendToPlayersInDimension(level, payload);
+    }
+
+    /** 把某个维度所有自定义过的信号灯配置下发给这个维度里的玩家 */
+    public static void broadcastSignals(ServerLevel level, CinesDataManager data) {
+        PacketDistributor.sendToPlayersInDimension(level, buildSignals(level, data));
+    }
+
+    public static SignalConfigSyncPayload buildSignals(
+            ServerLevel level,
+            CinesDataManager data
+    ) {
+        List<SignalConfigSyncPayload.Entry> entries = new ArrayList<>();
+
+        for (Map.Entry<String, SignalConfig> entry : data.getSignals().entrySet()) {
+            entries.add(new SignalConfigSyncPayload.Entry(
+                    entry.getKey(),
+                    entry.getValue()
+            ));
+        }
+
+        return new SignalConfigSyncPayload(
+                level.dimension().location(),
+                entries
+        );
     }
 }

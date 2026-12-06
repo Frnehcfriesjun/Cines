@@ -5,6 +5,7 @@
   "item.cines.curve_editor": "曲线编辑器",
   "item.cines.road_eraser": "道路删除器",
   "item.cines.poi_tool": "POI 工具",
+  "item.cines.signal_tool": "信号灯配置器",
 
   "key.categories.cines": "Cines",
   "key.cines.open_settings": "打开编辑器设置",
@@ -53,6 +54,19 @@
   "cines.gui.road.save": "保存",
   "cines.gui.road.delete": "删除",
   "cines.gui.road.close": "关闭",
+
+  "cines.gui.signal.title": "信号灯配置",
+  "cines.gui.signal.position": "相位",
+  "cines.gui.signal.green": "绿灯（秒）",
+  "cines.gui.signal.yellow": "黄灯（秒）",
+  "cines.gui.signal.offset": "相位偏移（秒）",
+  "cines.gui.signal.lateral": "横向偏移（格）",
+  "cines.gui.signal.along": "纵向偏移（格）",
+  "cines.gui.signal.pole_height": "灯杆高度（格）",
+  "cines.gui.signal.flip": "两组相位互换",
+  "cines.gui.signal.save": "保存",
+  "cines.gui.signal.reset": "恢复默认",
+  "cines.gui.signal.close": "关闭",
 
   "cines.poi.no_node": "附近没有道路节点",
   "cines.poi.type.house": "住宅",

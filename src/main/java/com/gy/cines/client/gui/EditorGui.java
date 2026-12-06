@@ -81,6 +81,30 @@ public final class EditorGui {
         return field;
     }
 
+    /** 浮点数输入框：只允许输入 [min, max] 范围内的数字（信号灯配置用） */
+    public static TextField doubleField(String value, double min, double max) {
+        TextField field = field(value);
+
+        field.setNumbersOnlyDouble(min, max);
+
+        return field;
+    }
+
+    /** 读取浮点数，非法或越界时返回 fallback */
+    public static double parseDouble(String raw, double fallback, double min, double max) {
+        try {
+            double value = Double.parseDouble(raw.trim());
+
+            if (!Double.isFinite(value) || value < min || value > max) {
+                return fallback;
+            }
+
+            return value;
+        } catch (NumberFormatException ignored) {
+            return fallback;
+        }
+    }
+
     public static Button button(String translationKey, Runnable action) {
         return textButton(Component.translatable(translationKey), action);
     }

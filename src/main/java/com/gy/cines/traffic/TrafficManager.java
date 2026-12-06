@@ -105,7 +105,8 @@ public final class TrafficManager {
             snapshots.put(dimension, new TrafficSnapshot(
                     dimension,
                     data == null ? List.of() : data.getLines(),
-                    data == null ? List.of() : data.getPois()
+                    data == null ? List.of() : data.getPois(),
+                    data == null ? Map.of() : data.getSignals()
             ));
             changed = true;
         }

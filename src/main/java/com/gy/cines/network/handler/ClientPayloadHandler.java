@@ -30,6 +30,16 @@ public final class ClientPayloadHandler {
         );
     }
 
+    public static void handleSignalSync(
+            com.gy.cines.network.payload.SignalConfigSyncPayload payload,
+            IPayloadContext context
+    ) {
+        com.gy.cines.client.render.ClientSignalCache.replace(
+                payload.dimension(),
+                payload.entries()
+        );
+    }
+
     public static void handleFullSync(
             FullSyncPayload payload,
             IPayloadContext context

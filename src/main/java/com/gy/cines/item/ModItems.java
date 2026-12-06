@@ -59,7 +59,15 @@ public final class ModItems {
                     new Item.Properties().stacksTo(1)
             );
 
-    /** 创造模式物品栏页签，三个编辑物品都放在这里 */
+    /** 信号灯配置器：右键点红绿灯，单独调这个路口的相位和灯的位置 */
+    public static final DeferredItem<SignalTool> SIGNAL_TOOL =
+            ITEMS.registerItem(
+                    "signal_tool",
+                    SignalTool::new,
+                    new Item.Properties().stacksTo(1)
+            );
+
+    /** 创造模式物品栏页签，所有编辑物品都放在这里 */
     public static final DeferredRegister<CreativeModeTab> CREATIVE_TABS =
             DeferredRegister.create(Registries.CREATIVE_MODE_TAB, Cines.MODID);
 
@@ -72,6 +80,7 @@ public final class ModItems {
                         output.accept(CURVE_EDITOR.get());
                         output.accept(ROAD_ERASER.get());
                         output.accept(POI_TOOL.get());
+                        output.accept(SIGNAL_TOOL.get());
                     })
                     .build());
 
@@ -94,7 +103,8 @@ public final class ModItems {
         return stack.is(ROAD_MANAGER.get())
                 || stack.is(CURVE_EDITOR.get())
                 || stack.is(ROAD_ERASER.get())
-                || stack.is(POI_TOOL.get());
+                || stack.is(POI_TOOL.get())
+                || stack.is(SIGNAL_TOOL.get());
     }
 
     /** 在 Mod 主类的构造方法里调用一次 */

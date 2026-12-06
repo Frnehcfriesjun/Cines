@@ -121,6 +121,16 @@ Cines 是一个 Minecraft NeoForge 模组，在游戏里做城市道路规划与
 - 渲染：每个来向在路口右侧立一根**真实的信号灯**——灯杆 + 灯头 + 红黄绿三个灯，灯头正对来车方向，当前灯色亮、另外两个变暗；用几何体拼出来，俯视 / 侧视都能看清。
 - 每个来向还会在车辆真正停下的位置画一条停止线（`TrafficSignals.STOP_DISTANCE` = 2 格），只占这个来向那半幅车道，深浅跟路面反着来。
 - 绿灯 / 黄灯时长可在服务端配置里改（`traffic.signalGreenSeconds` / `traffic.signalYellowSeconds`），客户端通过交通快照拿到同样的值，所以看到的灯和车辆停走始终一致。
+- **每个路口可以单独配置**（见 3.12）：用信号灯配置器右键点灯，改相位和灯的位置，存进存档并同步给所有玩家；没单独配置的路口继续用上面的全局时长。
+
+### 3.12 每个路口的信号灯配置
+
+- 数据结构：`SignalConfig`（绿灯秒、黄灯秒、相位偏移秒、横向偏移、纵向偏移、杆高、两组相位是否互换），以路口坐标为 key 存在 `cines_data` 的 `signals` 列表里。
+- 编辑：创造模式物品栏里的**信号灯配置器**右键点一个红绿灯，打开配置界面；保存后客户端发请求，服务端校验（必须是真实存在的路口）后写入并广播。
+- 相位：绿灯 2~60 秒、黄灯 1~10 秒、相位偏移 -60~+60 秒（让相邻路口错开变灯）、“两组相位互换”把南北 / 东西对调。
+- 位置：横向偏移 -16~+16 格（沿来向右手边）、纵向偏移 -8~+8 格（正 = 往等车的车流一侧挪）、杆高 1~8 格。
+- 服务端交通模拟和客户端渲染读同一份配置，灯色 / 灯位和车辆停走始终一致；点“恢复默认”会删掉这个路口的记录。
+- 老存档没有 `signals` 字段时按“全部默认”读入。
 
 ### 3.9 交通配置
 
@@ -189,13 +199,14 @@ com.gy.cines
 - 每次修改 `revision++`，交通模拟用它判断是否需要重建快照。
 - 线段 NBT 字段：起点 / 终点 / 控制点、宽度、颜色、方向（按名字存储）、可变道、UUID、限速、每方向车道数；缺少新字段的旧存档按默认值读入（控制点=中点、双向、可变道、不限速）。
 - POI NBT：位置、类型（按名字存储，未知类型退成 OTHER）、名称、颜色、UUID、是否可导航、居住人数（老存档缺这个字段时住宅补默认 4、其它类型 0）。
+- 信号灯配置 NBT：`signals` 列表，每项是路口 key（厘米量化坐标）+ 绿灯 / 黄灯 / 相位偏移 / 横向偏移 / 纵向偏移 / 杆高 / 相位互换；没有这个列表的老存档按全默认读入。
 
 ### 4.2 网络与安全
 
 - 客户端只“提议”编辑，所有写操作都发请求给服务端；服务端校验权限、频率、坐标范围、宽度、长度、名称和数量上限（每维度 4096 条线段 / 4096 个 POI）后才落库并广播。
 - Payload：
-  - 服务端 → 客户端：`FullSyncPayload`、`DataUpdatePayload`、`EditDefaultsSyncPayload`、`TrafficStatePayload`（每 4 tick 一帧车辆位置 + 模拟时钟）
-  - 客户端 → 服务端：`DataRequestPayload`、`DataRequestPath`、`EditDefaultsPayload`
+  - 服务端 → 客户端：`FullSyncPayload`、`DataUpdatePayload`、`EditDefaultsSyncPayload`、`TrafficStatePayload`（每 4 tick 一帧车辆位置 + 模拟时钟）、`SignalConfigSyncPayload`（进服 / 修改后整份下发路口的信号灯配置）
+  - 客户端 → 服务端：`DataRequestPayload`、`DataRequestPath`、`EditDefaultsPayload`、`SignalConfigRequestPayload`
 - 因 `StreamCodec.composite` 最多 6 个字段，10 字段的 `LINE_CODEC` 和 7 字段的 `POI_CODEC` 都为手写编解码，读写顺序必须与 record 参数顺序一致。
 
 ### 4.3 寻路
@@ -228,6 +239,7 @@ com.gy.cines
 | 手持曲线编辑器 + 右键对准道路拖动 | 调整曲率 |
 | 手持道路删除器 + 点击道路 | 删除道路 |
 | 手持 POI 工具 + 右键节点 | 新建 / 编辑 POI |
+| 手持信号灯配置器 + 右键红绿灯 | 单独配置这个路口的相位和灯的位置 |
 | `N` | 打开 POI 导航列表 |
 | `/cines addline`、`/cines removeline <id>` | 调试用增删线段（需要权限 2） |
 | `/cines traffic` | 查看交通模拟状态与车辆数 |
@@ -251,7 +263,8 @@ JAVA_HOME=/tmp/jdk sh ./gradlew runServer
 - `ArrowStyleTest`：10 项：深色路面白箭头、浅色路面黑箭头，以及路面颜色带透明度时箭头仍为不透明色；
 - `TrafficNetworkTest`：19 项：双向道路拆成两条方向相反、各偏半幅的单向车道，单向道路居中；最短路按道路顺序给出车道、单向不能倒着走；每方向 3 条车道时一共 6 条、偏移 ±1/±3/±5，单向 2 条车道居中排开。
 - `TrafficEngineTest`：15 组用例（含逐车循环断言，实测 1400+ 项）：没有 POI 就没有车、居民从住宅开车且贴着路面、单向不逆行、双向靠右、红灯停车、直角弯减速、能开到目的地、到办公楼后开回家、停进 POI 的车不渲染而计入人数、早晚高峰 / 夜间车流差异、密度 / 开关控制、道路限速（3 / 20 格每秒）、每侧 8 条车道生成 17 条、多车道会换道超车（关闭可变道则不会）、空世界、删路后车消失；
-- `TrafficSignalsTest`：11 项：只有 3 条以上道路交汇才有灯（T 字 3 个、十字 4 个）、普通路段没有灯、对向同时同色、垂直方向不同时绿、一轮里红黄绿都会出现且结果确定。
+- `TrafficSignalsTest`：18 项：只有 3 条以上道路交汇才有灯（T 字 3 个、十字 4 个）、普通路段没有灯、对向同时同色、垂直方向不同时绿、一轮里红黄绿都会出现且结果确定；每个路口自己的配置（3 秒绿 / 1 秒黄）、相位偏移 1 秒、两组相位互换、越界参数被拒绝。
+- `SignalPersistenceTest`：12 项：路口 key 稳定（厘米量化）、信号灯配置存盘 / 读盘字段不丢、再存再读仍然一致。
 
 运行方式：
 
@@ -263,7 +276,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 ```
 
 当前状态：`compileJava` / `build` 通过（产物 `build/libs/cines-1.0.0.jar`）；`PathTest` 38 项、`RoadAttrTest` 12 项、
-`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficNetworkTest` 19 项、`TrafficEngineTest`（1500+ 项逐车断言）、`TrafficSignalsTest` 11 项全部通过；中英文 lang JSON 校验通过。
+`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficNetworkTest` 19 项、`TrafficEngineTest`（1500+ 项逐车断言）、`TrafficSignalsTest` 18 项、`SignalPersistenceTest` 12 项全部通过；中英文 lang JSON 校验通过。
 
 ### 本机实测（2026-12-06）
 
@@ -286,7 +299,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 - 客户端每 4 tick 才收到一次车辆位置，靠指数平滑追上去：正常情况看不出来，卡顿时会短暂落后于服务端位置。
 - 车辆和 POI 图标都还是几何拼出来的低模（没有贴图 / 实体模型 / 发光贴图）；车辆只有一种车型，没有公交、货车等区别。
 - 居民的工作地点 / 兴趣 POI 是“推导”出来的（按住宅 ID + 序号），没有单独存进存档；POI 增删后分配可能变化。行程按“上班 →（兴趣）→ 回家”走，有早晚高峰的车流缩放但没有精确的作息表（深夜仍会有少量出门），也没有真正占用 / 释放建筑容量。
-- 红绿灯的绿灯 / 黄灯时长目前是服务端**全局配置**，还没有在游戏里按路口单独编辑的界面。
+- 红绿灯的相位（绿灯 / 黄灯 / 偏移 / 互换）和位置（横向 / 纵向偏移、杆高）已经可以按路口单独配置；但没有“左转专用相位”这类更复杂的相位组。
 - 超车只发生在“同一条路内部”的相邻车道：不会跨到另一条平行道路（批量放出的独立线）去；也没有避让行人的逻辑。
 - 变道只在道路分段端点生效（默认 8 格一段），段中间不能换道。
 - 单向道路不禁止玩家逆向行驶，只在寻路 / 导航与交通模拟时生效。
