@@ -3,6 +3,7 @@ package com.gy.cines.server.data;
 
 import com.gy.cines.data.Junction;
 import com.gy.cines.data.JunctionLanePreset;
+import com.gy.cines.data.JunctionLinkMerge;
 import com.gy.cines.data.LineSegment;
 import com.gy.cines.data.Poi;
 import com.gy.cines.data.RoadJunctions;
@@ -302,7 +303,8 @@ public class CinesDataManager extends SavedData {
                 moved.crosswalk(),
                 moved.crosswalkWidth(),
                 moved.signal(),
-                moved.laneLinks()
+                moved.laneLinks(),
+                moved.armCount()
         );
 
         junctions.put(newKey, rebased);
@@ -364,19 +366,29 @@ public class CinesDataManager extends SavedData {
 
         for (RoadJunctions.Junction shape : shapes) {
             String key = Junction.keyOf(shape.position());
+            int arms = shape.arms().size();
+            List<String> preset = JunctionLanePreset.links(shape);
+            Junction existing = junctions.get(key);
 
-            if (junctions.containsKey(key)) {
+            if (existing == null) {
+                if (!preset.isEmpty()) {
+                    junctions.put(key, Junction.create(shape.position())
+                            .withLaneLinks(preset)
+                            .withArmCount(arms));
+                    changed = true;
+                }
+
                 continue;
             }
 
-            List<String> links = JunctionLanePreset.links(shape);
+            // 已经有数据（可能被玩家改过）：只给“还没挂任何走向”的来向补预设。
+            List<String> links = JunctionLinkMerge.merge(existing.laneLinks(), preset, arms);
+            Junction updated = existing.withLaneLinks(links).withArmCount(arms);
 
-            if (links.isEmpty()) {
-                continue;
+            if (links != existing.laneLinks() || existing.armCount() != arms) {
+                junctions.put(key, updated);
+                changed = true;
             }
-
-            junctions.put(key, Junction.create(shape.position()).withLaneLinks(links));
-            changed = true;
         }
 
         if (changed) {
@@ -487,7 +499,7 @@ public class CinesDataManager extends SavedData {
                 List<String> links = JunctionLanePreset.links(shape);
 
                 if (!links.isEmpty()) {
-                    value = value.withLaneLinks(links);
+                    value = value.withLaneLinks(links).withArmCount(shape.arms().size());
                 }
             }
         }
@@ -666,6 +678,7 @@ public class CinesDataManager extends SavedData {
             junctionTag.putBoolean("crosswalk", junction.crosswalk());
             junctionTag.putDouble("crosswalkWidth", junction.crosswalkWidth());
             junctionTag.putBoolean("hasSignal", junction.hasSignal());
+            junctionTag.putInt("armCount", junction.armCount());
 
             if (!junction.laneLinks().isEmpty()) {
                 ListTag linkList = new ListTag();
@@ -846,7 +859,8 @@ public class CinesDataManager extends SavedData {
                                 ? entry.getDouble("crosswalkWidth")
                                 : Junction.DEFAULT_CROSSWALK_WIDTH,
                         signal,
-                        readLaneLinks(entry)
+                        readLaneLinks(entry),
+                        entry.contains("armCount") ? entry.getInt("armCount") : 0
                 ));
             } catch (IllegalArgumentException ignored) {
                 // 跳过无效的路口数据
@@ -886,7 +900,8 @@ public class CinesDataManager extends SavedData {
                                     ? entry.getDouble("crosswalkWidth")
                                     : Junction.DEFAULT_CROSSWALK_WIDTH,
                             signal,
-                            readLaneLinks(entry)
+                            readLaneLinks(entry),
+                            entry.contains("armCount") ? entry.getInt("armCount") : 0
                     ));
                 } catch (IllegalArgumentException ignored) {
                     // 跳过无效的信号灯配置

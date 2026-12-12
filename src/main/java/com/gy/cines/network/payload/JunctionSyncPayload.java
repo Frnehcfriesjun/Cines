@@ -76,6 +76,7 @@ public record JunctionSyncPayload(
             encodeSignal(buffer, junction.signal());
         }
 
+        ByteBufCodecs.VAR_INT.encode(buffer, junction.armCount());
         ByteBufCodecs.VAR_INT.encode(buffer, junction.laneLinks().size());
 
         for (String link : junction.laneLinks()) {
@@ -99,6 +100,7 @@ public record JunctionSyncPayload(
         SignalConfig signal = ByteBufCodecs.BOOL.decode(buffer)
                 ? decodeSignal(buffer)
                 : null;
+        int armCount = ByteBufCodecs.VAR_INT.decode(buffer);
         int linkCount = ByteBufCodecs.VAR_INT.decode(buffer);
         List<String> links = new ArrayList<>(linkCount);
 
@@ -113,7 +115,8 @@ public record JunctionSyncPayload(
                 crosswalk,
                 crosswalkWidth,
                 signal,
-                links
+                links,
+                armCount
         );
     }
 

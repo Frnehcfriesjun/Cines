@@ -37,7 +37,8 @@ public record Junction(
         boolean crosswalk,
         double crosswalkWidth,
         SignalConfig signal,
-        List<String> laneLinks
+        List<String> laneLinks,
+        int armCount
 ) {
 
     /** 人行道默认宽度（格） */
@@ -65,6 +66,10 @@ public record Junction(
         }
 
         laneLinks = normalizeLinks(laneLinks);
+
+        if (armCount < 0) {
+            throw new IllegalArgumentException("armCount is negative");
+        }
     }
 
     /** 老构造：不带车道走向（等价于全部允许） */
@@ -76,10 +81,23 @@ public record Junction(
             double crosswalkWidth,
             SignalConfig signal
     ) {
-        this(position, id, junctionArrows, crosswalk, crosswalkWidth, signal, List.of());
+        this(position, id, junctionArrows, crosswalk, crosswalkWidth, signal, List.of(), 0);
     }
 
     /** 新建一个没有红绿灯的默认路口 */
+    /** 甯﹁溅閬撹蛋鍚戙€佷笉甯?arm 鏁扮殑鏃ф瀯閫?*/
+    public Junction(
+            Vec3 position,
+            UUID id,
+            boolean junctionArrows,
+            boolean crosswalk,
+            double crosswalkWidth,
+            SignalConfig signal,
+            List<String> laneLinks
+    ) {
+        this(position, id, junctionArrows, crosswalk, crosswalkWidth, signal, laneLinks, 0);
+    }
+
     public static Junction create(Vec3 position) {
         return new Junction(
                 position,
@@ -88,7 +106,8 @@ public record Junction(
                 true,
                 DEFAULT_CROSSWALK_WIDTH,
                 null,
-                List.of()
+                List.of(),
+                0
         );
     }
 
@@ -101,7 +120,8 @@ public record Junction(
                 crosswalk,
                 crosswalkWidth,
                 value,
-                laneLinks
+                laneLinks,
+                armCount
         );
     }
 
@@ -117,7 +137,8 @@ public record Junction(
                 newCrosswalk,
                 newCrosswalkWidth,
                 signal,
-                laneLinks
+                laneLinks,
+                armCount
         );
     }
 
@@ -130,11 +151,26 @@ public record Junction(
                 crosswalk,
                 crosswalkWidth,
                 signal,
-                value
+                value,
+                armCount
         );
     }
 
     /** 这条“进口车道 → 出口车道”的走向是否允许（没配置过 = 全允许） */
+    /** 璁板綍杩欎釜璺彛鏈夊灏戞潯鏉ュ悜锛坅rm 鏁伴噺锛夛紝鐢ㄦ潵鍒ゆ柇鍝簺鏂拌矾鏄庡垰鎺ヤ笂鏉ョ殑 */
+    public Junction withArmCount(int value) {
+        return new Junction(
+                position,
+                id,
+                junctionArrows,
+                crosswalk,
+                crosswalkWidth,
+                signal,
+                laneLinks,
+                value
+        );
+    }
+
     public boolean isLinkAllowed(int fromArm, int fromLane, int toArm, int toLane) {
         if (laneLinks.isEmpty()) {
             return true;
