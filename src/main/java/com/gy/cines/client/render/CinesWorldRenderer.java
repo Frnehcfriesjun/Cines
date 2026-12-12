@@ -14,6 +14,9 @@ import com.gy.cines.traffic.TrafficVehicle;
 import com.gy.cines.util.RoadNetwork;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -1205,7 +1208,10 @@ public final class CinesWorldRenderer {
                 continue;
             }
 
+            // 车体跟随光照（道路和标线不受光照影响，始终按原色画）
+            vertexShade = lightShade(shown);
             renderVehicle(consumer, matrix, vehicle, shown, shownHeading);
+            vertexShade = 1.0F;
 
             if (ClientDisplaySettings.showVehicleDebug()) {
                 String reason = TrafficVehicle.reasonLabel(vehicle.reason());
@@ -3103,7 +3109,46 @@ public final class CinesWorldRenderer {
                 (float) position.x,
                 (float) position.y,
                 (float) position.z
-        ).setColor(color);
+        ).setColor(shade(color, vertexShade));
+    }
+
+    /** 当前这一批顶点要乘的明暗系数（道路 = 1，车辆按所在位置的光照） */
+    private static float vertexShade = 1.0F;
+
+    /** 把 ARGB 颜色的 RGB 乘上一个 0..1 的系数，保留 alpha */
+    private static int shade(int color, float factor) {
+        if (factor >= 0.999F) {
+            return color;
+        }
+
+        int alpha = color >>> 24;
+        int red = (int) (((color >> 16) & 0xFF) * factor);
+        int green = (int) (((color >> 8) & 0xFF) * factor);
+        int blue = (int) ((color & 0xFF) * factor);
+
+        return (alpha << 24) | (red << 16) | (green << 8) | blue;
+    }
+
+    /**
+     * 车辆所在位置的明暗：路面 / 标线不受光照影响（始终可见），车体跟着天光与方块光走。
+     *
+     * <p>DEBUG_QUADS 这条渲染管线不吃 lightmap，所以这里直接把亮度折算成颜色系数。</p>
+     */
+    private static float lightShade(Vec3 position) {
+        Minecraft minecraft = Minecraft.getInstance();
+        Level level = minecraft.level;
+
+        if (level == null) {
+            return 1.0F;
+        }
+
+        BlockPos pos = BlockPos.containing(position);
+        float sky = level.getBrightness(LightLayer.SKY, pos) / 15.0F;
+        float blockLight = level.getBrightness(LightLayer.BLOCK, pos) / 15.0F;
+        float darkness = level.getSkyDarken() / 11.0F;
+        float lit = Math.max(blockLight, sky * (1.0F - darkness * 0.85F));
+
+        return 0.35F + 0.65F * Math.max(0.0F, Math.min(1.0F, lit));
     }
 
     // -------------------- 剔除 --------------------

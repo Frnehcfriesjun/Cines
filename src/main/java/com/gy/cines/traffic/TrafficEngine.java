@@ -126,6 +126,22 @@ final class TrafficEngine {
      */
     static final double OVERTAKE_JUNCTION_MARGIN = 16.0D;
 
+    /**
+     * 路口内“车体占用”的判定半径。
+     *
+     * <p>只在“谁先到路口”的时间上错开还不够：对方已经在路口里过弯时，
+     * 它在我眼里根本不在同一个节点上（时间估算也不适用），直接冲进去就会撞上它的车体。</p>
+     */
+    static final double JUNCTION_BODY_RADIUS = 6.5D;
+
+    /** 通行优先级：直行 &gt; 左转 &gt; 右转（数值越大越优先） */
+    static final int PRIORITY_STRAIGHT = 3;
+    static final int PRIORITY_LEFT = 2;
+    static final int PRIORITY_RIGHT = 1;
+
+    /** 与来向夹角小于约 37° 算直行 */
+    static final double STRAIGHT_ANGLE_COS = 0.80D;
+
     /** 超车道并回原车道时，原车道前面至少要有这么长的空当 */
     static final double OVERTAKE_RETURN_GAP = 22.0D;
 
@@ -2198,6 +2214,43 @@ final class TrafficEngine {
             return distance / Math.max(vehicle.speed, 0.8D);
         }
 
+        /** 这辆车在路口里的动作类型：直行 / 左转 / 右转（决定让行优先级） */
+        private int maneuverPriority(Vehicle vehicle) {
+            TrafficNetwork.Lane next = vehicle.turnNext;
+
+            if (next == null && !vehicle.route.isEmpty()) {
+                TrafficNetwork.Lane peeked = vehicle.route.peekFirst();
+
+                if (peeked.from() == vehicle.lane.to()) {
+                    next = peeked;
+                }
+            }
+
+            if (next == null) {
+                return PRIORITY_STRAIGHT;
+            }
+
+            Vec3 in = vehicle.lane.directionAt(1.0D);
+            Vec3 out = next.directionAt(0.0D);
+            double dot = Math.max(-1.0D, Math.min(1.0D, in.dot(out)));
+
+            if (dot >= STRAIGHT_ANGLE_COS) {
+                return PRIORITY_STRAIGHT;
+            }
+
+            // 叉乘 y 分量 > 0 表示往左打方向（XZ 平面、Y 朝上）
+            double side = in.z * out.x - in.x * out.z;
+
+            return side > 0.0D ? PRIORITY_LEFT : PRIORITY_RIGHT;
+        }
+
+        /** 这辆车是不是正占着路口：已经进路口、还在走转弯曲线 */
+        private static boolean occupiesJunction(Vehicle vehicle) {
+            return vehicle.turnNext != null
+                    && vehicle.turnElapsed > 0.0D
+                    && vehicle.turnElapsed < 1.0D;
+        }
+
         /**
          * 按“谁先到路口”给目标速度封顶：如果有一辆优先车会在很短时间内进路口，
          * 自己就提前放慢，让两辆车在时间上错开，而不是最后一步踩死刹车。
@@ -2234,7 +2287,29 @@ final class TrafficEngine {
                     continue;
                 }
 
-                otherEta = Math.min(otherEta, etaToNode(other, node));
+                // 已经在路口里过弯的车：它不在这条车道的时间轴上，得按“车体占着路口”处理
+                if (occupiesJunction(other)
+                        && other.lane.pointAt(other.t).distanceTo(node) < JUNCTION_BODY_RADIUS) {
+                    otherEta = -1.0D;
+                    continue;
+                }
+
+                // 通行顺序：直行 > 左转 > 右转。对方优先级比我低就是对方让，我不减速
+                int mine = maneuverPriority(vehicle);
+                int theirs = maneuverPriority(other);
+
+                if (mine > theirs) {
+                    continue;
+                }
+
+                // 我优先级低：把对方的到达时间往前算一点，让自己更早开始让
+                double eta = etaToNode(other, node);
+
+                if (mine < theirs) {
+                    eta -= 0.5D;
+                }
+
+                otherEta = Math.min(otherEta, eta);
             }
 
             if (otherEta > YIELD_LOOKAHEAD_SECONDS) {
@@ -2275,6 +2350,13 @@ final class TrafficEngine {
                 }
 
                 if (other.lane.pointAt(other.t).distanceTo(node) < BLOCK_RADIUS) {
+                    return true;
+                }
+
+                // 对方已经进路口在过弯，车体就在路口里：别只看它“还在不在节点上”，
+                // 否则会在路口中央直接撞上去
+                if (occupiesJunction(other)
+                        && other.lane.pointAt(other.t).distanceTo(node) < JUNCTION_BODY_RADIUS) {
                     return true;
                 }
             }
