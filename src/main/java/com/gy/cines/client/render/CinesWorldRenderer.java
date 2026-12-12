@@ -446,7 +446,8 @@ public final class CinesWorldRenderer {
                 poseStack.pushPose();
                 poseStack.translate(label.position().x, label.position().y, label.position().z);
                 poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-cameraYaw));
-                poseStack.scale(-0.04F, -0.04F, face == 0 ? 0.04F : -0.04F);
+                float vehicleScale = (float) Math.max(0.018D, Math.min(0.05D, camera.distanceTo(label.position()) * 0.004D));
+                poseStack.scale(-vehicleScale, -vehicleScale, face == 0 ? vehicleScale : -vehicleScale);
                 Matrix4f labelMatrix = poseStack.last().pose();
                 float width = minecraft.font.width(label.text());
                 minecraft.font.drawInBatch(label.text(), -width / 2.0F, 0.0F, 0xFFFFE066, true, labelMatrix, buffers, Font.DisplayMode.SEE_THROUGH, 0x88000000, 0xF000F0);
@@ -487,7 +488,9 @@ public final class CinesWorldRenderer {
                         poi.position().z
                 );
                 poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-cameraYaw));
-                poseStack.scale(-0.04F, -0.04F, face == 0 ? 0.04F : -0.04F);
+                // 远近自适应：贴近时有上限、离远了再放大，避免站在 POI 旁边时糊满整个屏幕
+                float poiScale = (float) Math.max(0.018D, Math.min(0.055D, camera.distanceTo(poi.position()) * 0.004D));
+                poseStack.scale(-poiScale, -poiScale, face == 0 ? poiScale : -poiScale);
                 Matrix4f labelMatrix = poseStack.last().pose();
                 float width = minecraft.font.width(text);
                 minecraft.font.drawInBatch(text, -width / 2.0F, 0.0F, 0xFFFFFFFF, true, labelMatrix, buffers, Font.DisplayMode.SEE_THROUGH, 0x66000000, 0xF000F0);

@@ -1235,6 +1235,30 @@ final class TrafficEngine {
                 }
             }
 
+            // 兜底一：按 sources 没认出来，就按方向找最近的来向（斜交 / 批量车道常见）
+            if (shape != null && fromArm < 0) {
+                fromArm = armIndex(shape, in.scale(-1.0D));
+            }
+
+            // 兜底二：连路口几何都没按 sources 找到，就按节点最近的路口几何来认
+            if (shape == null) {
+                Vec3 node = network.node(current.to());
+                double best = Double.MAX_VALUE;
+
+                for (RoadJunctions.Junction candidate : junctionShapes()) {
+                    double distance = candidate.position().distanceToSqr(node);
+
+                    if (distance < 16.0D && distance < best) {
+                        best = distance;
+                        shape = candidate;
+                    }
+                }
+
+                if (shape != null) {
+                    fromArm = armIndex(shape, in.scale(-1.0D));
+                }
+            }
+
             if (shape == null || shape.arms().size() < 3 || fromArm < 0) {
                 vehicle.debugLinks = -1;
 
