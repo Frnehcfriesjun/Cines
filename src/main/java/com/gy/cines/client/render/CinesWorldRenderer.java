@@ -1228,20 +1228,15 @@ public final class CinesWorldRenderer {
             // GeckoLib 车辆模型（几何体 + 贴图 + 按车漆染色）
             Minecraft minecraft = Minecraft.getInstance();
             if (minecraft.level != null) {
-                int scale = TrafficVehicle.typeOf(vehicle.id());
-                float modelScale = switch (scale) {
-                    case TrafficVehicle.TYPE_TRUCK -> 1.45F;
-                    case TrafficVehicle.TYPE_VAN -> 1.18F;
-                    default -> 1.0F;
-                };
-                VehicleGeoRenderer.instance().renderVehicle(
+                int kind = TrafficVehicle.typeOf(vehicle.id());
+                VehicleGeoRenderer.of(kind).renderVehicle(
                         poseStack,
                         vehicleBuffers,
                         new VehicleRenderState(
                                 shown.add(0.0D, VEHICLE_LIFT, 0.0D),
                                 (float) Math.toDegrees(shownHeading),
                                 vehicleColor(vehicle.id()),
-                                modelScale
+                                kind
                         ),
                         LevelRenderer.getLightColor(minecraft.level, BlockPos.containing(shown)),
                         partialTick

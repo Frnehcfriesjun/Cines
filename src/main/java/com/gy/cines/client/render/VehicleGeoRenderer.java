@@ -1,6 +1,8 @@
 package com.gy.cines.client.render;
 
+import com.gy.cines.traffic.TrafficVehicle;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -9,24 +11,26 @@ import software.bernie.geckolib.renderer.GeoObjectRenderer;
 import software.bernie.geckolib.util.Color;
 
 /**
- * 用 GeckoLib 画车辆模型。
- *
- * <p>车辆不是实体，所以直接用 {@link GeoObjectRenderer#render} 在任意位置画一次；
- * 车漆颜色通过 {@link #getRenderColor} 做整体染色，贴图里车身部分是白色，
- * 玻璃 / 轮胎 / 车灯是固定色，染色后仍然是深色。</p>
+ * 车辆模型渲染器：按车型挑对应的几何体（轿车 / 面包车 / 货车）。
  */
 public final class VehicleGeoRenderer extends GeoObjectRenderer<VehicleRenderState> {
-    private static VehicleGeoRenderer instance;
+    private static final VehicleGeoRenderer SEDAN =
+            new VehicleGeoRenderer(new VehicleGeoModel(VehicleGeoModel.SEDAN));
+    private static final VehicleGeoRenderer VAN =
+            new VehicleGeoRenderer(new VehicleGeoModel(VehicleGeoModel.VAN));
+    private static final VehicleGeoRenderer TRUCK =
+            new VehicleGeoRenderer(new VehicleGeoModel(VehicleGeoModel.TRUCK));
 
-    private VehicleGeoRenderer() {
-        super(new VehicleGeoModel());
+    private VehicleGeoRenderer(VehicleGeoModel model) {
+        super(model);
     }
 
-    public static VehicleGeoRenderer instance() {
-        if (instance == null) {
-            instance = new VehicleGeoRenderer();
-        }
-        return instance;
+    public static VehicleGeoRenderer of(int kind) {
+        return switch (kind) {
+            case TrafficVehicle.TYPE_TRUCK -> TRUCK;
+            case TrafficVehicle.TYPE_VAN -> VAN;
+            default -> SEDAN;
+        };
     }
 
     @Override
@@ -37,11 +41,11 @@ public final class VehicleGeoRenderer extends GeoObjectRenderer<VehicleRenderSta
     /**
      * 画一辆车。
      *
-     * @param poseStack   当前姿态（相机已平移过，这里是世界坐标）
-     * @param bufferSource 渲染缓冲
-     * @param state       位置 / 朝向 / 颜色 / 缩放
-     * @param packedLight 打包光照
-     * @param partialTick 插值用刻度
+     * @param poseStack    当前姿态（相机已平移过，这里是世界坐标）
+     * @param bufferSource 渲染缓冲（调用方给它单独的 buffer source，避免把别的批次刷掉）
+     * @param state        位置 / 朝向 / 颜色 / 车型
+     * @param packedLight  打包光照
+     * @param partialTick  插值用刻度
      */
     public void renderVehicle(PoseStack poseStack, MultiBufferSource bufferSource, VehicleRenderState state,
                               int packedLight, float partialTick) {
@@ -49,10 +53,8 @@ public final class VehicleGeoRenderer extends GeoObjectRenderer<VehicleRenderSta
         poseStack.pushPose();
         poseStack.translate(position.x, position.y, position.z);
         poseStack.mulPose(Axis.YP.rotationDegrees(state.yawDegrees() + 180.0F));
-        float scale = state.scale();
-        poseStack.scale(scale, scale, scale);
         RenderType renderType = RenderType.entityCutoutNoCull(VehicleGeoModel.TEXTURE);
-        com.mojang.blaze3d.vertex.VertexConsumer buffer = bufferSource.getBuffer(renderType);
+        VertexConsumer buffer = bufferSource.getBuffer(renderType);
         render(poseStack, state, bufferSource, renderType, buffer, packedLight, partialTick);
         poseStack.popPose();
     }

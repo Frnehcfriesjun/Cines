@@ -1,0 +1,99 @@
+{
+  "format_version": "1.12.0",
+  "minecraft:geometry": [
+    {
+      "description": {
+        "identifier": "geometry.cines_vehicle_truck",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 5,
+        "visible_bounds_height": 5,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "cab",
+          "pivot": [0, 8, -40],
+          "cubes": [
+            { "origin": [-15, 6, -50], "size": [30, 24, 18], "uv": [0, 0] }
+          ]
+        },
+        {
+          "name": "cargo",
+          "pivot": [0, 8, 0],
+          "cubes": [
+            { "origin": [-15, 6, -30], "size": [30, 36, 18], "uv": [0, 0] },
+            { "origin": [-15, 6, -12], "size": [30, 36, 18], "uv": [0, 0] },
+            { "origin": [-15, 6, 6], "size": [30, 36, 18], "uv": [0, 0] },
+            { "origin": [-15, 6, 24], "size": [30, 36, 16], "uv": [0, 0] }
+          ]
+        },
+        {
+          "name": "glass",
+          "pivot": [0, 24, -41],
+          "cubes": [
+            { "origin": [-12, 22, -50.9], "size": [24, 10, 1.2], "uv": [0, 64] },
+            { "origin": [-15.9, 22, -48], "size": [1.2, 10, 14], "uv": [0, 64] },
+            { "origin": [14.7, 22, -48], "size": [1.2, 10, 14], "uv": [0, 64] }
+          ]
+        },
+        {
+          "name": "wheel_fl",
+          "pivot": [-10, 5, -42],
+          "cubes": [
+            { "origin": [-15, 0, -46], "size": [10, 10, 10], "uv": [0, 128] }
+          ]
+        },
+        {
+          "name": "wheel_fr",
+          "pivot": [10, 5, -42],
+          "cubes": [
+            { "origin": [5, 0, -46], "size": [10, 10, 10], "uv": [0, 128] }
+          ]
+        },
+        {
+          "name": "wheel_ml",
+          "pivot": [-10, 5, 2],
+          "cubes": [
+            { "origin": [-15, 0, -2], "size": [10, 10, 10], "uv": [0, 128] }
+          ]
+        },
+        {
+          "name": "wheel_mr",
+          "pivot": [10, 5, 2],
+          "cubes": [
+            { "origin": [5, 0, -2], "size": [10, 10, 10], "uv": [0, 128] }
+          ]
+        },
+        {
+          "name": "wheel_rl",
+          "pivot": [-10, 5, 24],
+          "cubes": [
+            { "origin": [-15, 0, 20], "size": [10, 10, 10], "uv": [0, 128] }
+          ]
+        },
+        {
+          "name": "wheel_rr",
+          "pivot": [10, 5, 24],
+          "cubes": [
+            { "origin": [5, 0, 20], "size": [10, 10, 10], "uv": [0, 128] }
+          ]
+        },
+        {
+          "name": "lamp_left",
+          "pivot": [-9, 9, -50],
+          "cubes": [
+            { "origin": [-13, 9, -51.6], "size": [7, 5, 1.6], "uv": [0, 192] }
+          ]
+        },
+        {
+          "name": "lamp_right",
+          "pivot": [9, 9, -50],
+          "cubes": [
+            { "origin": [6, 9, -51.6], "size": [7, 5, 1.6], "uv": [0, 192] }
+          ]
+        }
+      ]
+    }
+  ]
+}
