@@ -1102,7 +1102,7 @@ final class TrafficEngine {
             Vec3 in = current.directionAt(0.99D);
 
             // 路口画了“车道走向”的话，车辆必须在允许的车道里转，不能随便挑一条
-            next = constrainJunctionLane(current, next, in);
+            next = constrainJunctionLane(vehicle, current, next, in);
 
             Vec3 from = current.pointAt(1.0D);
             // 终点落在新路自己的停止线上，弧线跨过整个路口，又不会冲过出口
@@ -1167,6 +1167,7 @@ final class TrafficEngine {
          * 没有配置走向的路口（laneLinks 为空）完全不受影响。
          */
         private TrafficNetwork.Lane constrainJunctionLane(
+                Vehicle vehicle,
                 TrafficNetwork.Lane current,
                 TrafficNetwork.Lane next,
                 Vec3 in
@@ -1235,6 +1236,13 @@ final class TrafficEngine {
                 if (candidate.laneIndex() == best
                         && candidate.forward() == next.forward()
                         && candidate.line() == next.line()) {
+                    // 路线表里存的还是原来那条车道，换车道时必须同步替换，
+                    // 否则过完路口路线头对不上当前车道，车就停在原地不动了
+                    if (!vehicle.route.isEmpty() && vehicle.route.peekFirst() == next) {
+                        vehicle.route.removeFirst();
+                        vehicle.route.addFirst(candidate);
+                    }
+
                     return candidate;
                 }
             }
@@ -1757,7 +1765,10 @@ final class TrafficEngine {
             Vehicle leader = null;
 
             for (Vehicle other : vehicles) {
-                if (other == vehicle || !sameLane(other, vehicle)) {
+                if (other == vehicle
+                        || other.parkedPoi != null
+                        || other.pauseSteps > 0
+                        || !sameLane(other, vehicle)) {
                     continue;
                 }
 
@@ -1789,6 +1800,10 @@ final class TrafficEngine {
 
             for (Vehicle other : vehicles) {
                 if (other == vehicle
+                        // 停进 POI 的车虽然不发给客户端，但还留在列表里；它们不动，
+                        // 不跳过的话路过节点时会把别人永久堵死（看起来就是“自己卡住了”）
+                        || other.parkedPoi != null
+                        || other.pauseSteps > 0
                         || other.lane.line().id().equals(vehicle.lane.line().id())) {
                     continue;
                 }
