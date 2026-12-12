@@ -45,8 +45,12 @@ public final class RoadJunctions {
             double width,
             int lanesPerDirection,
             boolean oneWay,
-            double stopDistance
+            double stopDistance,
+            List<LineSegment> sources
     ) {
+        public Arm(Vec3 outward, double width, int lanesPerDirection, boolean oneWay, double stopDistance) {
+            this(outward, width, lanesPerDirection, oneWay, stopDistance, List.of());
+        }
     }
 
     /** 一个路口：节点位置 + 所有互不相同的来向（按 90° 分箱去重） */
@@ -201,6 +205,22 @@ public final class RoadJunctions {
                 .add(new RoadEnd(position, outward, line));
     }
 
+    /**
+     * 合并来向时，把新进来的路记到 sources 里。
+     *
+     * <p>客户端要根据“这条来向由哪几条 LineSegment 组成”来一次性调这些路的停止线距离
+     * （批量铺出来的平行车道是多条独立的线，只改一条看起来就是“停止线不动”）。</p>
+     */
+    private static List<LineSegment> sourcesWith(Arm arm, LineSegment line) {
+        List<LineSegment> sources = new ArrayList<>(arm.sources());
+
+        if (!sources.contains(line)) {
+            sources.add(line);
+        }
+
+        return List.copyOf(sources);
+    }
+
     private static void addArm(Map<Integer, Arm> arms, Vec3 outward, LineSegment line) {
         Vec3 direction = horizontalUnit(outward);
 
@@ -225,7 +245,8 @@ public final class RoadJunctions {
                     line.width(),
                     line.lanesPerDirection(),
                     line.isOneWay(),
-                    line.stopDistance()
+                    line.stopDistance(),
+                    List.of(line)
             ));
             return;
         }
@@ -239,7 +260,8 @@ public final class RoadJunctions {
                 existing.width() + line.width(),
                 Math.min(MAX_ARM_LANES, existing.lanesPerDirection() + line.lanesPerDirection()),
                 existing.oneWay() && line.isOneWay(),
-                Math.max(existing.stopDistance(), line.stopDistance())
+                Math.max(existing.stopDistance(), line.stopDistance()),
+                sourcesWith(existing, line)
         ));
     }
 

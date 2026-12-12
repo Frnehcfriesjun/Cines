@@ -85,6 +85,13 @@
 
   "cines.poi.no_node": "附近没有道路节点",
   "cines.junction.no_node": "附近没有路口，站近一点再右键",
+  "cines.junction.link.selected": "已选中车道口，再点另一条车道的车道口划线连接",
+  "cines.junction.link.added": "已添加车道走向",
+  "cines.junction.link.removed": "已删除车道走向",
+  "cines.junction.link.cancel": "已取消选择",
+  "cines.junction.link.keep_one": "至少要保留一条走向",
+  "cines.junction.link.too_many": "走向太多，先在面板里精简",
+  "cines.junction.link.stop": "已调整这条来向的停止线距离",
   "cines.poi.type.house": "住宅",
   "cines.poi.type.office": "办公楼",
   "cines.poi.type.factory": "工厂",

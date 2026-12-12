@@ -296,6 +296,9 @@ public final class CinesWorldRenderer {
             renderJunctionArrows(consumer, matrix, junctions, camera);
         }
 
+        // 划线式编辑：选中一条车道口后，跟着准星画预览线
+        renderLinkPreview(consumer, matrix);
+
         // 车辆：服务端模拟出来的位置，客户端只画一个小盒子
         if (showTraffic) {
             renderVehicles(consumer, matrix, vehicles, camera);
@@ -1386,14 +1389,16 @@ public final class CinesWorldRenderer {
     private static final int SIGNAL_GREEN_OFF_COLOR = 0xFF12401C;
 
     /** 一条来向在停止线处的定位 */
-    private record ArmMark(
+    record ArmMark(
+            int index,
             Vec3 direction,
             Vec3 stopPoint,
             Vec3 stopTangent,
             double halfWidth,
             int lanes,
             boolean oneWay,
-            double stopDistance
+            double stopDistance,
+            List<LineSegment> sources
     ) {
         /** 这条来向单条车道中心线的横向偏移（从路中心算，右正左负） */
         double laneOffset(int lane) {
@@ -1401,10 +1406,62 @@ public final class CinesWorldRenderer {
 
             return (lane + 0.5D) * (width / lanes);
         }
+
+        /** 某条车道在停止线处的中心点（路口内画弧线 / 在世界里划线都用它） */
+        Vec3 laneMouth(int lane) {
+            return stopPoint.add(perpendicular(stopTangent).scale(laneOffset(lane)));
+        }
     }
 
     /** 一个路口需要的全部几何 + 数据 */
-    private record JunctionShape(Vec3 center, List<ArmMark> arms, Junction data) {
+    record JunctionShape(Vec3 center, List<ArmMark> arms, Junction data) {
+    }
+
+    /** 最近一帧算好的路口几何：世界内交互（划连接、调停止线）直接拿来用 */
+    public static List<JunctionShape> junctionShapes() {
+        return cachedJunctionShapes;
+    }
+
+    /** 一个车道口：来向 + 车道下标 */
+    public record LaneMouth(JunctionShape shape, ArmMark arm, int lane) {
+        public Vec3 point() {
+            return arm.laneMouth(lane);
+        }
+    }
+
+    /** 射线附近最近的车道口；没有就返回 null */
+    public static LaneMouth nearestLaneMouth(Vec3 eye, Vec3 look, double maxDistance, double rayRadius) {
+        LaneMouth best = null;
+        double bestScore = Double.MAX_VALUE;
+
+        for (JunctionShape shape : cachedJunctionShapes) {
+            for (ArmMark arm : shape.arms()) {
+                for (int lane = 0; lane < arm.lanes(); lane++) {
+                    Vec3 point = arm.laneMouth(lane);
+                    Vec3 offset = point.subtract(eye);
+                    double along = offset.dot(look);
+
+                    if (along <= 0.0D || along > maxDistance) {
+                        continue;
+                    }
+
+                    double lateral = offset.subtract(look.scale(along)).length();
+
+                    if (lateral > rayRadius) {
+                        continue;
+                    }
+
+                    double score = lateral * 4.0D + along * 0.05D;
+
+                    if (score < bestScore) {
+                        bestScore = score;
+                        best = new LaneMouth(shape, arm, lane);
+                    }
+                }
+            }
+        }
+
+        return best;
     }
 
     private record StopMark(Vec3 point, Vec3 tangent) {
@@ -1446,18 +1503,21 @@ public final class CinesWorldRenderer {
 
             List<ArmMark> arms = new ArrayList<>();
 
-            for (com.gy.cines.data.RoadJunctions.Arm arm : node.arms()) {
+            for (int index = 0; index < node.arms().size(); index++) {
+                com.gy.cines.data.RoadJunctions.Arm arm = node.arms().get(index);
                 Vec3 direction = arm.outward();
                 StopMark stop = stopMark(node.position(), direction, lines, arm.stopDistance());
 
                 arms.add(new ArmMark(
+                        index,
                         direction,
                         stop.point(),
                         stop.tangent(),
                         arm.width() / 2.0D,
                         Math.max(1, arm.lanesPerDirection()),
                         arm.oneWay(),
-                        arm.stopDistance()
+                        arm.stopDistance(),
+                        arm.sources()
                 ));
             }
 
@@ -1865,6 +1925,77 @@ public final class CinesWorldRenderer {
         return arm.oneWay()
                 ? -arm.halfWidth() + (lane + 0.5D) * laneWidth
                 : (lane + 0.5D) * laneWidth;
+    }
+
+    /** 划线式编辑的预览：选中点 + 准星指着的候选点 + 两者之间的弧线 */
+    private static void renderLinkPreview(VertexConsumer consumer, Matrix4f matrix) {
+        LaneMouth from = JunctionLinkEditor.selected();
+
+        if (from == null) {
+            return;
+        }
+
+        addMouthMarker(consumer, matrix, from.point(), 0xFFFFC24A);
+
+        LaneMouth to = JunctionLinkEditor.hovered();
+
+        if (to == null || to.shape() != from.shape() || to.arm() == from.arm()) {
+            return;
+        }
+
+        addMouthMarker(consumer, matrix, to.point(), 0xFF7FD4FF);
+
+        Vec3 start = from.point();
+        Vec3 end = to.point();
+        Vec3 control = start.add(end).scale(0.5D);
+        Vec3 previous = start;
+
+        for (int i = 1; i <= 12; i++) {
+            Vec3 point = bezier(start, control, end, i / 12.0D);
+
+            addFlatSegment(consumer, matrix, previous, point, 0.07D, 0xFFFFC24A);
+            previous = point;
+        }
+    }
+
+    /** 一个车道口的小方框，标记“选中 / 目标” */
+    private static void addMouthMarker(VertexConsumer consumer, Matrix4f matrix, Vec3 point, int color) {
+        Vec3 a = new Vec3(0.28D, 0.0D, 0.0D);
+        Vec3 b = new Vec3(0.0D, 0.0D, 0.28D);
+
+        addQuadBothWays(
+                consumer, matrix,
+                point.subtract(a).subtract(b),
+                point.add(a).subtract(b),
+                point.add(a).add(b),
+                point.subtract(a).add(b),
+                color
+        );
+    }
+
+    /** 地面上的一条粗线（预览用） */
+    private static void addFlatSegment(
+            VertexConsumer consumer,
+            Matrix4f matrix,
+            Vec3 from,
+            Vec3 to,
+            double halfWidth,
+            int color
+    ) {
+        Vec3 direction = to.subtract(from);
+
+        if (direction.lengthSqr() < 1.0E-7D) {
+            return;
+        }
+
+        Vec3 side = perpendicular(horizontalUnit(direction)).scale(halfWidth);
+
+        addQuadBothWays(
+                consumer, matrix,
+                from.subtract(side), to.subtract(side),
+                to.add(side), from.add(side),
+                color
+        );
     }
 
     /** 一条“进口车道 → 出口车道”的弧线 + 箭尖 */

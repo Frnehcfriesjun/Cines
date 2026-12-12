@@ -85,6 +85,13 @@
 
   "cines.poi.no_node": "No road node nearby",
   "cines.junction.no_node": "No intersection nearby, stand closer",
+  "cines.junction.link.selected": "Lane mouth selected - click another lane mouth to draw the link",
+  "cines.junction.link.added": "Lane link added",
+  "cines.junction.link.removed": "Lane link removed",
+  "cines.junction.link.cancel": "Selection cleared",
+  "cines.junction.link.keep_one": "Keep at least one lane link",
+  "cines.junction.link.too_many": "Too many links - trim them in the panel first",
+  "cines.junction.link.stop": "Stop line distance adjusted",
   "cines.poi.type.house": "House",
   "cines.poi.type.office": "Office",
   "cines.poi.type.factory": "Factory",
