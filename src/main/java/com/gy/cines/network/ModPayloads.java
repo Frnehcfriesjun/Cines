@@ -8,6 +8,7 @@ import com.gy.cines.network.payload.EditDefaultsPayload;
 import com.gy.cines.network.payload.EditDefaultsSyncPayload;
 import com.gy.cines.network.payload.FullSyncPayload;
 import com.gy.cines.network.payload.JunctionRequestPayload;
+import com.gy.cines.network.payload.JunctionSplitPayload;
 import com.gy.cines.network.payload.JunctionSyncPayload;
 import com.gy.cines.network.payload.TrafficStatePayload;
 import com.gy.cines.network.handler.ClientPayloadHandler;
@@ -79,6 +80,11 @@ public class ModPayloads {
                 JunctionRequestPayload.TYPE,
                 JunctionRequestPayload.STREAM_CODEC,
                 ServerJunctionHandler::handle
+        );
+        registrar.playToServer(
+                JunctionSplitPayload.TYPE,
+                JunctionSplitPayload.STREAM_CODEC,
+                ServerJunctionHandler::handleSplit
         );
     }
 }

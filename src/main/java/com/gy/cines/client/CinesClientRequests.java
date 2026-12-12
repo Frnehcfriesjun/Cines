@@ -133,6 +133,19 @@ public final class CinesClientRequests {
         ));
     }
 
+    /** 把交叉口拆成真正的节点路口（两侧停止线不再共用） */
+    public static boolean splitJunction(net.minecraft.world.phys.Vec3 position) {
+        Minecraft minecraft = Minecraft.getInstance();
+
+        if (minecraft.level == null) {
+            return false;
+        }
+
+        return send(new com.gy.cines.network.payload.JunctionSplitPayload(
+                minecraft.level.dimension().location(),
+                Objects.requireNonNull(position)
+        ));
+    }
     // -------------------- 内部 --------------------
 
     private static boolean send(CustomPacketPayload payload) {

@@ -33,6 +33,9 @@ public class CinesDataManager extends SavedData {
     /** 新端点离已有道路中线小于这个距离（方块），就把那条路在这一点拆开 */
     private static final double SPLIT_EPSILON = 0.08D;
 
+    /** 交叉口拆分的吸附半径（格）：离交叉点这么近的道路都算经过它 */
+    private static final double CROSSING_SPLIT_RADIUS = 0.75D;
+
     /** 拆分点离原有端点太近（曲线参数 0~1 的比例）就不拆，当作复用节点 */
     private static final double ENDPOINT_EPSILON = 0.02D;
 
@@ -195,7 +198,7 @@ public class CinesDataManager extends SavedData {
      * 用 de Casteljau 算法拆分：两条子曲线的控制点由原控制点插值算出来，
      * 拆完之后形状和原来完全一样（不是 “拆成两条直线”，那会让弯道突然变钝）。
      */
-    private void splitLine(ServerLevel level, LineSegment original, double t) {
+    private Vec3 splitLine(ServerLevel level, LineSegment original, double t) {
         Vec3 p0 = original.start();
         Vec3 p1 = original.curve();
         Vec3 p2 = original.end();
@@ -207,12 +210,14 @@ public class CinesDataManager extends SavedData {
         LineSegment left = new LineSegment(
                 p0, splitPoint, leftControl,
                 original.width(), original.color(),
-                original.direction(), original.laneChange(), UUID.randomUUID()
+                original.direction(), original.laneChange(), UUID.randomUUID(),
+                original.speedLimit(), original.lanesPerDirection(), original.stopDistance()
         );
         LineSegment right = new LineSegment(
                 splitPoint, p2, rightControl,
                 original.width(), original.color(),
-                original.direction(), original.laneChange(), UUID.randomUUID()
+                original.direction(), original.laneChange(), UUID.randomUUID(),
+                original.speedLimit(), original.lanesPerDirection(), original.stopDistance()
         );
 
         lines.remove(original.id());
@@ -229,8 +234,77 @@ public class CinesDataManager extends SavedData {
         ServerSyncHandler.broadcastLine(
                 level, DataUpdatePayload.Operation.ADD, right.id(), right
         );
+
+        return splitPoint;
     }
 
+    public boolean splitCrossing(ServerLevel level, Vec3 point) {
+        boolean changed = false;
+        Vec3 node = null;
+
+        for (LineSegment existing : List.copyOf(lines.values())) {
+            RoadPicker.ClosestPoint closest = RoadPicker.closestPoint(point, existing);
+
+            if (closest.distance() > CROSSING_SPLIT_RADIUS) {
+                continue;
+            }
+
+            if (closest.t() <= ENDPOINT_EPSILON || closest.t() >= 1.0D - ENDPOINT_EPSILON) {
+                if (node == null) {
+                    node = closest.point();
+                }
+
+                continue;
+            }
+
+            node = splitLine(level, existing, closest.t());
+            changed = true;
+        }
+
+        if (changed && node != null) {
+            moveJunctionKey(level, point, node);
+        }
+
+        return changed;
+    }
+
+    private void moveJunctionKey(ServerLevel level, Vec3 from, Vec3 to) {
+        String oldKey = Junction.keyOf(from);
+        String newKey = Junction.keyOf(to);
+
+        if (oldKey.equals(newKey)) {
+            return;
+        }
+
+        Junction moved = junctions.remove(oldKey);
+
+        if (moved == null) {
+            for (Map.Entry<String, Junction> entry : List.copyOf(junctions.entrySet())) {
+                if (entry.getValue().position().distanceToSqr(from) <= 1.0D) {
+                    moved = junctions.remove(entry.getKey());
+                    break;
+                }
+            }
+        }
+
+        if (moved == null) {
+            return;
+        }
+
+        Junction rebased = new Junction(
+                to,
+                moved.id(),
+                moved.junctionArrows(),
+                moved.crosswalk(),
+                moved.crosswalkWidth(),
+                moved.signal(),
+                moved.laneLinks()
+        );
+
+        junctions.put(newKey, rebased);
+        setDirty();
+        ServerSyncHandler.broadcastJunctions(level, this);
+    }
     private static Vec3 lerp(Vec3 from, Vec3 to, double t) {
         return from.add(to.subtract(from).scale(t));
     }

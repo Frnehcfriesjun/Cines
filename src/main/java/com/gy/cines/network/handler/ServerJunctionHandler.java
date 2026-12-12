@@ -54,6 +54,37 @@ public final class ServerJunctionHandler {
         });
     }
 
+    /**
+     * 把两条路交叉形成的路口拆成真正的节点路口。
+     *
+     * 拆分后交叉点成为共同端点：两侧停止线可以分别配置，寻路和车流也能通过。
+     */
+    public static void handleSplit(
+            com.gy.cines.network.payload.JunctionSplitPayload payload,
+            IPayloadContext context
+    ) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player)) {
+                return;
+            }
+
+            ServerLevel level = player.serverLevel();
+
+            if (!level.dimension().location().equals(payload.dimension())) {
+                return;
+            }
+
+            CinesDataManager data = CinesDataManager.get(level);
+
+            if (!level.getServer().isSingleplayer()) {
+                if (!player.hasPermissions(2)) {
+                    return;
+                }
+            }
+
+            data.splitCrossing(level, payload.position());
+        });
+    }
     /** 允许挂路口数据的 key：所有道路端点，以及所有路口（包括两条路交叉、没有节点的路口）的中心 */
     private static Set<String> allowedKeys(CinesDataManager data) {
         Set<String> keys = new HashSet<>();

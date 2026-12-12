@@ -82,6 +82,7 @@
   "cines.gui.junction.reset": "恢复默认",
   "cines.gui.junction.close": "关闭",
   "cines.gui.junction.remove": "删除路口数据",
+  "cines.gui.junction.split": "拆分为节点路口",
 
   "cines.gui.signal.green": "绿灯（秒）",
   "cines.gui.signal.yellow": "黄灯（秒）",

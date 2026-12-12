@@ -82,6 +82,7 @@
   "cines.gui.junction.links_allow_all": "Allow all",
   "cines.gui.junction.close": "Close",
   "cines.gui.junction.remove": "Delete intersection data",
+  "cines.gui.junction.split": "Split into a node junction",
 
   "cines.gui.signal.green": "Green (s)",
   "cines.gui.signal.yellow": "Yellow (s)",

@@ -231,6 +231,15 @@ public final class JunctionScreen {
                 8, 294, PANEL_WIDTH - 16, 16
         ));
 
+        // 交叉口（两条路相交、但没有共同节点）：拆成真正的节点路口后，
+        // 两侧停止线可以分别配置，寻路与车流也能通过。
+        root.addChild(EditorGui.at(
+                EditorGui.button("cines.gui.junction.split", () -> {
+                    CinesClientRequests.splitJunction(node);
+                    close();
+                }),
+                8, 316, PANEL_WIDTH - 16, 16
+        ));
         return root;
     }
     private static void reopen(Vec3 node, Junction junction) {
