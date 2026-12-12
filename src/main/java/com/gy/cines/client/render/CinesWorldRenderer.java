@@ -2158,9 +2158,14 @@ public final class CinesWorldRenderer {
     ) {
         Vec3 approach = arm.direction();
         Vec3 right = perpendicular(approach);
+
+        // 灯杆立在路肩外、停止线后面（不在车道里），否则车会直接穿过灯杆
+        double lateral = Math.max(SIGNAL_LAMP_SIDE_OFFSET, arm.halfWidth() + 0.85D)
+                + config.lateralOffset();
+        double back = arm.stopDistance() + 0.8D + config.alongOffset();
         Vec3 base = center
-                .add(right.scale(SIGNAL_LAMP_SIDE_OFFSET + config.lateralOffset()))
-                .subtract(approach.scale(config.alongOffset()));
+                .add(right.scale(lateral))
+                .add(approach.scale(back));
 
         double poleHeight = config.poleHeight();
         double headHeight = poleHeight + SIGNAL_HEAD_OFFSET;
