@@ -1352,6 +1352,34 @@ final class TrafficEngine {
                 return next;
             }
 
+            // 当前车道不允许这个出口：先试着在进路口前换到“允许这个出口”的车道，
+            // 这样才和用户画的“左车道只直行、右车道三个方向”对得上。
+            double remaining = current.length() * (1.0D - vehicle.t);
+
+            if (remaining > 1.5D) {
+                for (TrafficNetwork.Lane candidate : network.lanes()) {
+                    if (candidate.line() != current.line() || candidate.forward() != current.forward()) {
+                        continue;
+                    }
+
+                    if (candidate.laneIndex() == current.laneIndex()) {
+                        continue;
+                    }
+
+                    if (!data.isLinkAllowed(fromArm, candidate.laneIndex(), toArm, next.laneIndex())) {
+                        continue;
+                    }
+
+                    if (!isLaneClear(vehicle, candidate, 8.0D, 6.0D)) {
+                        continue;
+                    }
+
+                    switchLane(vehicle, current, candidate);
+
+                    return next;
+                }
+            }
+
             // 当前车道根本不允许拐向这条路：不能硬拐，按“最接近原方向”的允许出口重选一条路
             TrafficNetwork.Lane rerouted = rerouteAllowedArm(vehicle, shape, data, fromArm, current, next);
 
