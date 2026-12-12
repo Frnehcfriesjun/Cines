@@ -444,7 +444,7 @@ public final class CinesWorldRenderer {
      * 在 POI 图标上方画名称和人数。
      *
      * 住宅显示居住人数，其它 POI 显示当前停在里面的人数（服务端算好随交通快照下发）。
-     * 文字始终面向相机，用 SEE_THROUGH 模式，不会被方块挡住。
+     * 文字始终面向相机，用 NORMAL 模式，会被地形和建筑正确遮挡。
      */
     private static void renderVehicleDebugLabels(
             Minecraft minecraft,
@@ -465,7 +465,7 @@ public final class CinesWorldRenderer {
             poseStack.scale(-vehicleScale, -vehicleScale, vehicleScale);
             Matrix4f labelMatrix = poseStack.last().pose();
             float width = minecraft.font.width(label.text());
-            minecraft.font.drawInBatch(label.text(), -width / 2.0F, 0.0F, 0xFFFFE066, false, labelMatrix, buffers, Font.DisplayMode.SEE_THROUGH, 0, 0xF000F0);
+            minecraft.font.drawInBatch(label.text(), -width / 2.0F, 0.0F, 0xFFFFE066, false, labelMatrix, buffers, Font.DisplayMode.NORMAL, 0, 0xF000F0);
             poseStack.popPose();
         }
     }
@@ -505,7 +505,7 @@ public final class CinesWorldRenderer {
             poseStack.scale(-poiScale, -poiScale, poiScale);
             Matrix4f labelMatrix = poseStack.last().pose();
             float width = minecraft.font.width(text);
-            minecraft.font.drawInBatch(text, -width / 2.0F, 0.0F, 0xFFFFFFFF, false, labelMatrix, buffers, Font.DisplayMode.SEE_THROUGH, 0, 0xF000F0);
+            minecraft.font.drawInBatch(text, -width / 2.0F, 0.0F, 0xFFFFFFFF, false, labelMatrix, buffers, Font.DisplayMode.NORMAL, 0, 0xF000F0);
             poseStack.popPose();
         }
     }
