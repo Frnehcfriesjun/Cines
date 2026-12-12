@@ -2,7 +2,7 @@
 
 > 生成日期：2026-12-06
 > 分支：`freebuff/370140a119ebd08229e47afd`
-> 版本：`cines 1.0.0`（NeoForge 21.1.267 / Minecraft 1.21.1 / Java 21）
+> 版本：`cines 1.1.0`（开发分支 dev；`main` 保持 1.0.0 的发布状态）（NeoForge 21.1.267 / Minecraft 1.21.1 / Java 21）
 
 ## 1. 项目定位
 
@@ -334,7 +334,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 /tmp/jdk/bin/java -cp "$CP:build/pathtest/out" RoadJunctionsTest
 ```
 
-当前状态：`compileJava` / `build` 通过（产物 `build/libs/cines-1.0.0.jar`）；`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficNetworkTest` 19 项、`TrafficEngineTest` 1420 项、`LaneGuidanceTest` 8 项、`HeadingSmoothingTest` 4 项、`TrafficSignalsTest` 19 项、`SignalPersistenceTest` 20 项、`RoadJunctionsTest` 11 项、`TJoinRouteTest` 3 项、`AngleJoinTest` 7 项、`NavAnchorTest` 4 项、`JunctionLinksTest` 21 项、`StopMarkTest` 32 项、`LaneRolesTest` 6 项全部通过；中英文 lang JSON 校验通过。
+当前状态：`compileJava` / `build` 通过（产物 `build/libs/cines-1.1.0.jar`）；`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficNetworkTest` 19 项、`TrafficEngineTest` 1420 项、`LaneGuidanceTest` 8 项、`HeadingSmoothingTest` 4 项、`TrafficSignalsTest` 19 项、`SignalPersistenceTest` 20 项、`RoadJunctionsTest` 11 项、`TJoinRouteTest` 3 项、`AngleJoinTest` 7 项、`NavAnchorTest` 4 项、`JunctionLinksTest` 21 项、`StopMarkTest` 32 项、`LaneRolesTest` 6 项全部通过；中英文 lang JSON 校验通过。
 
 ### 本机实测（2026-12-06）
 
