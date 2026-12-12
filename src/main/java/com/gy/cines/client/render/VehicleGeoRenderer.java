@@ -52,7 +52,8 @@ public final class VehicleGeoRenderer extends GeoObjectRenderer<VehicleRenderSta
         float scale = state.scale();
         poseStack.scale(scale, scale, scale);
         RenderType renderType = RenderType.entityCutoutNoCull(VehicleGeoModel.TEXTURE);
-        render(poseStack, state, bufferSource, renderType, null, packedLight, partialTick);
+        com.mojang.blaze3d.vertex.VertexConsumer buffer = bufferSource.getBuffer(renderType);
+        render(poseStack, state, bufferSource, renderType, buffer, packedLight, partialTick);
         poseStack.popPose();
     }
 }
