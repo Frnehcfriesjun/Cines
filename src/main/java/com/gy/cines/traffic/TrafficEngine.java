@@ -1006,13 +1006,13 @@ final class TrafficEngine {
 
             Vec3 previous = from;
 
-            for (int i = 1; i <= 12; i++) {
+            for (int i = 1; i <= 16; i++) {
                 Vec3 point = cubicPoint(
                         vehicle.turnFrom,
                         vehicle.turnControl1,
                         vehicle.turnControl2,
                         vehicle.turnTo,
-                        i / 12.0D
+                        i / 16.0D
                 );
 
                 vehicle.turnLength += point.distanceTo(previous);
@@ -1093,7 +1093,8 @@ final class TrafficEngine {
                 return false;
             }
 
-            double handle = Math.max(from.distanceTo(to) * 0.55D, 1.2D);
+            // 把手取弧长的一半左右：太大曲线会先直冲再急弯（出现 S 形），太小又会被压扁
+            double handle = Math.max(0.8D, Math.min(3.0D, from.distanceTo(to) * 0.5D));
 
             vehicle.turnFrom = from;
             vehicle.turnTo = to;
@@ -1108,13 +1109,13 @@ final class TrafficEngine {
 
             Vec3 previous = from;
 
-            for (int i = 1; i <= 12; i++) {
+            for (int i = 1; i <= 16; i++) {
                 Vec3 point = cubicPoint(
                         vehicle.turnFrom,
                         vehicle.turnControl1,
                         vehicle.turnControl2,
                         vehicle.turnTo,
-                        i / 12.0D
+                        i / 16.0D
                 );
 
                 vehicle.turnLength += point.distanceTo(previous);
