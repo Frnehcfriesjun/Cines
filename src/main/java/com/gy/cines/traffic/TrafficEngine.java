@@ -1259,8 +1259,15 @@ final class TrafficEngine {
                 }
             }
 
-            if (shape == null || shape.arms().size() < 3 || fromArm < 0) {
+            if (shape == null || shape.arms().size() < 3) {
                 vehicle.debugLinks = -1;
+
+                return next;
+            }
+
+            if (fromArm < 0) {
+                // -3 表示路口几何找到了，但“我是哪个来向”没认出来，和 -1（没找到路口）区分开
+                vehicle.debugLinks = -3;
 
                 return next;
             }
