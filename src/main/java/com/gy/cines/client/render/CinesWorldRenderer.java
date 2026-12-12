@@ -12,6 +12,7 @@ import com.gy.cines.traffic.SignalConfig;
 import com.gy.cines.traffic.TrafficSignals;
 import com.gy.cines.traffic.TrafficVehicle;
 import com.gy.cines.util.RoadNetwork;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.core.BlockPos;
@@ -1172,6 +1173,10 @@ public final class CinesWorldRenderer {
             float partialTick
     ) {
         long now = System.nanoTime();
+        // GeckoLib 会自己 endBatch 传进去的 buffer source；这里用独立的缓冲区，
+        // 避免把正在写的 DEBUG_QUADS 一起刷掉，之后 addVertex 就报 "Not building!"。
+        MultiBufferSource.BufferSource vehicleBuffers =
+                MultiBufferSource.immediate(new ByteBufferBuilder(8192));
         vehicleDebugLabels.clear();
         Map<UUID, VehicleInterp> previous = new HashMap<>(vehicleInterps);
 
@@ -1231,7 +1236,7 @@ public final class CinesWorldRenderer {
                 };
                 VehicleGeoRenderer.instance().renderVehicle(
                         poseStack,
-                        buffers,
+                        vehicleBuffers,
                         new VehicleRenderState(
                                 shown.add(0.0D, VEHICLE_LIFT, 0.0D),
                                 (float) Math.toDegrees(shownHeading),
@@ -1287,8 +1292,8 @@ public final class CinesWorldRenderer {
             vehicleTrails.clear();
         }
 
-        // GeckoLib 的车辆走 entityCutoutNoCull，需要单独把这一批刷出去
-        buffers.endBatch(RenderType.entityCutoutNoCull(VehicleGeoModel.TEXTURE));
+        // GeckoLib 车队批次：只刷自己这条 buffer source
+        vehicleBuffers.endBatch();
     }
 
     /** 前车探测线：从车头沿预计路径取前几格，路径没有时退回车头朝向的短线 */
