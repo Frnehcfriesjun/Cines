@@ -8,6 +8,7 @@ import com.gy.cines.traffic.SignalConfig;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
@@ -521,6 +522,16 @@ public class CinesDataManager extends SavedData {
             junctionTag.putDouble("crosswalkWidth", junction.crosswalkWidth());
             junctionTag.putBoolean("hasSignal", junction.hasSignal());
 
+            if (!junction.laneLinks().isEmpty()) {
+                ListTag linkList = new ListTag();
+
+                for (String link : junction.laneLinks()) {
+                    linkList.add(StringTag.valueOf(link));
+                }
+
+                junctionTag.put("laneLinks", linkList);
+            }
+
             if (junction.hasSignal()) {
                 SignalConfig signal = junction.signal();
 
@@ -689,7 +700,8 @@ public class CinesDataManager extends SavedData {
                         entry.contains("crosswalkWidth")
                                 ? entry.getDouble("crosswalkWidth")
                                 : Junction.DEFAULT_CROSSWALK_WIDTH,
-                        signal
+                        signal,
+                        readLaneLinks(entry)
                 ));
             } catch (IllegalArgumentException ignored) {
                 // 跳过无效的路口数据
@@ -728,7 +740,8 @@ public class CinesDataManager extends SavedData {
                             entry.contains("crosswalkWidth")
                                     ? entry.getDouble("crosswalkWidth")
                                     : Junction.DEFAULT_CROSSWALK_WIDTH,
-                            signal
+                            signal,
+                            readLaneLinks(entry)
                     ));
                 } catch (IllegalArgumentException ignored) {
                     // 跳过无效的信号灯配置
@@ -737,5 +750,20 @@ public class CinesDataManager extends SavedData {
         }
 
         return manager;
+    }
+    /** 读路口的车道走向表；老存档没有这个字段时返回空表（= 全部允许） */
+    private static List<String> readLaneLinks(CompoundTag entry) {
+        if (!entry.contains("laneLinks", Tag.TAG_LIST)) {
+            return List.of();
+        }
+
+        ListTag list = entry.getList("laneLinks", Tag.TAG_STRING);
+        List<String> links = new ArrayList<>(list.size());
+
+        for (int i = 0; i < list.size(); i++) {
+            links.add(list.getString(i));
+        }
+
+        return links;
     }
 }

@@ -88,7 +88,19 @@ public final class JunctionScreen {
 
         root.addChild(EditorGui.at(
                 EditorGui.toggleButton("cines.gui.junction.arrows", junctionArrows),
-                8, 80, PANEL_WIDTH - 16, 16
+                8, 80, 152, 16
+        ));
+
+        // 车道 → 车道走向矩阵：允许 / 禁止某个进口车道去某个出口车道
+        root.addChild(EditorGui.at(
+                EditorGui.button("cines.gui.junction.links", () -> JunctionLinksScreen.open(
+                        junction.withFurniture(
+                                junctionArrows[0],
+                                crosswalk[0],
+                                junction.crosswalkWidth()
+                        )
+                )),
+                166, 80, PANEL_WIDTH - 174, 16
         ));
 
         // ---------------- 红绿灯 ----------------

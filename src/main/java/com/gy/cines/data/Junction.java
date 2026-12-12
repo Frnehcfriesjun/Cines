@@ -3,6 +3,8 @@ package com.gy.cines.data;
 import com.gy.cines.traffic.SignalConfig;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -16,12 +18,17 @@ import java.util.UUID;
  * 存在 {@link LineSegment#stopDistance()} 里，路口渲染和车辆停车都读那条路的设置。
  * 这样同一条路两端的路口会自动共用同一个距离，改一次就够。</p>
  *
+ * <p>车道走向用 {@link #laneLinks()} 描述：空列表表示“所有进口车道都能去所有出口车道”，
+ * 一旦配置过就只画 / 只允许列表里的组合。元素格式 {@code 进口来向:进口车道>出口来向:出口车道}，
+ * 下标都按路口来向（{@code RoadJunctions.Junction.arms()}）的顺序算，几何一稳定就不会错位。</p>
+ *
  * @param position       路口中心（道路节点坐标）
  * @param id             路口唯一 id，客户端 / 存档靠它做稳定标识
  * @param junctionArrows 路口内是否画车道走向箭头
  * @param crosswalk      是否画人行道（斑马线）
  * @param crosswalkWidth 人行道沿行车方向的宽度（格）
  * @param signal         红绿灯配置；null 表示这个路口没有红绿灯
+ * @param laneLinks      允许的车道走向；空 = 全部允许
  */
 public record Junction(
         Vec3 position,
@@ -29,7 +36,8 @@ public record Junction(
         boolean junctionArrows,
         boolean crosswalk,
         double crosswalkWidth,
-        SignalConfig signal
+        SignalConfig signal,
+        List<String> laneLinks
 ) {
 
     /** 人行道默认宽度（格） */
@@ -37,6 +45,9 @@ public record Junction(
 
     public static final double MIN_CROSSWALK_WIDTH = 0.5D;
     public static final double MAX_CROSSWALK_WIDTH = 6.0D;
+
+    /** 单个路口最多允许配置的车道走向条数（16 个来向 × 16 条车道已经是天文数字） */
+    public static final int MAX_LANE_LINKS = 256;
 
     public Junction {
         if (position == null) {
@@ -52,6 +63,20 @@ public record Junction(
                 || crosswalkWidth > MAX_CROSSWALK_WIDTH) {
             throw new IllegalArgumentException("crosswalkWidth out of range");
         }
+
+        laneLinks = normalizeLinks(laneLinks);
+    }
+
+    /** 老构造：不带车道走向（等价于全部允许） */
+    public Junction(
+            Vec3 position,
+            UUID id,
+            boolean junctionArrows,
+            boolean crosswalk,
+            double crosswalkWidth,
+            SignalConfig signal
+    ) {
+        this(position, id, junctionArrows, crosswalk, crosswalkWidth, signal, List.of());
     }
 
     /** 新建一个没有红绿灯的默认路口 */
@@ -62,7 +87,8 @@ public record Junction(
                 true,
                 true,
                 DEFAULT_CROSSWALK_WIDTH,
-                null
+                null,
+                List.of()
         );
     }
 
@@ -74,7 +100,8 @@ public record Junction(
                 junctionArrows,
                 crosswalk,
                 crosswalkWidth,
-                value
+                value,
+                laneLinks
         );
     }
 
@@ -89,9 +116,63 @@ public record Junction(
                 newJunctionArrows,
                 newCrosswalk,
                 newCrosswalkWidth,
-                signal
+                signal,
+                laneLinks
         );
     }
+
+    /** 换一份车道走向表；传空列表 = 恢复“全部允许” */
+    public Junction withLaneLinks(List<String> value) {
+        return new Junction(
+                position,
+                id,
+                junctionArrows,
+                crosswalk,
+                crosswalkWidth,
+                signal,
+                value
+        );
+    }
+
+    /** 这条“进口车道 → 出口车道”的走向是否允许（没配置过 = 全允许） */
+    public boolean isLinkAllowed(int fromArm, int fromLane, int toArm, int toLane) {
+        if (laneLinks.isEmpty()) {
+            return true;
+        }
+
+        return laneLinks.contains(formatLink(fromArm, fromLane, toArm, toLane));
+    }
+
+    /** 一条车道走向的字符串形式 */
+    public static String formatLink(int fromArm, int fromLane, int toArm, int toLane) {
+        return fromArm + ":" + fromLane + ">" + toArm + ":" + toLane;
+    }
+
+    /** 去掉空白 / 重复 / 非法项，并保证数量不超过上限 */
+    private static List<String> normalizeLinks(List<String> value) {
+        if (value == null || value.isEmpty()) {
+            return List.of();
+        }
+
+        List<String> links = new ArrayList<>(Math.min(value.size(), MAX_LANE_LINKS));
+
+        for (String link : value) {
+            if (link == null || !LINK_PATTERN.matcher(link).matches() || links.contains(link)) {
+                continue;
+            }
+
+            links.add(link);
+
+            if (links.size() >= MAX_LANE_LINKS) {
+                break;
+            }
+        }
+
+        return List.copyOf(links);
+    }
+
+    private static final java.util.regex.Pattern LINK_PATTERN =
+            java.util.regex.Pattern.compile("\\d{1,2}:\\d{1,2}>\\d{1,2}:\\d{1,2}");
 
     public boolean hasSignal() {
         return signal != null;

@@ -68,6 +68,10 @@
   "cines.gui.junction.signal_remove": "Remove traffic light",
   "cines.gui.junction.save": "Save",
   "cines.gui.junction.reset": "Reset",
+  "cines.gui.junction.links": "Lane links",
+  "cines.gui.junction.links_title": "Lane link matrix (rows = incoming lanes, columns = outgoing lanes)",
+  "cines.gui.junction.links_save": "Save",
+  "cines.gui.junction.links_allow_all": "Allow all",
   "cines.gui.junction.close": "Close",
   "cines.gui.junction.remove": "Delete intersection data",
 

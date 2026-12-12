@@ -1666,20 +1666,30 @@ public final class CinesWorldRenderer {
         }
     }
 
-    /** 停止线：贴着路面、横跨整条路，沿曲线方向摆放 */
+    /**
+     * 停止线：按车道分别画一小段，位置都在各自车道的中心。
+     *
+     * 这样每条车道的线都落在自己的车道里，和路口内的车道走向弧线从同一个点出发。
+     */
     private static void renderStopLine(VertexConsumer consumer, Matrix4f matrix, ArmMark arm) {
-        Vec3 across = perpendicular(arm.stopTangent()).scale(arm.halfWidth() * 0.98D);
-        Vec3 along = arm.stopTangent().scale(0.10D);
-        Vec3 center = arm.stopPoint();
+        Vec3 across = perpendicular(arm.stopTangent()).normalize();
+        Vec3 along = arm.stopTangent().scale(0.09D);
+        double laneWidth = laneSpan(arm) / Math.max(1, arm.lanes());
+        double halfLane = Math.max(0.16D, laneWidth * 0.42D);
 
-        addQuadBothWays(
-                consumer, matrix,
-                center.subtract(across).subtract(along),
-                center.add(across).subtract(along),
-                center.add(across).add(along),
-                center.subtract(across).add(along),
-                ROAD_INK
-        );
+        for (int lane = 0; lane < arm.lanes(); lane++) {
+            Vec3 center = arm.stopPoint().add(across.scale(laneCenter(arm, lane)));
+            Vec3 span = across.scale(halfLane);
+
+            addQuadBothWays(
+                    consumer, matrix,
+                    center.subtract(span).subtract(along),
+                    center.add(span).subtract(along),
+                    center.add(span).add(along),
+                    center.subtract(span).add(along),
+                    ROAD_INK
+            );
+        }
     }
 
     /** 一根信号灯：灯杆 + 灯头 + 红黄绿三灯，灯头正对着来车方向 */
@@ -1796,9 +1806,10 @@ public final class CinesWorldRenderer {
         }
     }
     /**
-     * 路口走向标（TMPE 风格）：每条进口车道一条弧，连到它能到达的出口车道。
+     * 路口走向标（TMPE 风格）：每条进口车道一条弧，连到它允许到达的出口车道。
      *
-     * 连哪些出口由路口自身的来向决定，路一变就重算；红绿灯只是路口的附属数据。
+     * 允许哪些“车道 → 车道”由路口数据的 laneLinks 决定（空表 = 全部允许），
+     * 所以同一个路口可以做成“只有左转车道能左转”这种渠化。
      */
     private static void renderJunctionArrows(
             VertexConsumer consumer,
@@ -1811,7 +1822,9 @@ public final class CinesWorldRenderer {
                 continue;
             }
 
-            if (!shape.data().junctionArrows() || shape.arms().size() < 3) {
+            Junction data = shape.data();
+
+            if (!data.junctionArrows() || shape.arms().size() < 3) {
                 continue;
             }
 
@@ -1825,20 +1838,29 @@ public final class CinesWorldRenderer {
 
                     ArmMark incoming = arms.get(from);
                     ArmMark outgoing = arms.get(to);
-                    int count = Math.min(incoming.lanes(), outgoing.lanes());
 
-                    for (int lane = 0; lane < count; lane++) {
-                        renderLaneArrow(consumer, matrix, incoming, outgoing, lane);
+                    for (int fromLane = 0; fromLane < incoming.lanes(); fromLane++) {
+                        for (int toLane = 0; toLane < outgoing.lanes(); toLane++) {
+                            if (!data.isLinkAllowed(from, fromLane, to, toLane)) {
+                                continue;
+                            }
+
+                            renderLaneArrow(consumer, matrix, incoming, fromLane, outgoing, toLane);
+                        }
                     }
                 }
             }
         }
     }
 
+    /** 这条来向在路面上的横向总宽度（单行道是整条路，双行道是半边） */
+    private static double laneSpan(ArmMark arm) {
+        return arm.oneWay() ? arm.halfWidth() * 2.0D : arm.halfWidth();
+    }
+
     /** 车道中心相对路中心的横向偏移 */
     private static double laneCenter(ArmMark arm, int lane) {
-        double span = arm.oneWay() ? arm.halfWidth() * 2.0D : arm.halfWidth();
-        double laneWidth = span / arm.lanes();
+        double laneWidth = laneSpan(arm) / Math.max(1, arm.lanes());
 
         return arm.oneWay()
                 ? -arm.halfWidth() + (lane + 0.5D) * laneWidth
@@ -1850,13 +1872,14 @@ public final class CinesWorldRenderer {
             VertexConsumer consumer,
             Matrix4f matrix,
             ArmMark incoming,
+            int fromLane,
             ArmMark outgoing,
-            int lane
+            int toLane
     ) {
         Vec3 inTravel = incoming.direction().scale(-1.0D);
         Vec3 outTravel = outgoing.direction();
-        Vec3 start = incoming.stopPoint().add(perpendicular(inTravel).scale(laneCenter(incoming, lane)));
-        Vec3 end = outgoing.stopPoint().add(perpendicular(outTravel).scale(laneCenter(outgoing, lane)));
+        Vec3 start = incoming.stopPoint().add(perpendicular(inTravel).scale(laneCenter(incoming, fromLane)));
+        Vec3 end = outgoing.stopPoint().add(perpendicular(outTravel).scale(laneCenter(outgoing, toLane)));
 
         Vec3 control = intersectLines(start, inTravel, end, outTravel.scale(-1.0D));
 
