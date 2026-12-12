@@ -1491,6 +1491,10 @@ public final class CinesWorldRenderer {
             signature = signature * 31L + Double.hashCode(line.end().x);
             signature = signature * 31L + Double.hashCode(line.end().z);
             signature = signature * 31L + (line.curve() == null ? 0 : line.curve().hashCode());
+            signature = signature * 31L + Double.hashCode(line.stopDistance());
+            signature = signature * 31L + Double.hashCode(line.laneWidth());
+            signature = signature * 31L + line.direction().ordinal();
+            signature = signature * 31L + (line.laneChange() ? 1 : 0);
         }
 
         return signature;

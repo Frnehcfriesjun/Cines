@@ -31,10 +31,10 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class RoadPropertyScreen {
 
-    private static final int PANEL_WIDTH = 220;
+    private static final int PANEL_WIDTH = 252;
     private static final int PANEL_HEIGHT = 268;
-    private static final int LABEL_WIDTH = 34;
-    private static final int FIELD_WIDTH = 84;
+    private static final int LABEL_WIDTH = 86;
+    private static final int FIELD_WIDTH = 76;
 
     private RoadPropertyScreen() {
     }

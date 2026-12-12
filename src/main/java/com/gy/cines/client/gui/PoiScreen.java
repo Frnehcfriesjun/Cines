@@ -35,7 +35,7 @@ public final class PoiScreen {
 
     private static final int PANEL_WIDTH = 250;
     private static final int PANEL_HEIGHT = 190;
-    private static final int LABEL_WIDTH = 34;
+    private static final int LABEL_WIDTH = 64;
     private static final int FIELD_WIDTH = 100;
 
     /** 新 POI 的默认颜色（琥珀色） */

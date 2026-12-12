@@ -26,7 +26,7 @@ public final class EditSettingsScreen {
 
     private static final int PANEL_WIDTH = 200;
     private static final int PANEL_HEIGHT = 258;
-    private static final int LABEL_WIDTH = 32;
+    private static final int LABEL_WIDTH = 46;
     private static final int FIELD_WIDTH = 90;
 
     private EditSettingsScreen() {

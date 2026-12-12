@@ -53,6 +53,7 @@
   "cines.gui.road.two_way": "双向",
   "cines.gui.road.one_way": "单向",
   "cines.gui.road.lane_change": "可变道",
+  "cines.gui.road.stop_distance": "停止线距离",
   "cines.gui.road.save": "保存",
   "cines.gui.road.delete": "删除",
   "cines.gui.road.close": "关闭",

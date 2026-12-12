@@ -28,7 +28,7 @@ public final class JunctionScreen {
 
     private static final int PANEL_WIDTH = 250;
     private static final int PANEL_HEIGHT = 344;
-    private static final int LABEL_WIDTH = 70;
+    private static final int LABEL_WIDTH = 94;
     private static final int FIELD_WIDTH = 80;
 
     private JunctionScreen() {
