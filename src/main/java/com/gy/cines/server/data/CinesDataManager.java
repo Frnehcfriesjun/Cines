@@ -2,8 +2,10 @@
 package com.gy.cines.server.data;
 
 import com.gy.cines.data.Junction;
+import com.gy.cines.data.JunctionLanePreset;
 import com.gy.cines.data.LineSegment;
 import com.gy.cines.data.Poi;
+import com.gy.cines.data.RoadJunctions;
 import com.gy.cines.traffic.SignalConfig;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -103,6 +105,7 @@ public class CinesDataManager extends SavedData {
                 line.id(),
                 line
         );
+        ensureJunctionPresets(level);
         return true;
     }
 
@@ -154,6 +157,7 @@ public class CinesDataManager extends SavedData {
         }
 
         setDirty();
+        ensureJunctionPresets(level);
         return accepted.size();
     }
 
@@ -322,6 +326,7 @@ public class CinesDataManager extends SavedData {
                 null
         );
         removeOrphanPois(level);
+        ensureJunctionPresets(level);
         return true;
     }
 
@@ -339,11 +344,62 @@ public class CinesDataManager extends SavedData {
                 line
         );
         removeOrphanPois(level);
+        ensureJunctionPresets(level);
         return true;
     }
 
     public List<LineSegment> getLines() {
         return List.copyOf(lines.values());
+    }
+
+    /**
+     * 新建路口时自动套用车道走向预设。
+     *
+     * <p>每次道路增删改之后重算一遍路口：还没有数据的路口直接补一份预设，
+     * 已经有数据（用户调过）的路口一律不动。</p>
+     */
+    private void ensureJunctionPresets(ServerLevel level) {
+        List<RoadJunctions.Junction> shapes = RoadJunctions.find(getLines());
+        boolean changed = false;
+
+        for (RoadJunctions.Junction shape : shapes) {
+            String key = Junction.keyOf(shape.position());
+
+            if (junctions.containsKey(key)) {
+                continue;
+            }
+
+            List<String> links = JunctionLanePreset.links(shape);
+
+            if (links.isEmpty()) {
+                continue;
+            }
+
+            junctions.put(key, Junction.create(shape.position()).withLaneLinks(links));
+            changed = true;
+        }
+
+        if (changed) {
+            setDirty();
+            ServerSyncHandler.broadcastJunctions(level, this);
+        }
+    }
+
+    /** 离某个点最近的路口几何（1 格以内），用来给新建的路口补预设 */
+    private RoadJunctions.Junction shapeNear(Vec3 position) {
+        RoadJunctions.Junction best = null;
+        double bestDistance = 1.0D;
+
+        for (RoadJunctions.Junction shape : RoadJunctions.find(getLines())) {
+            double distance = shape.position().distanceTo(position);
+
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = shape;
+            }
+        }
+
+        return best;
     }
 
     // -------------------- Poi --------------------
@@ -421,7 +477,22 @@ public class CinesDataManager extends SavedData {
             return;
         }
 
-        junctions.put(key, junction);
+        Junction value = junction;
+
+        // 第一次打开某个路口时，按车道数自动套一份走向预设；之后用户改过的配置原样保留。
+        if (junctions.get(key) == null && value.laneLinks().isEmpty()) {
+            RoadJunctions.Junction shape = shapeNear(value.position());
+
+            if (shape != null) {
+                List<String> links = JunctionLanePreset.links(shape);
+
+                if (!links.isEmpty()) {
+                    value = value.withLaneLinks(links);
+                }
+            }
+        }
+
+        junctions.put(key, value);
         setDirty();
         ServerSyncHandler.broadcastJunctions(level, this);
     }
