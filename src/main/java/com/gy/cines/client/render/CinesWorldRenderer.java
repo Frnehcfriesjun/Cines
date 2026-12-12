@@ -17,6 +17,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -197,6 +198,9 @@ public final class CinesWorldRenderer {
 
     /** 车身比路面再抬高一点，不会陷进路面 */
     private static final double VEHICLE_LIFT = 0.0D;
+
+    /** 车模相对路面的额外高度补偿：GeckoLib 模型底部实测比路面高约 4 像素。 */
+    private static final double VEHICLE_MODEL_DROP = -0.25D;
 
     /** 车灯颜色：暖白前灯 / 红色刹车灯 */
     private static final int HEADLIGHT_COLOR = 0xFFFFF2B0;
@@ -1233,12 +1237,12 @@ public final class CinesWorldRenderer {
                         poseStack,
                         vehicleBuffers,
                         new VehicleRenderState(
-                                shown.add(0.0D, VEHICLE_LIFT, 0.0D),
+                                shown.add(0.0D, VEHICLE_LIFT + VEHICLE_MODEL_DROP, 0.0D),
                                 (float) Math.toDegrees(shownHeading),
                                 vehicleColor(vehicle.id()),
                                 kind
                         ),
-                        LevelRenderer.getLightColor(minecraft.level, BlockPos.containing(shown)),
+                        vehicleLight(minecraft.level, shown),
                         partialTick
                 );
             }
@@ -1292,6 +1296,16 @@ public final class CinesWorldRenderer {
     }
 
     /** 前车探测线：从车头沿预计路径取前几格，路径没有时退回车头朝向的短线 */
+    /**
+     * 车模光照：天空光固定按最亮算（车在室外路面，别因为采样点落进方块内部整台车变黑），
+     * 方块光仍按实际位置取，这样夜里/阴影里还有一点层次。
+     */
+    private static int vehicleLight(net.minecraft.world.level.Level level, Vec3 position) {
+        BlockPos pos = BlockPos.containing(position);
+        int block = level.getBrightness(LightLayer.BLOCK, pos);
+        return LightTexture.pack(15, Math.max(block, 0));
+    }
+
     private static void renderProbeLine(
             VertexConsumer consumer,
             Matrix4f matrix,
