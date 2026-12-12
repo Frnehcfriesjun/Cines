@@ -25,8 +25,8 @@ Cines 是一个 Minecraft NeoForge 模组，在游戏里做城市道路规划与
 | Minecraft | 1.21.1（Parchment 2024.11.17 映射） |
 | Java | 21 |
 | UI | LDLib2（`curse.maven:ldlib-626676`）+ taffy / yoga 布局 |
-| 渲染 | 原版 `VertexConsumer` / `RenderType.DEBUG_QUADS`，Veil 已引入依赖但当前道路渲染未使用 |
-| 构建 | Gradle（`gradlew`），依赖通过 CurseMaven / BlameJared / 本地 `local-maven` |
+| 渲染 | 道路与标线用原版 `VertexConsumer` / `RenderType.DEBUG_QUADS`；车辆模型走 GeckoLib 4.7.6（`GeoObjectRenderer` + `geo/vehicle.geo.json` + 车漆染色） |
+| 构建 | Gradle（`gradlew`），依赖通过 CurseMaven / BlameJared / 本地 `local-maven`；GeckoLib 用本地镜像 `local-maven/software/bernie/geckolib` |
 
 ## 3. 已实现功能
 
@@ -381,7 +381,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 - 路口走向标按“车道 → 车道”矩阵画，可以在“走向配置”里逐格开关，交通模拟也会按这张表限制路口内可以进入的目标车道（空表 = 全部允许）；但还没有左转专用相位，也没有导向线内轮差。
 - 路口边框是凸包：来向不是 90° 正交叉（比如三条路斜交）时，边框会切出斜角，暂时没有更细的多边形。
 - 客户端每 3 tick 收到一次车辆位置，靠两点插值（150ms）追上去：正常情况看不出来，卡顿时会短暂落后于服务端位置。
-- 车辆和 POI 图标都还是几何拼出来的低模（没有贴图 / 实体模型 / 发光贴图）；车辆用车身 / 底盘 / 保险杠 / 斜面风挡 / 轮毂 / 后视镜 / 刹车尾灯拼装，只有轿车 / 面包车 / 货车三种几何车型，没有公交、挂车等更多车型。车辆会跟随所在位置的天光 / 方块光调暗（夜里、隧道里变黑），道路与标线则始终按原色绘制。
+- 车辆改用 GeckoLib 4.7.6 渲染：`assets/cines/geo/vehicle.geo.json` 一套几何（车身 / 车顶 / 风挡 / 四轮 / 双灯），贴图 `textures/entity/vehicle.png` 车身部分为白色、靠 `GeoRenderer#getRenderColor` 染成每辆车自己的车漆色；轿车 / 面包车 / 货车用整体缩放区分。POI 图标仍是几何拼出来的低模。
 - 居民的工作地点 / 兴趣 POI 是“推导”出来的（按住宅 ID + 序号），没有单独存进存档；POI 增删后分配可能变化。行程按“上班 →（兴趣）→ 回家”走，有早晚高峰的车流缩放但没有精确的作息表（深夜仍会有少量出门），也没有真正占用 / 释放建筑容量。
 - 红绿灯的相位（绿灯 / 黄灯 / 偏移 / 互换）和位置（横向 / 纵向偏移、杆高）已经可以按路口单独配置；但没有“左转专用相位”这类更复杂的相位组。
 - 超车只发生在“同一条路内部”的相邻车道：不会跨到另一条平行道路（批量放出的独立线）去；也没有避让行人的逻辑。
@@ -393,10 +393,12 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 - 无游戏内自动化测试；道路标线、路口边框、停止线、路口走向标、路口属性界面与直线 / 弯道模式已在本机实测过；POI 点击、编辑器设置界面（G）、导航高亮与变道路线还没有逐一实测。
 - “走向配置”矩阵界面和世界里划线交互都只做了离线测试（`JunctionLinksTest`：数据 / 存档 / 网络包）；受本轮限制（用户要求不要开游戏）没有实机复核，界面排版和点击手感可能还要再调。
 - 无节点交叉路口（两条长线十字交叉）的“配置器拾取 + 服务端放行 + 红灯停车”只有离线测试（`RoadJunctionsTest` 11 项 + 引擎回归）；没有实机验证过拾取手感和停车位置。
+- GeckoLib 车辆模型只做到“编译通过 + 资源齐全”（模型 / 贴图 / 动画占位 / mods.toml 前置声明 / `GeckoLib` 初始化），还**没有进游戏看过**：模型比例、染色效果、轮子位置需要实机确认。
 
 ## 8. 近期提交
 
 ```
+（待提交）车辆模型接入 GeckoLib 4.7.6：geo 模型 + 贴图 + 车漆染色，本地镜像解析依赖
 2d2dc95 车辆取光抬到车顶高度（车身中心常在路面方块内，会整辆忽明忽暗）
 de19459 车辆明暗改五点亮采样（取最亮），去掉“光照未知”回退导致的整车常亮
 9868c8f 车辆明暗改为按车缓存 + 逐帧平滑，采样不到光照时不闪

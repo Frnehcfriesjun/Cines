@@ -1,0 +1,116 @@
+{
+  "format_version": "1.12.0",
+  "minecraft:geometry": [
+    {
+      "description": {
+        "identifier": "geometry.cines_vehicle",
+        "texture_width": 32,
+        "texture_height": 16,
+        "visible_bounds_width": 4,
+        "visible_bounds_height": 3,
+        "visible_bounds_offset": [0, 1, 0]
+      },
+      "bones": [
+        {
+          "name": "body",
+          "pivot": [0, 0.35, 0],
+          "cubes": [
+            {
+              "origin": [-0.95, 0.35, -1.8],
+              "size": [1.9, 0.75, 3.6],
+              "uv": [0, 0]
+            }
+          ]
+        },
+        {
+          "name": "cabin",
+          "pivot": [0, 1.1, 0],
+          "cubes": [
+            {
+              "origin": [-0.85, 1.1, -0.9],
+              "size": [1.7, 0.6, 1.8],
+              "uv": [11, 0]
+            }
+          ]
+        },
+        {
+          "name": "glass",
+          "pivot": [0, 1.2, 0],
+          "cubes": [
+            {
+              "origin": [-0.8, 1.12, -0.95],
+              "size": [1.6, 0.42, 0.08],
+              "uv": [18, 4]
+            }
+          ]
+        },
+        {
+          "name": "wheel_fl",
+          "pivot": [-0.7, 0.27, -1.05],
+          "cubes": [
+            {
+              "origin": [-0.95, 0.02, -1.3],
+              "size": [0.5, 0.5, 0.5],
+              "uv": [18, 0]
+            }
+          ]
+        },
+        {
+          "name": "wheel_fr",
+          "pivot": [0.7, 0.27, -1.05],
+          "cubes": [
+            {
+              "origin": [0.45, 0.02, -1.3],
+              "size": [0.5, 0.5, 0.5],
+              "uv": [20, 0]
+            }
+          ]
+        },
+        {
+          "name": "wheel_rl",
+          "pivot": [-0.7, 0.27, 0.8],
+          "cubes": [
+            {
+              "origin": [-0.95, 0.02, 0.55],
+              "size": [0.5, 0.5, 0.5],
+              "uv": [22, 0]
+            }
+          ]
+        },
+        {
+          "name": "wheel_rr",
+          "pivot": [0.7, 0.27, 0.8],
+          "cubes": [
+            {
+              "origin": [0.45, 0.02, 0.55],
+              "size": [0.5, 0.5, 0.5],
+              "uv": [24, 0]
+            }
+          ]
+        },
+        {
+          "name": "lamp_left",
+          "pivot": [-0.55, 0.8, -1.8],
+          "cubes": [
+            {
+              "origin": [-0.75, 0.78, -1.84],
+              "size": [0.4, 0.16, 0.1],
+              "uv": [26, 0]
+            }
+          ]
+        },
+        {
+          "name": "lamp_right",
+          "pivot": [0.55, 0.8, -1.8],
+          "cubes": [
+            {
+              "origin": [0.35, 0.78, -1.84],
+              "size": [0.4, 0.16, 0.1],
+              "uv": [27, 0]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

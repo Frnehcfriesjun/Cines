@@ -53,3 +53,10 @@ type="required"
 versionRange="[2.2.44,)"
 ordering="AFTER"
 side="CLIENT"
+
+[[dependencies.${mod_id}]]
+modId="geckolib"
+type="required"
+versionRange="[4.7.0,)"
+ordering="AFTER"
+side="CLIENT"

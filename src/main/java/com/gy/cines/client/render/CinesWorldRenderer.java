@@ -21,6 +21,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -344,7 +345,10 @@ public final class CinesWorldRenderer {
 
         // 车辆：服务端模拟出来的位置，客户端只画一个小盒子
         if (showTraffic) {
-            renderVehicles(consumer, matrix, vehicles, camera);
+            renderVehicles(
+                    poseStack, consumer, matrix, vehicles, camera, buffers,
+                    event.getPartialTick().getGameTimeDeltaPartialTick(false)
+            );
         }
 
         // 红绿灯、停止线、人行道：路口附属物单独一个开关
@@ -1159,10 +1163,13 @@ public final class CinesWorldRenderer {
     private static final List<VehicleDebugLabel> vehicleDebugLabels = new ArrayList<>();
 
     private static void renderVehicles(
+            PoseStack poseStack,
             VertexConsumer consumer,
             Matrix4f matrix,
             List<TrafficVehicle> vehicles,
-            Vec3 camera
+            Vec3 camera,
+            MultiBufferSource.BufferSource buffers,
+            float partialTick
     ) {
         long now = System.nanoTime();
         vehicleDebugLabels.clear();
@@ -1213,7 +1220,28 @@ public final class CinesWorldRenderer {
             vertexShade = smoothShade(
                     vehicle.id(), shown, shadeForward, perpendicular(shadeForward)
             );
-            renderVehicle(consumer, matrix, vehicle, shown, shownHeading);
+            // GeckoLib 车辆模型（几何体 + 贴图 + 按车漆染色）
+            Minecraft minecraft = Minecraft.getInstance();
+            if (minecraft.level != null) {
+                int scale = TrafficVehicle.typeOf(vehicle.id());
+                float modelScale = switch (scale) {
+                    case TrafficVehicle.TYPE_TRUCK -> 1.45F;
+                    case TrafficVehicle.TYPE_VAN -> 1.18F;
+                    default -> 1.0F;
+                };
+                VehicleGeoRenderer.instance().renderVehicle(
+                        poseStack,
+                        buffers,
+                        new VehicleRenderState(
+                                shown.add(0.0D, VEHICLE_LIFT, 0.0D),
+                                (float) Math.toDegrees(shownHeading),
+                                vehicleColor(vehicle.id()),
+                                modelScale
+                        ),
+                        LevelRenderer.getLightColor(minecraft.level, BlockPos.containing(shown)),
+                        partialTick
+                );
+            }
             vertexShade = 1.0F;
 
             if (ClientDisplaySettings.showVehicleDebug()) {
@@ -1258,6 +1286,9 @@ public final class CinesWorldRenderer {
         } else if (!vehicleTrails.isEmpty()) {
             vehicleTrails.clear();
         }
+
+        // GeckoLib 的车辆走 entityCutoutNoCull，需要单独把这一批刷出去
+        buffers.endBatch(RenderType.entityCutoutNoCull(VehicleGeoModel.TEXTURE));
     }
 
     /** 前车探测线：从车头沿预计路径取前几格，路径没有时退回车头朝向的短线 */

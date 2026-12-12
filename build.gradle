@@ -35,6 +35,12 @@ repositories {
         name = "CurseMaven"
         url = "https://www.cursemaven.com"
     }
+
+    // GeckoLib（车辆模型 / 动画）
+    maven {
+        name = "GeckoLib"
+        url = "https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/"
+    }
 }
 
 base {
@@ -103,6 +109,9 @@ dependencies {
     // 否则编译时看不到 LayoutStyle 用到的 YogaPositionType / TaffyDimension 等类型。
     implementation "dev.vfyjxf:taffy:1.1.5"
     implementation "org.appliedenergistics.yoga:yoga:1.0.0"
+
+    // GeckoLib - 车辆模型与动画（客户端渲染，前置依赖）
+    implementation "software.bernie.geckolib:geckolib-neoforge-1.21.1:4.7.6"
 }
 
 var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {

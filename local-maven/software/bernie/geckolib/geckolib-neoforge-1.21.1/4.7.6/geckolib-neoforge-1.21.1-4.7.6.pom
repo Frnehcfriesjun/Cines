@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>software.bernie.geckolib</groupId>
+    <artifactId>geckolib-neoforge-1.21.1</artifactId>
+    <version>4.7.6</version>
+    <packaging>jar</packaging>
+    <name>GeckoLib</name>
+    <description>Local mirror of the GeckoLib NeoForge 1.21.1 artifact used as a client dependency.</description>
+</project>
