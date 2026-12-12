@@ -380,6 +380,13 @@ public final class CinesWorldRenderer {
                     event.getCamera().getYRot(),
                     minecraft.level.dimension().location()
             );
+            renderVehicleDebugLabels(
+                    minecraft,
+                    poseStack,
+                    textBuffers,
+                    camera,
+                    event.getCamera().getYRot()
+            );
 
             textBuffers.endBatch();
         }
@@ -423,6 +430,43 @@ public final class CinesWorldRenderer {
      * 住宅显示居住人数，其它 POI 显示当前停在里面的人数（服务端算好随交通快照下发）。
      * 文字始终面向相机，用 SEE_THROUGH 模式，不会被方块挡住。
      */
+    private static void renderVehicleDebugLabels(
+            Minecraft minecraft,
+            PoseStack poseStack,
+            MultiBufferSource buffers,
+            Vec3 camera,
+            float cameraYaw
+    ) {
+        for (VehicleDebugLabel label : vehicleDebugLabels) {
+            if (!isWithinRenderDistance(camera, label.position(), 3.0D)) {
+                continue;
+            }
+
+            poseStack.pushPose();
+            poseStack.translate(label.position().x, label.position().y, label.position().z);
+            poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-cameraYaw));
+            poseStack.scale(-0.04F, -0.04F, 0.04F);
+
+            Matrix4f labelMatrix = poseStack.last().pose();
+            float width = minecraft.font.width(label.text());
+
+            minecraft.font.drawInBatch(
+                    label.text(),
+                    -width / 2.0F,
+                    0.0F,
+                    0xFFFFE066,
+                    true,
+                    labelMatrix,
+                    buffers,
+                    Font.DisplayMode.SEE_THROUGH,
+                    0x88000000,
+                    0xF000F0
+            );
+
+            poseStack.popPose();
+        }
+    }
+
     private static void renderPoiLabels(
             Minecraft minecraft,
             PoseStack poseStack,
@@ -1127,6 +1171,12 @@ public final class CinesWorldRenderer {
      * **两点插值**：收到新位置时记下“当前显示位置 → 新位置”，在下一个更新周期内
      * 匀速走过去，所以看上去是连续移动而不是跳一下停一下。
      */
+    /** 车辆调试标签：车型 + 当前停车原因 */
+    record VehicleDebugLabel(Vec3 position, String text) {
+    }
+
+    private static final List<VehicleDebugLabel> vehicleDebugLabels = new ArrayList<>();
+
     private static void renderVehicles(
             VertexConsumer consumer,
             Matrix4f matrix,
@@ -1134,6 +1184,7 @@ public final class CinesWorldRenderer {
             Vec3 camera
     ) {
         long now = System.nanoTime();
+        vehicleDebugLabels.clear();
         Map<UUID, VehicleInterp> previous = new HashMap<>(vehicleInterps);
 
         vehicleInterps.clear();
@@ -1177,6 +1228,16 @@ public final class CinesWorldRenderer {
             }
 
             renderVehicle(consumer, matrix, vehicle, shown, shownHeading);
+
+            if (ClientDisplaySettings.showVehicleDebug()) {
+                String reason = TrafficVehicle.reasonLabel(vehicle.reason());
+                String text = String.format("v=%.1f %s", vehicle.speed(), reason);
+
+                vehicleDebugLabels.add(new VehicleDebugLabel(
+                        shown.add(0.0D, 2.0D, 0.0D),
+                        text
+                ));
+            }
 
             if (ClientDisplaySettings.showVehiclePaths()) {
                 // 前车探测线：沿“预计路径”采样，所以转弯时是弯的，不再是一根直线

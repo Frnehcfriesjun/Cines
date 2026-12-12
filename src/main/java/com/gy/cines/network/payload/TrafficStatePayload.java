@@ -57,6 +57,7 @@ public record TrafficStatePayload(
                         FullSyncPayload.VEC3_CODEC.encode(buffer, vehicle.position());
                         ByteBufCodecs.DOUBLE.encode(buffer, vehicle.speed());
                         ByteBufCodecs.DOUBLE.encode(buffer, vehicle.heading());
+                        ByteBufCodecs.VAR_INT.encode(buffer, vehicle.reason());
                         ByteBufCodecs.VAR_INT.encode(buffer, vehicle.path().size());
 
                         for (Vec3 point : vehicle.path()) {
@@ -70,6 +71,7 @@ public record TrafficStatePayload(
                             FullSyncPayload.VEC3_CODEC.decode(buffer),
                             ByteBufCodecs.DOUBLE.decode(buffer),
                             ByteBufCodecs.DOUBLE.decode(buffer),
+                            ByteBufCodecs.VAR_INT.decode(buffer),
                             readPath(buffer)
                     )
             );

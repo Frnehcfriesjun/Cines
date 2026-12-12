@@ -24,6 +24,7 @@ public record TrafficVehicle(
         Vec3 position,
         double speed,
         double heading,
+        int reason,
         List<Vec3> path
 ) {
 
@@ -37,6 +38,28 @@ public record TrafficVehicle(
     public static final int TYPE_TRUCK = 2;
 
     /** 这辆车是什么车型；同一辆车永远一样 */
+    /** 调试用：车此刻为什么停着（或为什么在走） */
+    public static final int REASON_MOVING = 0;
+    public static final int REASON_RED_LIGHT = 1;
+    public static final int REASON_FOLLOW = 2;
+    public static final int REASON_ENTRY_BLOCKED = 3;
+    public static final int REASON_NODE_YIELD = 4;
+    public static final int REASON_PARKED = 5;
+    public static final int REASON_TURN = 6;
+    public static final int REASON_STUCK = 7;
+
+    public static String reasonLabel(int reason) {
+        return switch (reason) {
+            case REASON_RED_LIGHT -> "红灯";
+            case REASON_FOLLOW -> "跟车";
+            case REASON_ENTRY_BLOCKED -> "入口占用";
+            case REASON_NODE_YIELD -> "路口让行";
+            case REASON_PARKED -> "停靠";
+            case REASON_TURN -> "转弯";
+            case REASON_STUCK -> "卡住";
+            default -> "";
+        };
+    }
     public static int typeOf(UUID id) {
         return Math.floorMod(id.hashCode(), 3);
     }

@@ -246,6 +246,17 @@ public final class EditSettingsScreen {
         ));
 
         // 调试轨迹采样：保留多久、每走多远记一个点（改完立刻生效，并写入客户端配置）
+        boolean[] showDebug = {ClientDisplaySettings.showVehicleDebug()};
+        rightRow += STEP;
+        root.addChild(EditorGui.at(
+                EditorGui.toggleButton(
+                        "cines.gui.settings.vehicle_debug",
+                        showDebug,
+                        ClientDisplaySettings::setShowVehicleDebug
+                ),
+                RIGHT_X, rightRow, 196, 16
+        ));
+
         TextField pathSecondsField = EditorGui.doubleField(
                 String.format("%.1f", ClientDisplaySettings.pathSeconds()),
                 ClientDisplaySettings.MIN_PATH_SECONDS,

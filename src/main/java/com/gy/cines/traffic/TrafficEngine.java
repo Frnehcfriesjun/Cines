@@ -772,6 +772,7 @@ final class TrafficEngine {
             if (vehicle.pauseSteps > 0) {
                 vehicle.pauseSteps--;
                 vehicle.speed = 0.0D;
+                vehicle.debugReason = TrafficVehicle.REASON_PARKED;
 
                 // 停够了就“从 POI 里开出来”，重新出现在路上；
                 // 出口还堵着就先继续待着，免得一出来就和路上的车叠在一起
@@ -790,6 +791,7 @@ final class TrafficEngine {
             // 正在过弯：位置沿转弯曲线走，走完再挂到新车道上。
             // 这样“看到的位置”和“逻辑位置”不会各走各的，不会出现漂移 / 抽搐。
             if (vehicle.turnNext != null) {
+                vehicle.debugReason = TrafficVehicle.REASON_TURN;
                 double curveSpeed = vehicle.turnSharp ? TURN_SPEED_SHARP : TURN_SPEED_GENTLE;
                 double curveDelta = curveSpeed - vehicle.speed;
                 double curveLimit = (curveDelta > 0.0D ? MAX_ACCEL : MAX_DECEL) * seconds;
@@ -851,6 +853,22 @@ final class TrafficEngine {
                 vehicle.speed = 0.0D;
             }
 
+            vehicle.debugReason = TrafficVehicle.REASON_MOVING;
+
+            if (vehicle.speed <= 0.01D) {
+                if (signalStopT >= 0.0D && vehicle.t >= signalStopT - 0.05D) {
+                    vehicle.debugReason = TrafficVehicle.REASON_RED_LIGHT;
+                } else if (gap < MIN_GAP + 0.5D) {
+                    vehicle.debugReason = TrafficVehicle.REASON_FOLLOW;
+                } else if (nodeBlocked(vehicle)) {
+                    vehicle.debugReason = TrafficVehicle.REASON_NODE_YIELD;
+                } else if (gap < FOLLOW_DISTANCE) {
+                    vehicle.debugReason = TrafficVehicle.REASON_FOLLOW;
+                } else {
+                    vehicle.debugReason = TrafficVehicle.REASON_STUCK;
+                }
+            }
+
             double moved = vehicle.speed * seconds;
             vehicle.t += moved / length;
             advanceLaneShift(vehicle, moved);
@@ -900,6 +918,7 @@ final class TrafficEngine {
                 // 下一条车道入口还堵着（刚有车开进去）就先停在线后，
                 // 否则两辆车会在节点上叠在一起，看起来就是穿模。
                 if (holdBeforeNode(vehicle)) {
+                    vehicle.debugReason = TrafficVehicle.REASON_ENTRY_BLOCKED;
                     break;
                 }
 
@@ -1945,6 +1964,7 @@ final class TrafficEngine {
                         position,
                         vehicle.speed,
                         heading,
+                        vehicle.debugReason,
                         buildPath(vehicle)
                 ));
             }
@@ -1999,6 +2019,8 @@ final class TrafficEngine {
         private int stuckSteps;
         /** 兜底解卡窗口：大于 0 时忽略“下一条车道入口被占”，先挤过去 */
         private int ignoreBlockSteps;
+        /** 调试用：这一帧为什么停着 */
+        private int debugReason;
 
         /** 平滑后的车头朝向（弧度，绕 Y 轴，0 = +Z）；发快照时用它 */
         private double heading;

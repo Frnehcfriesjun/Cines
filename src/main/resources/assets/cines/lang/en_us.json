@@ -40,6 +40,7 @@
   "cines.gui.settings.road_mode": "Curved roads",
   "cines.gui.settings.show_roads": "Show roads",
   "cines.gui.settings.show_signals": "Show road furniture",
+  "cines.gui.settings.vehicle_debug": "Vehicle Debug Labels",
   "cines.gui.settings.path_seconds": "Trail Seconds",
   "cines.gui.settings.path_step": "Trail Sample Step",
   "cines.gui.settings.show_paths": "Show Vehicle Paths (Debug)",

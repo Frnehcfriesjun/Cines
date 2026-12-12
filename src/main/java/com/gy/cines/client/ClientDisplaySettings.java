@@ -24,6 +24,7 @@ public final class ClientDisplaySettings {
     private static boolean showTraffic = true;
     private static boolean curvedRoads = true;
     private static boolean showVehiclePaths;
+    private static boolean showVehicleDebug;
     private static boolean loaded;
 
     public static final double DEFAULT_PATH_SECONDS = 3.0D;
@@ -99,6 +100,17 @@ public final class ClientDisplaySettings {
         return showVehiclePaths;
     }
 
+    public static boolean showVehicleDebug() {
+        ensureLoaded();
+
+        return showVehicleDebug;
+    }
+
+    public static void setShowVehicleDebug(boolean value) {
+        showVehicleDebug = value;
+        save();
+    }
+
     public static void setShowVehiclePaths(boolean value) {
         ensureLoaded();
         showVehiclePaths = value;
@@ -155,6 +167,7 @@ public final class ClientDisplaySettings {
         showTraffic = true;
         curvedRoads = true;
         showVehiclePaths = false;
+        showVehicleDebug = false;
         pathSeconds = DEFAULT_PATH_SECONDS;
         pathStep = DEFAULT_PATH_STEP;
     }
@@ -191,6 +204,10 @@ public final class ClientDisplaySettings {
                 curvedRoads = json.get("curvedRoads").getAsBoolean();
             }
 
+            if (json.has("showVehicleDebug")) {
+                showVehicleDebug = json.get("showVehicleDebug").getAsBoolean();
+            }
+
             if (json.has("showVehiclePaths")) {
                 showVehiclePaths = json.get("showVehiclePaths").getAsBoolean();
             }
@@ -224,6 +241,7 @@ public final class ClientDisplaySettings {
             json.addProperty("showTraffic", showTraffic);
             json.addProperty("curvedRoads", curvedRoads);
             json.addProperty("showVehiclePaths", showVehiclePaths);
+        json.addProperty("showVehicleDebug", showVehicleDebug);
             json.addProperty("pathSeconds", pathSeconds);
             json.addProperty("pathStep", pathStep);
 
