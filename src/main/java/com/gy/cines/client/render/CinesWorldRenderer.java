@@ -196,7 +196,7 @@ public final class CinesWorldRenderer {
     // ----- 交通车辆 -----
 
     /** 车身比路面再抬高一点，不会陷进路面 */
-    private static final double VEHICLE_LIFT = 0.05D;
+    private static final double VEHICLE_LIFT = 0.0D;
 
     /** 车灯颜色：暖白前灯 / 红色刹车灯 */
     private static final int HEADLIGHT_COLOR = 0xFFFFF2B0;
