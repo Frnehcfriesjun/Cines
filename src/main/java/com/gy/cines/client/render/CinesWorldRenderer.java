@@ -449,7 +449,7 @@ public final class CinesWorldRenderer {
             poseStack.scale(-vehicleScale, -vehicleScale, vehicleScale);
             Matrix4f labelMatrix = poseStack.last().pose();
             float width = minecraft.font.width(label.text());
-            minecraft.font.drawInBatch(label.text(), -width / 2.0F, 0.0F, 0xFFFFE066, false, labelMatrix, buffers, Font.DisplayMode.SEE_THROUGH, 0x88000000, 0xF000F0);
+            minecraft.font.drawInBatch(label.text(), -width / 2.0F, 0.0F, 0xFFFFE066, false, labelMatrix, buffers, Font.DisplayMode.SEE_THROUGH, 0, 0xF000F0);
             poseStack.popPose();
         }
     }
@@ -489,7 +489,7 @@ public final class CinesWorldRenderer {
             poseStack.scale(-poiScale, -poiScale, poiScale);
             Matrix4f labelMatrix = poseStack.last().pose();
             float width = minecraft.font.width(text);
-            minecraft.font.drawInBatch(text, -width / 2.0F, 0.0F, 0xFFFFFFFF, false, labelMatrix, buffers, Font.DisplayMode.SEE_THROUGH, 0x66000000, 0xF000F0);
+            minecraft.font.drawInBatch(text, -width / 2.0F, 0.0F, 0xFFFFFFFF, false, labelMatrix, buffers, Font.DisplayMode.SEE_THROUGH, 0, 0xF000F0);
             poseStack.popPose();
         }
     }

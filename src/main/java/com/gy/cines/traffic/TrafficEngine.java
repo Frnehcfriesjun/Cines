@@ -1242,10 +1242,18 @@ final class TrafficEngine {
 
             // 兜底二：连路口几何都没按 sources 找到，就按节点最近的路口几何来认
             if (shape == null) {
+                List<RoadJunctions.Junction> allShapes = junctionShapes();
+
+                if (allShapes.isEmpty()) {
+                    vehicle.debugLinks = -1;
+
+                    return next;
+                }
+
                 Vec3 node = network.node(current.to());
                 double best = Double.MAX_VALUE;
 
-                for (RoadJunctions.Junction candidate : junctionShapes()) {
+                for (RoadJunctions.Junction candidate : allShapes) {
                     double distance = candidate.position().distanceToSqr(node);
 
                     if (distance < 16.0D && distance < best) {
@@ -1254,13 +1262,23 @@ final class TrafficEngine {
                     }
                 }
 
-                if (shape != null) {
-                    fromArm = armIndex(shape, in.scale(-1.0D));
+                if (shape == null) {
+                    vehicle.debugLinks = -2;
+
+                    return next;
                 }
+
+                fromArm = armIndex(shape, in.scale(-1.0D));
             }
 
-            if (shape == null || shape.arms().size() < 3) {
+            if (shape == null) {
                 vehicle.debugLinks = -1;
+
+                return next;
+            }
+
+            if (shape.arms().size() < 3) {
+                vehicle.debugLinks = -3;
 
                 return next;
             }
