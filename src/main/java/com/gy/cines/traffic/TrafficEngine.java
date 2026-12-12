@@ -71,6 +71,12 @@ final class TrafficEngine {
     static final double TURN_SPEED_GENTLE = 8.0D;
     static final double TURN_SPEED_SHARP = 5.0D;
 
+    /** 车头每秒最多转多少度：转弯时像过弯一样慢慢摆过去，不在节点上瞬间调头 */
+    static final double TURN_RATE_DEGREES = 140.0D;
+
+    /** 掉头时的最大转向角速度（度/秒）：比正常转弯快，但也不是瞬间翻转 */
+    static final double TURN_RATE_REVERSE_DEGREES = 360.0D;
+
     /** 离终点这么近才开始看下一个路口该怎么转（占整段的比例） */
     static final double TURN_LOOKAHEAD_T = 0.6D;
 
@@ -820,7 +826,55 @@ final class TrafficEngine {
                 }
             }
 
+            // 车头跟着车道切线走，但每秒最多转 TURN_RATE_DEGREES 度
+            updateHeading(vehicle, seconds);
+
             return true;
+        }
+
+        /**
+         * 平滑车头朝向。
+         *
+         * <p>以前 {@code TrafficVehicle.heading()} 直接取车道切线，车开过一个直角路口时
+         * 朝向会在一个 tick 内跳 90°，看上去像 “原地转向”。这里改成朝目标角度
+         * 以固定角速度逼近：车会先减速（{@link #turnSpeedLimit}）再拐过去，
+         * 视觉上像过弯，而不是瞬间调头。</p>
+         */
+        private void updateHeading(Vehicle vehicle, double seconds) {
+            Vec3 direction = vehicle.lane.directionAt(vehicle.t);
+
+            if (direction.lengthSqr() < 1.0E-7D) {
+                return;
+            }
+
+            double target = Math.atan2(direction.x, direction.z);
+
+            // 掉头（车道方向反了）时允许转得更快一点，否则车会朝后开半秒才转过头。
+            // 但仍然不是瞬间翻转，看起来是“快速掉头”而不是“原地转向”。
+            boolean reversed = vehicle.headingReady
+                    && vehicle.headingForward != vehicle.lane.forward();
+
+            if (!vehicle.headingReady) {
+                vehicle.heading = target;
+                vehicle.headingReady = true;
+                vehicle.headingForward = vehicle.lane.forward();
+                return;
+            }
+
+            vehicle.headingForward = vehicle.lane.forward();
+
+            // 归一化到 [-π, π]，避免在 ±180° 处绕远路
+            double delta = Math.atan2(
+                    Math.sin(target - vehicle.heading),
+                    Math.cos(target - vehicle.heading)
+            );
+            double maxStep = Math.toRadians(reversed ? TURN_RATE_REVERSE_DEGREES : TURN_RATE_DEGREES) * seconds;
+
+            if (Math.abs(delta) <= maxStep) {
+                vehicle.heading = target;
+            } else {
+                vehicle.heading += Math.signum(delta) * maxStep;
+            }
         }
 
         /**
@@ -1307,13 +1361,16 @@ final class TrafficEngine {
 
                 Vec3 position = vehicle.lane.pointAt(vehicle.t);
                 Vec3 direction = vehicle.lane.directionAt(vehicle.t);
+                double heading = vehicle.headingReady
+                        ? vehicle.heading
+                        : Math.atan2(direction.x, direction.z);
 
                 vehiclesOut.add(new TrafficVehicle(
                         vehicle.id,
                         id,
                         position,
                         vehicle.speed,
-                        Math.atan2(direction.x, direction.z)
+                        heading
                 ));
             }
 
@@ -1333,6 +1390,13 @@ final class TrafficEngine {
         private double t;
         private double speed;
         private int pauseSteps;
+
+        /** 平滑后的车头朝向（弧度，绕 Y 轴，0 = +Z）；发快照时用它 */
+        private double heading;
+        private boolean headingReady;
+
+        /** 平滑方向时参考的车道方向；换到反方向车道时直接对齐，不做插值 */
+        private boolean headingForward;
 
         /** 去下一个 POI 的剩余路线 */
         private ArrayDeque<TrafficNetwork.Lane> route = new ArrayDeque<>();

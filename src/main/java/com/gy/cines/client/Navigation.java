@@ -305,9 +305,27 @@ public final class Navigation {
             return null;
         }
 
-        List<Vec3> points = result.points(graph);
+        // 中线只是兜底：优先按车道 + 路口走向展开，导航线才会走在车道上、顺着路口转过去
+        List<Vec3> points = lanePoints(result, graph, lines);
 
         return points.isEmpty() ? null : new BuiltRoute(points, result.length());
+    }
+
+    /**
+     * 带车道偏移的路线点。
+     *
+     * <p>车道数据 / 路口缓存不完整时任何异常都退回中线结果，
+     * 宁可导航线画在路中间，也不能因为它整条消失。</p>
+     */
+    private static List<Vec3> lanePoints(PathResult result, PathGraph graph, List<LineSegment> lines) {
+        try {
+            var level = Minecraft.getInstance().level;
+            var dimension = level == null ? null : level.dimension().location();
+
+            return LaneGuidance.points(result, graph, lines, dimension);
+        } catch (RuntimeException ignored) {
+            return result.points(graph);
+        }
     }
 
     private static Poi find(UUID id) {

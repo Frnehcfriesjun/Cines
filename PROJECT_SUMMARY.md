@@ -76,6 +76,8 @@ Cines 是一个 Minecraft NeoForge 模组，在游戏里做城市道路规划与
 - 按 `N` 打开 POI 导航列表（不需要手持物品），选择可导航 POI 后开始导航。
 - `DijkstraPathfinder` 在 `PathGraph` 上求最短路线，边权为曲线真实长度。
 - 路线沿每条贝塞尔曲线采样，弯道不会切角；起点每 tick 接上玩家实时位置。
+- **导航精确到车道**：路线按车道中心线绘制（双向路左右各半幅、单向路按宽度取车道），不再只画道路中心线。
+- **按路口走向表穿过路口**：到路口时读 `Junction.laneLinks`（进口车道 → 出口车道），用三次贝塞尔连接两条车道，弧线切线分别沿驶入 / 驶出方向；没配置走向表时按当前车道号顺延。
 - 世界内用亮青色高亮带子绘制路线，HUD 显示目标名称与沿道路的剩余距离；靠近 POI 4 格内自动结束。
 
 ### 3.6 渲染
@@ -299,6 +301,8 @@ JAVA_HOME=/tmp/jdk sh ./gradlew runServer
 - `AngleJoinTest`（`data`）：7 项：直角相接不算路口但算拐角、直线延伸不需要补缝、丁字路口仍是 1 个路口 3 条来向。
 - `NavAnchorTest`（`path`）：4 项：起终点正好落在两个端点、POI 在路边端点外侧、POI 在路尽头再往外、真正断开的两条路仍不可达。
 - `StopMarkTest`（`client/render`）：32 项：四面十字、四条路都从中心朝外、共线道路（端点切向与来向对齐）、pass-through 两侧来向、`stopDistance=4` 时跟随、退化时不再落回路口中心——覆盖“节点重合时停止线选错路 / 退错方向”的回归。- `LaneRolesTest`（`client/render`）：6 项：双向路两个方向都有口、单行道终点在路口 = 只进口、起点在路口 = 只出口、路口在路中间 = 进出口都有、端点对不上时兜底、批量平行车道判定一致。
+- `LaneGuidanceTest`（`client`）：8 项：车道中心偏移、直角路口最大夹角 < 65°、配置 laneLinks 不丢路线、空维度退回中线。
+- `HeadingSmoothingTest`（`traffic`）：4 项：单步转角不超过 360°/s、有中间朝向帧、累计转过 ≥ 60°（车不再瞬间转向，过弯是弧线）。
 
 
 运行方式：
@@ -310,7 +314,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 /tmp/jdk/bin/java -cp "$CP:build/pathtest/out" RoadJunctionsTest
 ```
 
-当前状态：`compileJava` / `build` 通过（产物 `build/libs/cines-1.0.0.jar`）；`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficNetworkTest` 19 项、`TrafficEngineTest` 1412 项、`TrafficSignalsTest` 19 项、`SignalPersistenceTest` 20 项、`RoadJunctionsTest` 9 项、`JunctionLinksTest` 19 项、`StopMarkTest` 32 项全部通过；中英文 lang JSON 校验通过。
+当前状态：`compileJava` / `build` 通过（产物 `build/libs/cines-1.0.0.jar`）；`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficNetworkTest` 19 项、`TrafficEngineTest` 1556 项、`LaneGuidanceTest` 8 项、`HeadingSmoothingTest` 4 项、`TrafficSignalsTest` 19 项、`SignalPersistenceTest` 20 项、`RoadJunctionsTest` 11 项、`TJoinRouteTest` 3 项、`AngleJoinTest` 7 项、`NavAnchorTest` 4 项、`JunctionLinksTest` 19 项、`StopMarkTest` 32 项、`LaneRolesTest` 6 项全部通过；中英文 lang JSON 校验通过。
 
 ### 本机实测（2026-12-06）
 
