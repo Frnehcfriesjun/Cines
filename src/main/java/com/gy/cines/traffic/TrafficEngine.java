@@ -1250,13 +1250,15 @@ final class TrafficEngine {
                     return next;
                 }
 
-                Vec3 node = network.node(current.to());
+                // 路口中心有时落在两条路的交点（离节点很远），所以这里不再限制距离，
+                // 直接取“停车线端点离本车最近”的那个路口几何。
+                Vec3 mouth = current.pointAt(1.0D);
                 double best = Double.MAX_VALUE;
 
                 for (RoadJunctions.Junction candidate : allShapes) {
-                    double distance = candidate.position().distanceToSqr(node);
+                    double distance = candidate.position().distanceToSqr(mouth);
 
-                    if (distance < 16.0D && distance < best) {
+                    if (distance < best) {
                         best = distance;
                         shape = candidate;
                     }
