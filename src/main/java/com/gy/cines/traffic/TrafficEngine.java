@@ -965,9 +965,9 @@ final class TrafficEngine {
 
             Vec3 from = vehicle.lane.pointAt(vehicle.t);
             Vec3 in = vehicle.lane.directionAt(Math.min(0.999D, Math.max(0.0D, vehicle.t)));
-            Vec3 entryOut = next.directionAt(0.0D);
-            // 出口进深按转弯角度决定：角度越大，弧越平缓、拐进去越深
-            double exitT = Math.min(reachDistance(in, entryOut) / Math.max(next.length(), 1.0E-3D), 0.45D);
+            // 出口就停在这条路自己的停止线上：和路口里画的走向箭头终点同一个位置，
+            // 不会越过路口再往前多走几格
+            double exitT = Math.min(next.line().stopDistance() / Math.max(next.length(), 1.0E-3D), 0.3D);
             Vec3 to = next.pointAt(exitT);
             Vec3 out = next.directionAt(exitT);
 
@@ -1023,17 +1023,6 @@ final class TrafficEngine {
             return true;
         }
 
-        /**
-         * 转弯时往新车道里送多远：角度越大送得越深，弧线才够缓。
-         *
-         * <p>直行（dot≈1）取 2.5 格，45° 约 3.8 格，90° 及以上取 7 格。</p>
-         */
-        private static double reachDistance(Vec3 in, Vec3 out) {
-            double dot = in.dot(out);
-            double sharpness = Math.max(0.0D, Math.min(1.0D, (1.0D - dot)));
-
-            return 2.5D + 4.5D * sharpness;
-        }
         /** 停止线在车道上的位置（0..1）：距节点 stopDistance 格 */
         private static double mouthT(TrafficNetwork.Lane lane) {
             double length = Math.max(lane.length(), 1.0E-3D);
@@ -1086,8 +1075,8 @@ final class TrafficEngine {
                 TrafficNetwork.Lane next
         ) {
             Vec3 from = current.pointAt(1.0D);
-            // 终点往新车道里多送几格：只在节点上拐，弧线不到一格长，看起来就是原地拧过去
-            double exitT = Math.min(3.0D / Math.max(next.length(), 1.0E-3D), 0.3D);
+            // 终点落在新路自己的停止线上，弧线跨过整个路口，又不会冲过出口
+            double exitT = Math.min(next.line().stopDistance() / Math.max(next.length(), 1.0E-3D), 0.3D);
             Vec3 to = next.pointAt(exitT);
 
             if (from.distanceTo(to) < 0.05D) {
