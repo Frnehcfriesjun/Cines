@@ -2293,9 +2293,24 @@ public final class CinesWorldRenderer {
 
         // stopTangent 是停止线的横向；斑马线横跨整条路，长边沿行车方向，
         // 放在停止线和路口之间（从停止线往路口中心退 width/2）。
-        Vec3 across = arm.stopTangent();
-        Vec3 along = arm.direction();
-        Vec3 base = arm.stopPoint().add(along.scale(width / 2.0D + 0.15D));
+        // direction / stopTangent 不保证是单位向量（曲线采样出来会带长度），
+        // 不归一化的话斑马线条会被拉成顺着路跑的长条——看起来就像路上多了几根乱七八糟的线。
+        Vec3 along = horizontalUnit(arm.direction());
+
+        if (along.lengthSqr() < 1.0E-7D) {
+            return;
+        }
+
+        Vec3 across = horizontalUnit(arm.stopTangent());
+
+        // 停止线横向必须和行车方向垂直；弯道上的采样偶尔会让两者接近平行，
+        // 那时斑马线会退化成“顺着路跑的长条”，直接按垂直方向重建。
+        if (across.lengthSqr() < 1.0E-7D || Math.abs(across.dot(along)) > 0.35D) {
+            across = perpendicular(along);
+        }
+
+        // 斑马线放在停止线外侧，和停止线留 0.25 格的缝，避免和车道虚线糊在一起
+        Vec3 base = arm.stopPoint().add(along.scale(width + 0.25D - width / 2.0D));
 
         double stripe = 0.42D;
         double gap = 0.42D;
