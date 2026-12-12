@@ -606,6 +606,12 @@ final class TrafficEngine {
                         continue;
                     }
 
+                    // 只处理同一条车道上的前后车：弯道上对向车道可能离得很近，
+                    // 按世界坐标投影会把它误判成“前车”，车就会莫名刹车
+                    if (!sameLane(other, trailing)) {
+                        continue;
+                    }
+
                     Vec3 delta = other.lane.pointAt(other.t).subtract(trailingPosition);
                     double along = delta.dot(forward);
 
