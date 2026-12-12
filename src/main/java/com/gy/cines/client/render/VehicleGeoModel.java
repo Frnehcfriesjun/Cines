@@ -8,9 +8,9 @@ import software.bernie.geckolib.model.GeoModel;
  * 车型差异由渲染时的整体缩放（轿车 / 面包车 / 货车）体现。
  */
 public final class VehicleGeoModel extends GeoModel<VehicleRenderState> {
-    public static final ResourceLocation MODEL = ResourceLocation.fromNamespaceAndPath("cines", "geo/vehicle");
+    public static final ResourceLocation MODEL = ResourceLocation.fromNamespaceAndPath("cines", "geo/vehicle.geo.json");
     public static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath("cines", "textures/entity/vehicle.png");
-    public static final ResourceLocation ANIMATION = ResourceLocation.fromNamespaceAndPath("cines", "animations/vehicle");
+    public static final ResourceLocation ANIMATION = ResourceLocation.fromNamespaceAndPath("cines", "animations/vehicle.animation.json");
 
     @Override
     public ResourceLocation getModelResource(VehicleRenderState animatable) {
