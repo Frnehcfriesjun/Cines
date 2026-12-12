@@ -442,17 +442,15 @@ public final class CinesWorldRenderer {
                 continue;
             }
 
-            for (int face = 0; face < 2; face++) {
-                poseStack.pushPose();
-                poseStack.translate(label.position().x, label.position().y, label.position().z);
-                poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-cameraYaw));
-                float vehicleScale = (float) Math.max(0.018D, Math.min(0.05D, camera.distanceTo(label.position()) * 0.004D));
-                poseStack.scale(-vehicleScale, -vehicleScale, face == 0 ? vehicleScale : -vehicleScale);
-                Matrix4f labelMatrix = poseStack.last().pose();
-                float width = minecraft.font.width(label.text());
-                minecraft.font.drawInBatch(label.text(), -width / 2.0F, 0.0F, 0xFFFFE066, true, labelMatrix, buffers, Font.DisplayMode.SEE_THROUGH, 0x88000000, 0xF000F0);
-                poseStack.popPose();
-            }
+            poseStack.pushPose();
+            poseStack.translate(label.position().x, label.position().y, label.position().z);
+            poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-cameraYaw));
+            float vehicleScale = (float) Math.max(0.018D, Math.min(0.05D, camera.distanceTo(label.position()) * 0.004D));
+            poseStack.scale(-vehicleScale, -vehicleScale, vehicleScale);
+            Matrix4f labelMatrix = poseStack.last().pose();
+            float width = minecraft.font.width(label.text());
+            minecraft.font.drawInBatch(label.text(), -width / 2.0F, 0.0F, 0xFFFFE066, false, labelMatrix, buffers, Font.DisplayMode.SEE_THROUGH, 0x88000000, 0xF000F0);
+            poseStack.popPose();
         }
     }
 
@@ -480,22 +478,19 @@ public final class CinesWorldRenderer {
                     ? poi.label() + " (" + people + ")"
                     : poi.label();
 
-            for (int face = 0; face < 2; face++) {
-                poseStack.pushPose();
-                poseStack.translate(
-                        poi.position().x,
-                        poi.position().y + POI_ICON_HEIGHT + 0.55D,
-                        poi.position().z
-                );
-                poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-cameraYaw));
-                // 远近自适应：贴近时有上限、离远了再放大，避免站在 POI 旁边时糊满整个屏幕
-                float poiScale = (float) Math.max(0.018D, Math.min(0.055D, camera.distanceTo(poi.position()) * 0.004D));
-                poseStack.scale(-poiScale, -poiScale, face == 0 ? poiScale : -poiScale);
-                Matrix4f labelMatrix = poseStack.last().pose();
-                float width = minecraft.font.width(text);
-                minecraft.font.drawInBatch(text, -width / 2.0F, 0.0F, 0xFFFFFFFF, true, labelMatrix, buffers, Font.DisplayMode.SEE_THROUGH, 0x66000000, 0xF000F0);
-                poseStack.popPose();
-            }
+            poseStack.pushPose();
+            poseStack.translate(
+                    poi.position().x,
+                    poi.position().y + POI_ICON_HEIGHT + 0.55D,
+                    poi.position().z
+            );
+            poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-cameraYaw));
+            float poiScale = (float) Math.max(0.018D, Math.min(0.055D, camera.distanceTo(poi.position()) * 0.004D));
+            poseStack.scale(-poiScale, -poiScale, poiScale);
+            Matrix4f labelMatrix = poseStack.last().pose();
+            float width = minecraft.font.width(text);
+            minecraft.font.drawInBatch(text, -width / 2.0F, 0.0F, 0xFFFFFFFF, false, labelMatrix, buffers, Font.DisplayMode.SEE_THROUGH, 0x66000000, 0xF000F0);
+            poseStack.popPose();
         }
     }
 
