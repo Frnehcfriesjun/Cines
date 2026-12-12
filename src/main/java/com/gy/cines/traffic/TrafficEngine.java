@@ -100,17 +100,23 @@ final class TrafficEngine {
     static final int INTEREST_DWELL_STEPS = 100;
 
     /** 超车：前车小于这么近才考虑换道 */
-    static final double OVERTAKE_TRIGGER_GAP = 8.0D;
+    static final double OVERTAKE_TRIGGER_GAP = 12.0D;
 
     /** 换道时目标车道前后要空出多少（格） */
-    static final double OVERTAKE_CLEAR_AHEAD = 10.0D;
-    static final double OVERTAKE_CLEAR_BEHIND = 4.0D;
+    static final double OVERTAKE_CLEAR_AHEAD = 14.0D;
+    static final double OVERTAKE_CLEAR_BEHIND = 8.0D;
 
     /** 换道后的冷却步数（40 步 = 2 秒），避免来回横跳 */
     static final int LANE_CHANGE_COOLDOWN_STEPS = 60;
 
     /** 离路口这么近就不再换道 */
     static final double NO_OVERTAKE_DISTANCE = 3.0D;
+
+    /** 超车道并回原车道时，原车道前面至少要有这么长的空当 */
+    static final double OVERTAKE_RETURN_GAP = 22.0D;
+
+    /** 超车道并回原车道时，原车道后面至少要有这么长的空当 */
+    static final double OVERTAKE_RETURN_BEHIND = 10.0D;
 
     /** 连续停这么多步就兜底解卡（20 步/秒时约 10 秒） */
     static final int STUCK_UNSTICK_STEPS = 200;
@@ -121,7 +127,7 @@ final class TrafficEngine {
      * <p>0 就是瞬间平移；设成 3~4 格时车会在小半个车道的长度里斜着并过去，
      * 看起来像真的打了方向，而不是被“推”到隔壁车道。</p>
      */
-    static final double LANE_SHIFT_DISTANCE = 4.0D;
+    static final double LANE_SHIFT_DISTANCE = 10.0D;
 
     /** 到目的地后继续下一趟时，回住宅的概率 */
     static final double RETURN_HOME_CHANCE = 0.4D;
@@ -1840,17 +1846,35 @@ final class TrafficEngine {
                 return;
             }
 
-            double gap = gapAhead(vehicle);
+            // 换到别的路上去了，原来那条“超车道”就不作数
+            if (vehicle.returnLane != null
+                    && !vehicle.returnLane.line().id().equals(line.id())) {
+                vehicle.returnLane = null;
+            }
 
-            // 前车还远、自己也没被压慢，就不用折腾
-            if (gap > OVERTAKE_TRIGGER_GAP || vehicle.speed > vehicle.cruiseSpeed * 0.9D) {
+            // 原车道空出来了就并回去；空不出来就继续在超车道上往前开
+            if (vehicle.returnLane != null && vehicle.returnLane != current
+                    && isLaneClear(vehicle, vehicle.returnLane, OVERTAKE_RETURN_GAP, OVERTAKE_RETURN_BEHIND)) {
+                switchLane(vehicle, current, vehicle.returnLane);
+                vehicle.returnLane = null;
                 return;
             }
 
-            // 前车只是稍微慢一点就别变道了：只有它明显更慢（或者停着）才值得超
             Vehicle leader = leaderAhead(vehicle);
 
-            if (leader != null && leader.speed > vehicle.cruiseSpeed * 0.55D) {
+            if (leader == null) {
+                return;
+            }
+
+            double gap = gapAhead(vehicle);
+
+            // 前车进入触发距离就立刻判断，不等被压慢才动手
+            if (gap > OVERTAKE_TRIGGER_GAP) {
+                return;
+            }
+
+            // 前车只是稍微慢一点就别变道，明显更慢才值得超
+            if (leader.speed > vehicle.cruiseSpeed * 0.7D) {
                 return;
             }
 
@@ -1865,20 +1889,25 @@ final class TrafficEngine {
                         laneKey(line, current.forward(), index)
                 );
 
-                if (target == null || !isLaneClear(vehicle, target)) {
+                if (target == null
+                        || !isLaneClear(vehicle, target, OVERTAKE_CLEAR_AHEAD, OVERTAKE_CLEAR_BEHIND)) {
                     continue;
                 }
 
-                // 记下横移量：新车道的位置和旧车道差半个到一个车道宽，
-                // 直接切过去就是平移，这里用一段过渡把它抹平。
-                Vec3 before = current.pointAt(vehicle.t);
-
-                vehicle.lane = target;
-                vehicle.laneShift = before.subtract(target.pointAt(vehicle.t));
-                vehicle.laneShiftProgress = 0.0D;
-                vehicle.laneChangeCooldown = LANE_CHANGE_COOLDOWN_STEPS;
+                switchLane(vehicle, current, target);
+                vehicle.returnLane = current;
                 return;
             }
+        }
+
+        /** 把车挪到同一段路、同一方向上的另一条车道，横向偏移用一段过渡抹平 */
+        private void switchLane(Vehicle vehicle, TrafficNetwork.Lane from, TrafficNetwork.Lane to) {
+            Vec3 before = from.pointAt(vehicle.t);
+
+            vehicle.lane = to;
+            vehicle.laneShift = before.subtract(to.pointAt(vehicle.t));
+            vehicle.laneShiftProgress = 0.0D;
+            vehicle.laneChangeCooldown = LANE_CHANGE_COOLDOWN_STEPS;
         }
 
         /** 变道横移进度按“走过的距离”推进；停着的时候不横移 */
@@ -1898,7 +1927,7 @@ final class TrafficEngine {
         }
 
         /** 目标车道在这个位置前后有没有车 */
-        private boolean isLaneClear(Vehicle vehicle, TrafficNetwork.Lane target) {
+        private boolean isLaneClear(Vehicle vehicle, TrafficNetwork.Lane target, double clearAhead, double clearBehind) {
             double length = target.length();
 
             for (Vehicle other : vehicles) {
@@ -1911,11 +1940,11 @@ final class TrafficEngine {
 
                 double ahead = (other.t - vehicle.t) * length;
 
-                if (ahead > 0.0D && ahead < OVERTAKE_CLEAR_AHEAD) {
+                if (ahead > 0.0D && ahead < clearAhead) {
                     return false;
                 }
 
-                if (ahead < 0.0D && -ahead < OVERTAKE_CLEAR_BEHIND) {
+                if (ahead < 0.0D && -ahead < clearBehind) {
                     return false;
                 }
             }
@@ -2160,6 +2189,9 @@ final class TrafficEngine {
          */
         private Vec3 laneShift = Vec3.ZERO;
         private double laneShiftProgress = 1.0D;
+
+        /** 超车时记下的原车道；并回去要等它有足够空当，否则一直往前开 */
+        private TrafficNetwork.Lane returnLane;
 
         /**
          * 路口转弯的过渡：换到新车道时车沿一段三次贝塞尔开过去，不是瞬移。
