@@ -118,6 +118,14 @@ final class TrafficEngine {
     /** 离路口这么近就不再换道 */
     static final double NO_OVERTAKE_DISTANCE = 3.0D;
 
+    /**
+     * 距离车道终点（也就是路口）这么近时，既不超车也不并回原车道。
+     *
+     * <p>超车只该发生在路段中间：路口前几格换道，车会带着横向偏移进入路口，
+     * 看起来就是在路口里变道、压着走向箭头拐弯。</p>
+     */
+    static final double OVERTAKE_JUNCTION_MARGIN = 16.0D;
+
     /** 超车道并回原车道时，原车道前面至少要有这么长的空当 */
     static final double OVERTAKE_RETURN_GAP = 22.0D;
 
@@ -2006,7 +2014,21 @@ final class TrafficEngine {
                 return;
             }
 
-            if ((1.0D - vehicle.t) * current.length() < NO_OVERTAKE_DISTANCE) {
+            double remaining = (1.0D - vehicle.t) * current.length();
+
+            if (remaining < NO_OVERTAKE_DISTANCE) {
+                return;
+            }
+
+            // 路口 / 停止线就在前面：这一段不许起新的换道，也不许并回原车道，
+            // 否则车会带着横向位移冲进路口，看上去就是在路口里变道。
+            if (remaining < OVERTAKE_JUNCTION_MARGIN) {
+                if (vehicle.returnLane != null && vehicle.returnLane != current) {
+                    // 已经超完车的，尽快收掉横移偏移，别让它在路口里还挂着
+                    vehicle.laneShiftProgress = 1.0D;
+                    vehicle.laneShift = Vec3.ZERO;
+                }
+
                 return;
             }
 

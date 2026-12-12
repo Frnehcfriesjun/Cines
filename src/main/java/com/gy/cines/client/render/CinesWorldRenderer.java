@@ -200,6 +200,10 @@ public final class CinesWorldRenderer {
     /** 驾驶舱玻璃与轮胎的颜色 */
     private static final int GLASS_COLOR = 0xFF263238;
     private static final int WHEEL_COLOR = 0xFF1B1B1B;
+    private static final int HUB_COLOR = 0xFFB8BCC2;
+    private static final int UNDERBODY_COLOR = 0xFF15161A;
+    private static final int BUMPER_COLOR = 0xFF2E2E33;
+    private static final int MIRROR_COLOR = 0xFF23262B;
 
     /** 车辆配色：按 UUID 哈希从这里面挑一个，同一辆车颜色永远一样 */
     private static final int[] VEHICLE_COLORS = {
@@ -1442,105 +1446,219 @@ public final class CinesWorldRenderer {
         int type = TrafficVehicle.typeOf(vehicle.id());
 
         // 车型尺寸：轿车 / 面包车 / 货车
+        // vehicle size: sedan / van / truck
         double halfLength = switch (type) {
-            case TrafficVehicle.TYPE_TRUCK -> 1.30D;
-            case TrafficVehicle.TYPE_VAN -> 1.05D;
-            default -> 0.85D;
+            case TrafficVehicle.TYPE_TRUCK -> 1.45D;
+            case TrafficVehicle.TYPE_VAN -> 1.12D;
+            default -> 0.90D;
         };
         double halfWidth = switch (type) {
-            case TrafficVehicle.TYPE_TRUCK -> 0.52D;
-            case TrafficVehicle.TYPE_VAN -> 0.48D;
-            default -> 0.42D;
+            case TrafficVehicle.TYPE_TRUCK -> 0.56D;
+            case TrafficVehicle.TYPE_VAN -> 0.50D;
+            default -> 0.44D;
         };
-        double bodyHeight = switch (type) {
-            case TrafficVehicle.TYPE_TRUCK -> 0.30D;
-            case TrafficVehicle.TYPE_VAN -> 0.26D;
-            default -> 0.22D;
+        double floor = switch (type) {
+            case TrafficVehicle.TYPE_TRUCK -> 0.20D;
+            case TrafficVehicle.TYPE_VAN -> 0.16D;
+            default -> 0.14D;
+        };
+        double bodyHalfHeight = switch (type) {
+            case TrafficVehicle.TYPE_TRUCK -> 0.16D;
+            case TrafficVehicle.TYPE_VAN -> 0.15D;
+            default -> 0.12D;
         };
 
-        double bottom = 0.08D;
-        double bodyCenterY = bottom + bodyHeight;
-        double bodyTop = bottom + 2.0D * bodyHeight;
+        double bodyCenterY = floor + bodyHalfHeight;
+        double bodyTop = floor + 2.0D * bodyHalfHeight;
 
-        // 车身（下半截）
+        // under body plate
+        addOrientedBox(
+                consumer, matrix,
+                base.add(0.0D, floor - 0.02D, 0.0D),
+                forward, side, up,
+                halfLength * 0.96D, halfWidth * 0.92D, 0.03D,
+                UNDERBODY_COLOR
+        );
+
+        // main body
         addOrientedBox(
                 consumer, matrix,
                 base.add(0.0D, bodyCenterY, 0.0D),
                 forward, side, up,
-                halfLength, halfWidth, bodyHeight,
+                halfLength, halfWidth, bodyHalfHeight,
                 body
         );
 
-        if (type == TrafficVehicle.TYPE_TRUCK) {
-            // 货车：前面小驾驶舱 + 后面大货箱
+        // front / rear bumpers
+        for (int endSign = -1; endSign <= 1; endSign += 2) {
             addOrientedBox(
                     consumer, matrix,
-                    base.add(0.0D, bodyTop + 0.22D, 0.0D)
-                            .add(forward.scale(halfLength - 0.28D)),
+                    base.add(0.0D, floor + 0.06D, 0.0D)
+                            .add(forward.scale((halfLength + 0.02D) * endSign)),
                     forward, side, up,
-                    0.28D, halfWidth - 0.04D, 0.22D,
-                    GLASS_COLOR
-            );
-
-            addOrientedBox(
-                    consumer, matrix,
-                    base.add(0.0D, bodyTop + 0.30D, 0.0D)
-                            .subtract(forward.scale(0.32D)),
-                    forward, side, up,
-                    0.82D, halfWidth + 0.04D, 0.30D,
-                    roof
-            );
-        } else {
-            // 轿车 / 面包车：深色玻璃驾驶舱 + 车顶
-            double cabinHalfHeight = type == TrafficVehicle.TYPE_VAN ? 0.16D : 0.15D;
-
-            addOrientedBox(
-                    consumer, matrix,
-                    base.add(0.0D, bodyTop + cabinHalfHeight, 0.0D)
-                            .subtract(forward.scale(0.06D)),
-                    forward, side, up,
-                    halfLength * 0.5D, halfWidth - 0.06D, cabinHalfHeight,
-                    GLASS_COLOR
-            );
-
-            addOrientedBox(
-                    consumer, matrix,
-                    base.add(0.0D, bodyTop + 2.0D * cabinHalfHeight + 0.03D, 0.0D)
-                            .subtract(forward.scale(0.06D)),
-                    forward, side, up,
-                    halfLength * 0.4D, halfWidth - 0.10D, 0.03D,
-                    roof
+                    0.06D, halfWidth * 0.94D, 0.07D,
+                    BUMPER_COLOR
             );
         }
 
-        // 四个轮子
+        // hood plate
+        addOrientedBox(
+                consumer, matrix,
+                base.add(0.0D, bodyTop + 0.02D, 0.0D)
+                        .add(forward.scale(halfLength - 0.26D)),
+                forward, side, up,
+                0.26D, halfWidth - 0.04D, 0.02D,
+                body
+        );
+        if (type == TrafficVehicle.TYPE_TRUCK) {
+            // truck: cab + cargo box + roof + bottom edge
+            double cabHalfLength = 0.44D;
+
+            addOrientedBox(
+                    consumer, matrix,
+                    base.add(0.0D, bodyTop + 0.28D, 0.0D)
+                            .add(forward.scale(halfLength - cabHalfLength)),
+                    forward, side, up,
+                    cabHalfLength, halfWidth - 0.03D, 0.28D,
+                    roof
+            );
+
+            addSlantedBox(
+                    consumer, matrix,
+                    base.add(0.0D, bodyTop + 0.32D, 0.0D)
+                            .add(forward.scale(halfLength - 0.04D)),
+                    forward, side, up,
+                    0.06D, halfWidth - 0.08D, 0.22D,
+                    26.0D, GLASS_COLOR
+            );
+
+            addOrientedBox(
+                    consumer, matrix,
+                    base.add(0.0D, bodyTop + 0.46D, 0.0D)
+                            .subtract(forward.scale(halfLength * 0.34D)),
+                    forward, side, up,
+                    halfLength * 0.64D, halfWidth + 0.02D, 0.46D,
+                    body
+            );
+
+            addOrientedBox(
+                    consumer, matrix,
+                    base.add(0.0D, bodyTop + 0.94D, 0.0D)
+                            .subtract(forward.scale(halfLength * 0.34D)),
+                    forward, side, up,
+                    halfLength * 0.66D, halfWidth + 0.04D, 0.03D,
+                    roof
+            );
+
+            addOrientedBox(
+                    consumer, matrix,
+                    base.add(0.0D, bodyTop + 0.04D, 0.0D)
+                            .subtract(forward.scale(halfLength * 0.34D)),
+                    forward, side, up,
+                    halfLength * 0.64D, halfWidth + 0.03D, 0.03D,
+                    BUMPER_COLOR
+            );
+        } else {
+            // car / van: glass cabin + slanted windshields + roof
+            double cabinHalfLength = type == TrafficVehicle.TYPE_VAN ? 0.68D : 0.48D;
+            double cabinHalfHeight = type == TrafficVehicle.TYPE_VAN ? 0.20D : 0.15D;
+            double cabinY = bodyTop + cabinHalfHeight;
+
+            addOrientedBox(
+                    consumer, matrix,
+                    base.add(0.0D, cabinY, 0.0D).subtract(forward.scale(0.04D)),
+                    forward, side, up,
+                    cabinHalfLength, halfWidth - 0.05D, cabinHalfHeight,
+                    GLASS_COLOR
+            );
+
+            addOrientedBox(
+                    consumer, matrix,
+                    base.add(0.0D, bodyTop + 2.0D * cabinHalfHeight + 0.02D, 0.0D)
+                            .subtract(forward.scale(0.08D)),
+                    forward, side, up,
+                    cabinHalfLength * 0.86D, halfWidth - 0.09D, 0.035D,
+                    roof
+            );
+
+            addSlantedBox(
+                    consumer, matrix,
+                    base.add(0.0D, cabinY + 0.01D, 0.0D)
+                            .add(forward.scale(cabinHalfLength + 0.02D)),
+                    forward, side, up,
+                    0.05D, halfWidth - 0.09D, cabinHalfHeight + 0.02D,
+                    32.0D, GLASS_COLOR
+            );
+
+            addSlantedBox(
+                    consumer, matrix,
+                    base.add(0.0D, cabinY + 0.01D, 0.0D)
+                            .subtract(forward.scale(cabinHalfLength + 0.02D)),
+                    forward, side, up,
+                    0.05D, halfWidth - 0.09D, cabinHalfHeight,
+                    -28.0D, GLASS_COLOR
+            );
+
+            if (type != TrafficVehicle.TYPE_VAN) {
+                addOrientedBox(
+                        consumer, matrix,
+                        base.add(0.0D, bodyTop + 0.03D, 0.0D)
+                                .subtract(forward.scale(halfLength - 0.20D)),
+                        forward, side, up,
+                        0.20D, halfWidth - 0.03D, 0.04D,
+                        body
+                );
+            }
+        }
+        // wheels + hubs
         for (int front = -1; front <= 1; front += 2) {
             for (int left = -1; left <= 1; left += 2) {
                 Vec3 wheel = base.add(0.0D, 0.17D, 0.0D)
-                        .add(forward.scale(halfLength * 0.62D * front))
-                        .add(side.scale((halfWidth + 0.02D) * left));
+                        .add(forward.scale(halfLength * 0.60D * front))
+                        .add(side.scale((halfWidth - 0.01D) * left));
 
                 addOrientedBox(
                         consumer, matrix,
                         wheel,
                         forward, side, up,
-                        0.14D, 0.09D, 0.13D,
+                        0.15D, 0.075D, 0.14D,
                         WHEEL_COLOR
+                );
+
+                addSmallFace(
+                        consumer, matrix,
+                        wheel.add(side.scale(0.078D * left)),
+                        forward.scale(0.07D), up.scale(0.07D),
+                        HUB_COLOR
                 );
             }
         }
 
-        // 车灯：车头两盏暖白灯常亮，减速 / 停车时车尾两盏红灯
-        Vec3 lightHalfSide = side.scale(0.07D);
-        Vec3 lightHalfUp = new Vec3(0.0D, 0.06D, 0.0D);
+        // side mirrors
+        for (int sideSign = -1; sideSign <= 1; sideSign += 2) {
+            addOrientedBox(
+                    consumer, matrix,
+                    base.add(0.0D, bodyTop + 0.10D, 0.0D)
+                            .add(forward.scale(halfLength * 0.40D))
+                            .add(side.scale((halfWidth + 0.05D) * sideSign)),
+                    forward, side, up,
+                    0.05D, 0.06D, 0.04D,
+                    MIRROR_COLOR
+            );
+        }
 
-        Vec3 frontFace = base.add(forward.scale(halfLength + 0.02D))
+        // lights: headlights always on, tail lights red when braking
+        Vec3 lightHalfSide = side.scale(0.07D);
+        Vec3 lightHalfUp = new Vec3(0.0D, 0.05D, 0.0D);
+
+        Vec3 frontFace = base.add(forward.scale(halfLength + 0.03D))
                 .add(0.0D, bodyCenterY, 0.0D);
-        Vec3 rearFace = base.subtract(forward.scale(halfLength + 0.02D))
+        Vec3 rearFace = base.subtract(forward.scale(halfLength + 0.03D))
                 .add(0.0D, bodyCenterY, 0.0D);
+        int rearColor = vehicle.speed() < 0.8D ? BRAKE_LIGHT_COLOR : 0xFF7A1E1E;
 
         for (int sideSign = -1; sideSign <= 1; sideSign += 2) {
-            Vec3 offset = side.scale(0.22D * sideSign);
+            Vec3 offset = side.scale(halfWidth * 0.60D * sideSign);
 
             addSmallFace(
                     consumer, matrix,
@@ -1548,16 +1666,45 @@ public final class CinesWorldRenderer {
                     HEADLIGHT_COLOR
             );
 
-            if (vehicle.speed() < 0.8D) {
-                addSmallFace(
-                        consumer, matrix,
-                        rearFace.add(offset), lightHalfSide, lightHalfUp,
-                        BRAKE_LIGHT_COLOR
-                );
-            }
+            addSmallFace(
+                    consumer, matrix,
+                    rearFace.add(offset), lightHalfSide, lightHalfUp,
+                    rearColor
+            );
         }
     }
 
+    /**
+     * Tilted box around the side axis, used for front and rear windshields.
+     * Positive tilt leans the top toward the rear of the vehicle.
+     */
+    private static void addSlantedBox(
+            VertexConsumer consumer,
+            Matrix4f matrix,
+            Vec3 center,
+            Vec3 forward,
+            Vec3 side,
+            Vec3 up,
+            double halfLength,
+            double halfWidth,
+            double halfHeight,
+            double tiltDegrees,
+            int color
+    ) {
+        double radians = Math.toRadians(tiltDegrees);
+        double cos = Math.cos(radians);
+        double sin = Math.sin(radians);
+        Vec3 tiltedForward = forward.scale(cos).add(up.scale(sin));
+        Vec3 tiltedUp = up.scale(cos).subtract(forward.scale(sin));
+
+        addOrientedBox(
+                consumer, matrix,
+                center,
+                tiltedForward, side, tiltedUp,
+                halfLength, halfWidth, halfHeight,
+                color
+        );
+    }
     /** 有朝向的长方体：车身、驾驶舱、轮子都用它拼 */
     private static void addOrientedBox(
             VertexConsumer consumer,
