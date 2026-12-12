@@ -1677,7 +1677,8 @@ final class TrafficEngine {
                         id,
                         position,
                         vehicle.speed,
-                        heading
+                        heading,
+                        buildPath(vehicle)
                 ));
             }
 
@@ -1687,6 +1688,35 @@ final class TrafficEngine {
         }
     }
 
+    /** 预测路径每 1.6 格取一点，最多 20 点（够画到下一个路口之后） */
+    private static final double PATH_SPACING = 1.6D;
+    private static final int MAX_PATH_POINTS = 20;
+
+    /** 这辆车接下来会经过的路：当前车道剩余 + 路线里的后续车道 */
+    private static List<Vec3> buildPath(Vehicle vehicle) {
+        List<Vec3> points = new ArrayList<>();
+
+        sampleLanePath(points, vehicle.lane, vehicle.t);
+
+        for (TrafficNetwork.Lane lane : vehicle.route) {
+            if (points.size() >= MAX_PATH_POINTS) {
+                break;
+            }
+
+            sampleLanePath(points, lane, 0.0D);
+        }
+
+        return points;
+    }
+
+    private static void sampleLanePath(List<Vec3> points, TrafficNetwork.Lane lane, double fromT) {
+        double length = Math.max(lane.length(), 1.0E-3D);
+        double step = Math.max(PATH_SPACING / length, 0.06D);
+
+        for (double t = fromT + step; t <= 1.0D + 1.0E-6D && points.size() < MAX_PATH_POINTS; t += step) {
+            points.add(lane.pointAt(Math.min(1.0D, t)));
+        }
+    }
     /** 模拟里的一辆车：位置用 “第几条边 + 进度 t” 表示，换边时接着走 */
     private static final class Vehicle {
 

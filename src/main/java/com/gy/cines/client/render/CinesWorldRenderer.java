@@ -220,13 +220,14 @@ public final class CinesWorldRenderer {
 
     /** 调试轨迹：车辆 id -> 最近走过的位置（最新在队尾） */
     private static final Map<UUID, Deque<Vec3>> vehicleTrails = new HashMap<>();
-    private static final int TRAIL_POINTS = 200;
-    private static final double TRAIL_MIN_STEP = 0.05D;
+    private static final int TRAIL_POINTS = 600;
+    private static final double TRAIL_MIN_STEP = 0.08D;
     private static final double TRAIL_OFFSET = 0.05D;
     private static final double TRAIL_HALF_WIDTH = 0.035D;
     private static final int TRAIL_COLOR = 0xFF66E0FF;
     private static final int TRAIL_END_COLOR = 0xFFFFFFFF;
     private static final int TRAIL_HEADING_COLOR = 0xFFFF9A3D;
+    private static final int TRAIL_PATH_COLOR = 0xFF8CFF66;
 
     private CinesWorldRenderer() {
     }
@@ -1178,8 +1179,8 @@ public final class CinesWorldRenderer {
             renderVehicle(consumer, matrix, vehicle, shown, shownHeading);
 
             if (ClientDisplaySettings.showVehiclePaths()) {
-                // 车头方向的一根箭头：能直接看出“车在往哪边偏”
-                Vec3 forward = new Vec3(Math.sin(shownHeading), 0.0D, Math.cos(shownHeading));
+                // 车实际在往哪走的一根箭头：跟随转弯，而不是永远指向车头正前方
+                Vec3 forward = motionDirection(interp, shown, shownHeading);
                 Vec3 base = shown.add(0.0D, TRAIL_OFFSET + 0.01D, 0.0D);
 
                 addFlatSegment(
@@ -1190,6 +1191,24 @@ public final class CinesWorldRenderer {
                         TRAIL_HALF_WIDTH,
                         TRAIL_HEADING_COLOR
                 );
+            }
+
+            if (ClientDisplaySettings.showVehiclePaths() && !vehicle.path().isEmpty()) {
+                // 前方预计路径：从车身当前位置沿后续车道画一条绿线
+                Vec3 previousPoint = shown;
+
+                for (Vec3 point : vehicle.path()) {
+                    addFlatSegment(
+                            consumer,
+                            matrix,
+                            previousPoint.add(0.0D, TRAIL_OFFSET + 0.005D, 0.0D),
+                            point.add(0.0D, TRAIL_OFFSET + 0.005D, 0.0D),
+                            TRAIL_HALF_WIDTH * 0.85D,
+                            TRAIL_PATH_COLOR
+                    );
+
+                    previousPoint = point;
+                }
             }
         }
 
@@ -1202,6 +1221,21 @@ public final class CinesWorldRenderer {
         }
     }
 
+    /** 车实际在往哪走：这一帧相对上一帧的位移方向；位移太小时退回车头朝向 */
+    private static Vec3 motionDirection(VehicleInterp interp, Vec3 shown, double heading) {
+        Vec3 motion = interp.lastShown == null ? null : shown.subtract(interp.lastShown);
+        interp.lastShown = shown;
+
+        if (motion != null) {
+            Vec3 flat = new Vec3(motion.x, 0.0D, motion.z);
+
+            if (flat.lengthSqr() > 1.0E-8D) {
+                return flat.normalize();
+            }
+        }
+
+        return new Vec3(Math.sin(heading), 0.0D, Math.cos(heading));
+    }
     /** 调试轨迹：每辆车最近走过的一串位置，用来判断漂移 / 抽搐发生在哪一段 */
     private static void recordVehicleTrail(UUID id, Vec3 position) {
         Deque<Vec3> trail = vehicleTrails.computeIfAbsent(id, key -> new ArrayDeque<>());
@@ -1257,6 +1291,7 @@ public final class CinesWorldRenderer {
     private static final class VehicleInterp {
 
         private Vec3 fromPos;
+        private Vec3 lastShown;
         private Vec3 toPos;
         private double fromHeading;
         private double toHeading;

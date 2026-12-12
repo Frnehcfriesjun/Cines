@@ -9,6 +9,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -35,6 +36,9 @@ public record TrafficStatePayload(
         double signalYellowSeconds
 ) implements CustomPacketPayload {
 
+    /** 客户端最多接受这么多预测点，防脏包 */
+    private static final int MAX_PATH_POINTS = 24;
+
     public static final Type<TrafficStatePayload> TYPE =
             new Type<>(ResourceLocation.fromNamespaceAndPath(
                     "cines", "traffic_state"
@@ -53,6 +57,11 @@ public record TrafficStatePayload(
                         FullSyncPayload.VEC3_CODEC.encode(buffer, vehicle.position());
                         ByteBufCodecs.DOUBLE.encode(buffer, vehicle.speed());
                         ByteBufCodecs.DOUBLE.encode(buffer, vehicle.heading());
+                        ByteBufCodecs.VAR_INT.encode(buffer, vehicle.path().size());
+
+                        for (Vec3 point : vehicle.path()) {
+                            FullSyncPayload.VEC3_CODEC.encode(buffer, point);
+                        }
                     },
                     buffer -> new TrafficVehicle(
                             // 参数从左到右求值，顺序和上面写出的顺序一致
@@ -60,10 +69,26 @@ public record TrafficStatePayload(
                             ResourceLocation.STREAM_CODEC.decode(buffer),
                             FullSyncPayload.VEC3_CODEC.decode(buffer),
                             ByteBufCodecs.DOUBLE.decode(buffer),
-                            ByteBufCodecs.DOUBLE.decode(buffer)
+                            ByteBufCodecs.DOUBLE.decode(buffer),
+                            readPath(buffer)
                     )
             );
 
+    private static List<Vec3> readPath(ByteBuf buffer) {
+        int count = ByteBufCodecs.VAR_INT.decode(buffer);
+
+        if (count <= 0 || count > MAX_PATH_POINTS) {
+            return List.of();
+        }
+
+        List<Vec3> points = new ArrayList<>(count);
+
+        for (int i = 0; i < count; i++) {
+            points.add(FullSyncPayload.VEC3_CODEC.decode(buffer));
+        }
+
+        return points;
+    }
     private static final StreamCodec<ByteBuf, PoiOccupancy> OCCUPANCY_CODEC =
             StreamCodec.composite(
                     ResourceLocation.STREAM_CODEC, PoiOccupancy::dimension,

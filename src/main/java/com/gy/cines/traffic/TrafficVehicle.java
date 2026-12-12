@@ -3,6 +3,7 @@ package com.gy.cines.traffic;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -15,14 +16,20 @@ import java.util.UUID;
  * @param position  当前位置（世界坐标，就在路面曲线上）
  * @param speed     当前速度（方块 / 秒）
  * @param heading    朝向（弧度，绕 Y 轴；0 = +Z）
+ * @param path       预测的前方路径（每 1.6 格一个点，只给调试轨迹用）
  */
 public record TrafficVehicle(
         UUID id,
         ResourceLocation dimension,
         Vec3 position,
         double speed,
-        double heading
+        double heading,
+        List<Vec3> path
 ) {
+
+    public TrafficVehicle {
+        path = List.copyOf(path);
+    }
 
     /** 车型：0 = 轿车，1 = 面包车 / SUV，2 = 货车。由 UUID 决定，客户端和服务端算出来一样 */
     public static final int TYPE_CAR = 0;
