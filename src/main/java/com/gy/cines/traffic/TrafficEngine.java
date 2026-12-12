@@ -1318,6 +1318,13 @@ final class TrafficEngine {
                 return next;
             }
 
+            // 当前车道根本不允许拐向这条路：不能硬拐，按“最接近原方向”的允许出口重选一条路
+            TrafficNetwork.Lane rerouted = rerouteAllowedArm(vehicle, shape, data, fromArm, current, next);
+
+            if (rerouted != null) {
+                return rerouted;
+            }
+
             int best = -1;
             double bestDistance = Double.MAX_VALUE;
 
@@ -1358,6 +1365,76 @@ final class TrafficEngine {
         }
 
         /** 端点方向最贴近 dir 的那条来向/去向臂的序号（没有返回 -1） */
+        /**
+         * 当前车道不允许去原来那条路时的兜底：从画了走向的出口里挑一个“方向最接近原目标”的路，
+         * 再在那条路上找一条允许对应走向的出口车道。找不到就返回 null，保持原样不卡死车。
+         */
+        private TrafficNetwork.Lane rerouteAllowedArm(
+                Vehicle vehicle,
+                RoadJunctions.Junction shape,
+                com.gy.cines.data.Junction data,
+                int fromArm,
+                TrafficNetwork.Lane current,
+                TrafficNetwork.Lane next
+        ) {
+            Vec3 wanted = next.directionAt(0.0D);
+            int bestArm = -1;
+            double bestDot = -2.0D;
+
+            for (int arm = 0; arm < shape.arms().size(); arm++) {
+                if (arm == fromArm) {
+                    continue;
+                }
+
+                boolean allowed = false;
+
+                for (int lane = 0; lane < LineSegment.MAX_LANES_PER_DIRECTION && !allowed; lane++) {
+                    allowed = data.isLinkAllowed(fromArm, current.laneIndex(), arm, lane);
+                }
+
+                if (!allowed) {
+                    continue;
+                }
+
+                double dot = shape.arms().get(arm).outward().dot(wanted);
+
+                if (dot > bestDot) {
+                    bestDot = dot;
+                    bestArm = arm;
+                }
+            }
+
+            if (bestArm < 0) {
+                return null;
+            }
+
+            Vec3 node = network.node(current.to());
+            Vec3 armDirection = shape.arms().get(bestArm).outward();
+
+            for (TrafficNetwork.Lane lane : network.lanes()) {
+                if (lane.pointAt(0.0D).distanceToSqr(node) > 4.0D) {
+                    continue;
+                }
+
+                if (lane.directionAt(0.0D).dot(armDirection) < 0.85D) {
+                    continue;
+                }
+
+                if (!data.isLinkAllowed(fromArm, current.laneIndex(), bestArm, lane.laneIndex())) {
+                    continue;
+                }
+
+                if (!vehicle.route.isEmpty() && vehicle.route.peekFirst() == next) {
+                    vehicle.route.removeFirst();
+                    vehicle.route.addFirst(lane);
+                }
+
+                return lane;
+            }
+
+            return null;
+        }
+
         private int armIndex(RoadJunctions.Junction shape, Vec3 dir) {
             int best = -1;
             double bestDot = 0.7D;
