@@ -1209,7 +1209,10 @@ public final class CinesWorldRenderer {
             }
 
             // 车体跟随光照（道路和标线不受光照影响，始终按原色画）
-            vertexShade = smoothShade(vehicle.id(), shown);
+            Vec3 shadeForward = new Vec3(Math.sin(shownHeading), 0.0D, Math.cos(shownHeading));
+            vertexShade = smoothShade(
+                    vehicle.id(), shown, shadeForward, perpendicular(shadeForward)
+            );
             renderVehicle(consumer, matrix, vehicle, shown, shownHeading);
             vertexShade = 1.0F;
 
@@ -3132,55 +3135,59 @@ public final class CinesWorldRenderer {
     /**
      * 车辆所在位置的明暗：路面 / 标线不受光照影响（始终可见），车体跟着天光与方块光走。
      *
-     * <p>DEBUG_QUADS 这条渲染管线不吃 lightmap，所以这里直接把亮度折算成颜色系数。</p>
+     * <p>DEBUG_QUADS 这条渲染管线不吃 lightmap，所以这里直接把亮度折算成颜色系数。
+     * 纯客户端计算，服务端只负责发车辆位置。</p>
      *
-     * @return 0..1 的系数；-1 表示这一帧拿不到光照数据（区块还没加载好），调用方应沿用上一帧
+     * <p>采样点是车身中心和四个角，取最亮的那个：否则车轮压在阴影边界上时，
+     * 整车会跟着一个采样点的明暗忽明忽暗。</p>
      */
-    private static float lightShade(Vec3 position) {
-        Minecraft minecraft = Minecraft.getInstance();
-        Level level = minecraft.level;
+    private static float lightShade(Vec3 position, Vec3 forward, Vec3 side) {
+        Level level = Minecraft.getInstance().level;
 
         if (level == null) {
             return 1.0F;
         }
 
-        BlockPos pos = BlockPos.containing(position);
-        int skyLight = level.getBrightness(LightLayer.SKY, pos);
-        int blockLight = level.getBrightness(LightLayer.BLOCK, pos);
+        double reach = 0.9D;
+        float sky = 0.0F;
+        float block = 0.0F;
 
-        // 天光和方块光都是 0：多半是这个位置的光照还没算出来，
-        // 直接当“全黑”会让车在明亮 / 黑暗之间闪，所以交给调用方沿用上一帧
-        if (skyLight <= 0 && blockLight <= 0) {
-            return -1.0F;
+        for (int i = 0; i < 5; i++) {
+            Vec3 sample = position;
+
+            if (i == 1) {
+                sample = position.add(forward.scale(reach));
+            } else if (i == 2) {
+                sample = position.add(forward.scale(-reach));
+            } else if (i == 3) {
+                sample = position.add(side.scale(reach));
+            } else if (i == 4) {
+                sample = position.add(side.scale(-reach));
+            }
+
+            BlockPos pos = BlockPos.containing(sample);
+            sky = Math.max(sky, level.getBrightness(LightLayer.SKY, pos) / 15.0F);
+            block = Math.max(block, level.getBrightness(LightLayer.BLOCK, pos) / 15.0F);
         }
 
-        float sky = skyLight / 15.0F;
-        float block = blockLight / 15.0F;
         float darkness = level.getSkyDarken() / 11.0F;
         float lit = Math.max(block, sky * (1.0F - darkness * 0.85F));
 
-        return 0.35F + 0.65F * Math.max(0.0F, Math.min(1.0F, lit));
+        return 0.22F + 0.78F * Math.max(0.0F, Math.min(1.0F, lit));
     }
 
-    /** 每辆车的明暗缓存：光照采样按帧插值，避免车在明暗交界处一格一格地跳 */
+    /** 每辆车的明暗缓存：向目标平滑靠近，避免跨明暗交界时一格一格地跳 */
     private static final Map<UUID, Float> vehicleShades = new HashMap<>();
 
-    private static float smoothShade(UUID id, Vec3 position) {
-        float target = lightShade(position);
+    private static float smoothShade(UUID id, Vec3 position, Vec3 forward, Vec3 side) {
+        float target = Math.round(lightShade(position, forward, side) * 15.0F) / 15.0F;
         Float previous = vehicleShades.get(id);
-
-        if (target < 0.0F) {
-            return previous == null ? 1.0F : previous;
-        }
-
-        // 只认到 1/15 的台阶（和原版光照等级一致），再向目标平滑靠近
-        target = Math.round(target * 15.0F) / 15.0F;
 
         float current = previous == null
                 ? target
-                : previous + (target - previous) * 0.25F;
+                : previous + (target - previous) * 0.2F;
 
-        if (vehicleShades.size() > 512 && !vehicleShades.containsKey(id)) {
+        if (vehicleShades.size() > 512 && previous == null) {
             vehicleShades.clear();
         }
 
