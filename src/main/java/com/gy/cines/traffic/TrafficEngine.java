@@ -71,6 +71,9 @@ final class TrafficEngine {
     static final double TURN_SPEED_GENTLE = 8.0D;
     static final double TURN_SPEED_SHARP = 5.0D;
 
+    /** 过弯时至少按这个速度推进曲线进度，免得车停住后卡在转弯里 */
+    static final double MIN_TURN_SPEED = 3.0D;
+
     /** 车头每秒最多转多少度：转弯时像过弯一样慢慢摆过去，不在节点上瞬间调头 */
     static final double TURN_RATE_DEGREES = 140.0D;
 
@@ -753,6 +756,24 @@ final class TrafficEngine {
                 return true;
             }
 
+            // 正在过弯：位置沿转弯曲线走，走完再挂到新车道上。
+            // 这样“看到的位置”和“逻辑位置”不会各走各的，不会出现漂移 / 抽搐。
+            if (vehicle.turnNext != null) {
+                double curveLength = Math.max(vehicle.turnLength, 0.05D);
+                vehicle.turnElapsed += Math.max(vehicle.speed, MIN_TURN_SPEED) * seconds / curveLength;
+
+                if (vehicle.turnElapsed >= 1.0D) {
+                    vehicle.lane = vehicle.turnNext;
+                    vehicle.turnNext = null;
+                    vehicle.turnElapsed = 0.0D;
+                    vehicle.t = 0.0D;
+                }
+
+                updateHeading(vehicle, seconds);
+
+                return true;
+            }
+
             double length = vehicle.lane.length();
 
             // 被前车挡住时尝试换到相邻车道超车
@@ -843,11 +864,7 @@ final class TrafficEngine {
         private void updateHeading(Vehicle vehicle, double seconds) {
             double progress = turnProgress(vehicle);
 
-            if (progress >= 0.0D && progress < 1.0D) {
-                vehicle.turnElapsed = Math.min(vehicle.turnDuration, vehicle.turnElapsed + seconds);
-            }
-
-            Vec3 direction = progress >= 0.0D && progress < 1.0D
+            Vec3 direction = progress >= 0.0D
                     ? cubicTangent(
                             vehicle.turnFrom,
                             vehicle.turnControl1,
@@ -895,27 +912,30 @@ final class TrafficEngine {
          * 换到新车道时记下转弯轨迹：旧车道末端 → 新车道起点，用三次贝塞尔过渡。
          *
          * <p>角度很小（直行、贴着继续走）时不插值，免得直线被掰弯。</p>
+         *
+         * @return true 表示已经进入转弯状态，调用方不要把车直接挂到新车道上
          */
-        private void startJunctionTurn(Vehicle vehicle, TrafficNetwork.Lane current, TrafficNetwork.Lane next) {
+        private boolean startJunctionTurn(
+                Vehicle vehicle,
+                TrafficNetwork.Lane current,
+                TrafficNetwork.Lane next
+        ) {
             Vec3 from = current.pointAt(1.0D);
             Vec3 to = next.pointAt(0.0D);
 
             if (from.distanceTo(to) < 0.05D) {
-                vehicle.turnTo = null;
-                return;
+                return false;
             }
 
             Vec3 in = current.directionAt(0.99D);
             Vec3 out = next.directionAt(0.01D);
 
             if (in.lengthSqr() < 1.0E-7D || out.lengthSqr() < 1.0E-7D) {
-                vehicle.turnTo = null;
-                return;
+                return false;
             }
 
             if (in.dot(out) > 0.978D) {
-                vehicle.turnTo = null;
-                return;
+                return false;
             }
 
             double handle = Math.max(from.distanceTo(to) * 0.55D, 0.5D);
@@ -925,21 +945,35 @@ final class TrafficEngine {
             vehicle.turnControl1 = from.add(in.scale(handle));
             vehicle.turnControl2 = to.subtract(out.scale(handle));
             vehicle.turnElapsed = 0.0D;
-            vehicle.turnDuration = Math.max(0.12D,
-                    Math.min(1.0D, from.distanceTo(to) / Math.max(vehicle.speed, 3.0D)));
+            vehicle.turnNext = next;
+            // 曲线长度按采样估一下，用来把“走过的距离”换算成 0..1 的进度
+            vehicle.turnLength = 0.0D;
+
+            Vec3 previous = from;
+
+            for (int i = 1; i <= 8; i++) {
+                Vec3 point = cubicPoint(
+                        vehicle.turnFrom,
+                        vehicle.turnControl1,
+                        vehicle.turnControl2,
+                        vehicle.turnTo,
+                        i / 8.0D
+                );
+
+                vehicle.turnLength += point.distanceTo(previous);
+                previous = point;
+            }
+
+            return true;
         }
 
         /** 转弯过渡的当前进度（0..1），没有过渡时返回 -1 */
         private double turnProgress(Vehicle vehicle) {
-            if (vehicle.turnTo == null || vehicle.turnFrom == null) {
+            if (vehicle.turnNext == null || vehicle.turnFrom == null) {
                 return -1.0D;
             }
 
-            if (vehicle.turnDuration <= 1.0E-6D) {
-                return 1.0D;
-            }
-
-            return Math.min(1.0D, vehicle.turnElapsed / vehicle.turnDuration);
+            return Math.max(0.0D, Math.min(1.0D, vehicle.turnElapsed));
         }
 
         /** 三次贝塞尔取点 */
@@ -1182,9 +1216,15 @@ final class TrafficEngine {
                 return true;
             }
 
+            // 转角大就先在这条车道的末端“拐过去”，车的位置走转弯曲线；
+            // 等曲线走完再正式挂到新车道上（否则位置会和逻辑打滑、看着像漂移）
+            if (startJunctionTurn(vehicle, current, next)) {
+                vehicle.t = 0.999D;
+                return true;
+            }
+
             vehicle.lane = next;
             vehicle.t = Math.min(overflow / next.length(), 0.999D);
-            startJunctionTurn(vehicle, current, next);
 
             return true;
         }
@@ -1547,6 +1587,12 @@ final class TrafficEngine {
         private Vec3 turnTo;
         private double turnElapsed;
         private double turnDuration;
+
+        /** 正在拐过去的那条车道；非 null 时车的位置在转弯曲线上，不在 lane 上 */
+        private TrafficNetwork.Lane turnNext;
+
+        /** 转弯曲线的近似长度（格），用来把“走过的距离”换算成进度 */
+        private double turnLength;
 
         private Vehicle(UUID id, TrafficNetwork.Lane lane, double t, double cruiseSpeed) {
             this.id = id;

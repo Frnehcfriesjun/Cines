@@ -1027,68 +1027,37 @@ public final class CinesWorldRenderer {
             return;
         }
 
-        // 每个采样点的水平单位法向量；竖直段没有水平宽度，记为 null
-        Vec3[] normals = new Vec3[count];
-
-        for (int i = 0; i < count; i++) {
-            Vec3 tangent = i == 0
-                    ? points[1].subtract(points[0])
-                    : i == count - 1
-                    ? points[count - 1].subtract(points[count - 2])
-                    : points[i + 1].subtract(points[i - 1]);
-
-            double horizontal = Math.sqrt(
-                    tangent.x * tangent.x + tangent.z * tangent.z
-            );
-
-            normals[i] = horizontal < 1.0E-6D
-                    ? null
-                    : new Vec3(-tangent.z / horizontal, 0.0D, tangent.x / horizontal);
-        }
-
-        Vec3[] left = new Vec3[count];
-        Vec3[] right = new Vec3[count];
         double halfWidth = width / 2.0D;
 
-        for (int i = 0; i < count; i++) {
-            if (normals[i] == null) {
-                continue;
-            }
-
-            Vec3 normal = normals[i];
-            double reach = halfWidth;
-
-            // 中间的点：取前后两段法线的角平分线，并按夹角把顶点往外推
-            if (i > 0 && i < count - 1
-                    && normals[i - 1] != null && normals[i + 1] != null) {
-                Vec3 sum = normals[i - 1].add(normals[i + 1]);
-                double sumLength = Math.sqrt(sum.x * sum.x + sum.z * sum.z);
-
-                if (sumLength > 1.0E-6D) {
-                    Vec3 miter = new Vec3(sum.x / sumLength, 0.0D, sum.z / sumLength);
-                    double cos = miter.dot(normal);
-
-                    if (cos > MIN_MITER_COS) {
-                        normal = miter;
-                        reach = Math.min(halfWidth / cos, halfWidth * MAX_MITER);
-                    }
-                }
-            }
-
-            Vec3 side = normal.scale(reach);
-            Vec3 middle = points[i].add(0.0D, SURFACE_OFFSET, 0.0D);
-
-            left[i] = middle.add(side);
-            right[i] = middle.subtract(side);
-        }
-
-        // 相邻两个横截面之间连一个四边形：接缝处顶点完全重合
+        // 逐段按“这一段自己的方向”画四边形，不做跨段斜接。
+        //
+        // 斜接遇到接近 180° 的折返（导航线在路口可能先冲后回）会把顶点推到很远，
+        // 画出来就是一个大三角；逐段画最坏也只是接缝有个小缺口，不会出现尖刺。
         for (int i = 0; i + 1 < count; i++) {
-            if (left[i] == null || left[i + 1] == null) {
+            Vec3 a = points[i];
+            Vec3 b = points[i + 1];
+            Vec3 tangent = b.subtract(a);
+
+            double horizontal = Math.sqrt(tangent.x * tangent.x + tangent.z * tangent.z);
+
+            if (horizontal < 1.0E-6D) {
                 continue;
             }
 
-            addQuad(consumer, matrix, left[i], right[i], right[i + 1], left[i + 1], color);
+            Vec3 across = new Vec3(-tangent.z / horizontal, 0.0D, tangent.x / horizontal)
+                    .scale(halfWidth);
+            Vec3 middleA = a.add(0.0D, SURFACE_OFFSET, 0.0D);
+            Vec3 middleB = b.add(0.0D, SURFACE_OFFSET, 0.0D);
+
+            addQuad(
+                    consumer,
+                    matrix,
+                    middleA.add(across),
+                    middleA.subtract(across),
+                    middleB.subtract(across),
+                    middleB.add(across),
+                    color
+            );
         }
     }
 
