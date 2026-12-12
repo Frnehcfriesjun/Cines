@@ -838,6 +838,7 @@ final class TrafficEngine {
                 double curveLength = Math.max(vehicle.turnLength, 0.05D);
                 vehicle.turnElapsed += Math.max(vehicle.speed, MIN_TURN_SPEED) * seconds / curveLength;
 
+
                 if (vehicle.turnElapsed >= 1.0D) {
                     vehicle.lane = vehicle.turnNext;
                     vehicle.t = vehicle.turnExitT;
@@ -911,6 +912,7 @@ final class TrafficEngine {
 
             double moved = vehicle.speed * seconds;
             vehicle.t += moved / length;
+
             advanceLaneShift(vehicle, moved);
 
             // 别蹭过停车线：这一步多走出来的距离直接退回线前
@@ -1197,6 +1199,12 @@ final class TrafficEngine {
                     0.45D
             );
             Vec3 from = current.pointAt(enterT);
+
+            if (vehicle.laneShiftProgress < 1.0D) {
+                double k = vehicle.laneShiftProgress;
+                double eased = k * k * (3.0D - 2.0D * k);
+                from = from.add(vehicle.laneShift.scale(1.0D - eased));
+            }
             // 终点落在新路自己的停止线上，弧线跨过整个路口，又不会冲过出口
             double exitT = Math.min(next.line().stopDistance() / Math.max(next.length(), 1.0E-3D), 0.3D);
             Vec3 to = next.pointAt(exitT);
@@ -1640,6 +1648,19 @@ final class TrafficEngine {
         }
 
         /** 转弯过渡的当前进度（0..1），没有过渡时返回 -1 */
+        /** 当前实际位置（含变道过渡的横向偏移），保证起弯时不瞬移。 */
+        private Vec3 currentPosition(Vehicle vehicle) {
+            Vec3 position = vehicle.lane.pointAt(vehicle.t);
+
+            if (vehicle.laneShiftProgress < 1.0D) {
+                double k = vehicle.laneShiftProgress;
+                double eased = k * k * (3.0D - 2.0D * k);
+                position = position.add(vehicle.laneShift.scale(1.0D - eased));
+            }
+
+            return position;
+        }
+
         private double turnProgress(Vehicle vehicle) {
             if (vehicle.turnNext == null || vehicle.turnFrom == null) {
                 return -1.0D;
@@ -1886,6 +1907,7 @@ final class TrafficEngine {
 
                 // 双向断头路：原地掉头，停一下再走
                 vehicle.lane = current.reversed();
+                vehicle.returnLane = null;
                 vehicle.t = 0.0D;
                 vehicle.pauseSteps = TURN_PAUSE_STEPS;
                 vehicle.speed = 0.0D;
@@ -2032,7 +2054,8 @@ final class TrafficEngine {
 
             double remaining = (1.0D - vehicle.t) * current.length();
 
-            if (remaining < NO_OVERTAKE_DISTANCE) {
+            // 变道需要 10 格才能滑完，离路口太近就别开始，否则起弯时会被强制掐断而跳一下
+            if (remaining < NO_OVERTAKE_DISTANCE + LANE_SHIFT_DISTANCE) {
                 return;
             }
 
@@ -2104,10 +2127,23 @@ final class TrafficEngine {
 
         /** 把车挪到同一段路、同一方向上的另一条车道，横向偏移用一段过渡抹平 */
         private void switchLane(Vehicle vehicle, TrafficNetwork.Lane from, TrafficNetwork.Lane to) {
+            // 只允许同一条路、同一行驶方向、相邻车道之间切换；
+            // 否则 t 的含义完全不同，位移会被拉成一两百格的“漂移”。
+            if (from.forward() != to.forward()
+                    || !from.line().id().equals(to.line().id())
+                    || Math.abs(from.laneIndex() - to.laneIndex()) != 1) {
+                vehicle.returnLane = null;
+                return;
+            }
+
             Vec3 before = from.pointAt(vehicle.t);
 
             vehicle.lane = to;
             vehicle.laneShift = before.subtract(to.pointAt(vehicle.t));
+
+            if (vehicle.laneShift.lengthSqr() > 64.0D) {
+                vehicle.laneShift = Vec3.ZERO;
+            }
             vehicle.laneShiftProgress = 0.0D;
             vehicle.laneChangeCooldown = LANE_CHANGE_COOLDOWN_STEPS;
         }
@@ -2379,6 +2415,7 @@ final class TrafficEngine {
                 }
 
                 Vec3 position = vehicle.lane.pointAt(vehicle.t);
+
 
                 // 变道过渡：还在并线的过程中就把位置往旧车道那边拉一点
                 if (vehicle.laneShiftProgress < 1.0D) {
