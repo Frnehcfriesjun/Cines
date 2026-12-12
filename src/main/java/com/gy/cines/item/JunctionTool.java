@@ -1,5 +1,6 @@
 package com.gy.cines.item;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
@@ -8,6 +9,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * 路口配置器（cines:junction_tool）。
@@ -24,8 +26,15 @@ public class JunctionTool extends Item {
         super(properties);
     }
 
+    /** 这个物品只做路口配置，左键不能拆方块 */
+    @Override
+    public boolean canAttackBlock(BlockState state, Level level, BlockPos pos, Player player) {
+        return false;
+    }
+
     @Override
     public InteractionResult useOn(UseOnContext context) {
+
         return InteractionResult.SUCCESS;
     }
 

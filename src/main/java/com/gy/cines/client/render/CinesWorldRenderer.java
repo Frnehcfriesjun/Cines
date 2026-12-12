@@ -1388,7 +1388,7 @@ public final class CinesWorldRenderer {
     private static final int SIGNAL_YELLOW_OFF_COLOR = 0xFF4A3C10;
     private static final int SIGNAL_GREEN_OFF_COLOR = 0xFF12401C;
 
-    /** 一条来向在停止线处的定位 */
+    /** 一条来向在停止线处的定位：direction 指向路口外。 */
     record ArmMark(
             int index,
             Vec3 direction,
@@ -1397,22 +1397,37 @@ public final class CinesWorldRenderer {
             double halfWidth,
             int lanes,
             boolean oneWay,
+            boolean inlet,
+            boolean outlet,
             double stopDistance,
             List<LineSegment> sources
     ) {
-        /** 这条来向单条车道中心线的横向偏移（从路中心算，右正左负） */
+        /** 车道中心相对路中心的横向偏移：单行道横跨整幅，双行道只在半幅里排 */
         double laneOffset(int lane) {
             double width = oneWay ? halfWidth * 2.0D : halfWidth;
+            double laneWidth = width / Math.max(1, lanes);
 
-            return (lane + 0.5D) * (width / lanes);
+            return oneWay
+                    ? -halfWidth + (lane + 0.5D) * laneWidth
+                    : (lane + 0.5D) * laneWidth;
         }
 
-        /** 某条车道在停止线处的中心点（路口内画弧线 / 在世界里划线都用它） */
-        Vec3 laneMouth(int lane) {
-            return stopPoint.add(perpendicular(stopTangent).scale(laneOffset(lane)));
+        /** 进 / 出两个方向的横向基准：沿该方向行车时的右侧 */
+        Vec3 side(boolean entering) {
+            Vec3 right = perpendicular(direction);
+
+            if (oneWay) {
+                return right;
+            }
+
+            return entering ? right.scale(-1.0D) : right;
+        }
+
+        /** 某条车道在停止线处的中心点；entering=true 是驶入路口的车道，false 是驶出路口的车道 */
+        Vec3 lanePoint(int lane, boolean entering) {
+            return stopPoint.add(side(entering).scale(laneOffset(lane)));
         }
     }
-
     /** 一个路口需要的全部几何 + 数据 */
     record JunctionShape(Vec3 center, List<ArmMark> arms, Junction data) {
     }
@@ -1422,40 +1437,58 @@ public final class CinesWorldRenderer {
         return cachedJunctionShapes;
     }
 
-    /** 一个车道口：来向 + 车道下标 */
-    public record LaneMouth(JunctionShape shape, ArmMark arm, int lane) {
+    /** 一个车道口：来向 + 车道 + 进 / 出 */
+    public record LaneMouth(JunctionShape shape, ArmMark arm, int lane, boolean entering) {
         public Vec3 point() {
-            return arm.laneMouth(lane);
+            return arm.lanePoint(lane, entering);
         }
     }
 
-    /** 射线附近最近的车道口；没有就返回 null */
-    public static LaneMouth nearestLaneMouth(Vec3 eye, Vec3 look, double maxDistance, double rayRadius) {
+    /** 射线附近最近的车道口；entering 为 null 表示进出口都要，true 只要进口，false 只要出口 */
+    public static LaneMouth nearestLaneMouth(
+            Vec3 eye,
+            Vec3 look,
+            double maxDistance,
+            double rayRadius,
+            Boolean entering
+    ) {
         LaneMouth best = null;
         double bestScore = Double.MAX_VALUE;
 
         for (JunctionShape shape : cachedJunctionShapes) {
             for (ArmMark arm : shape.arms()) {
                 for (int lane = 0; lane < arm.lanes(); lane++) {
-                    Vec3 point = arm.laneMouth(lane);
-                    Vec3 offset = point.subtract(eye);
-                    double along = offset.dot(look);
+                    for (int role = 0; role < 2; role++) {
+                        boolean asInlet = role == 0;
 
-                    if (along <= 0.0D || along > maxDistance) {
-                        continue;
-                    }
+                        if (entering != null && entering != asInlet) {
+                            continue;
+                        }
 
-                    double lateral = offset.subtract(look.scale(along)).length();
+                        if (asInlet ? !arm.inlet() : !arm.outlet()) {
+                            continue;
+                        }
 
-                    if (lateral > rayRadius) {
-                        continue;
-                    }
+                        Vec3 point = arm.lanePoint(lane, asInlet);
+                        Vec3 offset = point.subtract(eye);
+                        double along = offset.dot(look);
 
-                    double score = lateral * 4.0D + along * 0.05D;
+                        if (along <= 0.0D || along > maxDistance) {
+                            continue;
+                        }
 
-                    if (score < bestScore) {
-                        bestScore = score;
-                        best = new LaneMouth(shape, arm, lane);
+                        double lateral = offset.subtract(look.scale(along)).length();
+
+                        if (lateral > rayRadius) {
+                            continue;
+                        }
+
+                        double score = lateral * 4.0D + along * 0.05D;
+
+                        if (score < bestScore) {
+                            bestScore = score;
+                            best = new LaneMouth(shape, arm, lane, asInlet);
+                        }
                     }
                 }
             }
@@ -1463,7 +1496,6 @@ public final class CinesWorldRenderer {
 
         return best;
     }
-
     record StopMark(Vec3 point, Vec3 tangent) {
     }
 
@@ -1510,6 +1542,9 @@ public final class CinesWorldRenderer {
                         node.position(), direction, arm.sources(), lines, arm.stopDistance()
                 );
 
+                boolean[] roles = laneRoles(node.position(), arm.sources(), arm.oneWay());
+                boolean inlet = roles[0];
+                boolean outlet = roles[1];
                 arms.add(new ArmMark(
                         index,
                         direction,
@@ -1518,6 +1553,8 @@ public final class CinesWorldRenderer {
                         arm.width() / 2.0D,
                         Math.max(1, arm.lanesPerDirection()),
                         arm.oneWay(),
+                        inlet,
+                        outlet,
                         arm.stopDistance(),
                         arm.sources()
                 ));
@@ -1535,6 +1572,80 @@ public final class CinesWorldRenderer {
         return cachedJunctionShapes;
     }
 
+    /**
+     * 一条来向在路口处会不会“驶入 / 驶出”。
+     *
+     * <p>双向路两半幅都有，所以同时是进口和出口；单行道看这条路的走向和路口端点的关系：
+     * 终点在路口 = 车流开进路口（进口），起点在路口 = 车流开离路口（出口），
+     * 端点都不在（路口在路中间）则两个方向都用这几条车道。</p>
+     *
+     * @return {@code {inlet, outlet}}
+     */
+    static boolean[] laneRoles(
+            Vec3 node,
+            List<LineSegment> sources,
+            boolean oneWay
+    ) {
+        if (!oneWay) {
+            return new boolean[]{true, true};
+        }
+
+        boolean inlet = false;
+        boolean outlet = false;
+
+        for (LineSegment source : sources) {
+            double toStart = source.start().distanceToSqr(node);
+            double toEnd = source.end().distanceToSqr(node);
+
+            if (toEnd <= 0.25D) {
+                inlet = true;
+            }
+
+            if (toStart <= 0.25D) {
+                outlet = true;
+            }
+
+            // 路口落在这条路的中间（而不是某一端）时，两个方向都用这几条车道。
+            // 批量铺出来的平行车道只有中心那条端点正好在节点上，其余靠“端点不在两端”判断，
+            // 所以这里必须真的检查节点是否在线的中段。
+            if (!inlet || !outlet) {
+                double[] closest = closestFraction(source, node);
+
+                if (closest[1] <= 0.25D && closest[0] > 0.05D && closest[0] < 0.95D) {
+                    inlet = true;
+                    outlet = true;
+                }
+            }
+        }
+
+        if (!inlet && !outlet) {
+            inlet = true;
+            outlet = true;
+        }
+
+        return new boolean[]{inlet, outlet};
+    }
+
+    /**
+     * 节点在这条路上的最近点：返回 {@code {t, 距离平方}}，t 是 0..1 的曲线参数。
+     */
+    private static double[] closestFraction(LineSegment line, Vec3 node) {
+        double bestT = 0.0D;
+        double bestDistance = Double.MAX_VALUE;
+        int samples = 32;
+
+        for (int s = 0; s <= samples; s++) {
+            double t = (double) s / samples;
+            double distance = line.pointAt(t).distanceToSqr(node);
+
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                bestT = t;
+            }
+        }
+
+        return new double[]{bestT, bestDistance};
+    }
     /**
      * 道路签名：数量、id、宽度、车道数、起点 / 终点 / 曲线。
      *
@@ -1806,13 +1917,18 @@ public final class CinesWorldRenderer {
      * 这样每条车道的线都落在自己的车道里，和路口内的车道走向弧线从同一个点出发。
      */
     private static void renderStopLine(VertexConsumer consumer, Matrix4f matrix, ArmMark arm) {
-        Vec3 across = perpendicular(arm.stopTangent()).normalize();
-        Vec3 along = arm.stopTangent().scale(0.09D);
+        if (!arm.inlet()) {
+            return;
+        }
+
+        Vec3 travel = arm.direction().scale(-1.0D);
+        Vec3 across = perpendicular(travel).normalize();
+        Vec3 along = travel.scale(0.09D);
         double laneWidth = laneSpan(arm) / Math.max(1, arm.lanes());
         double halfLane = Math.max(0.16D, laneWidth * 0.42D);
 
         for (int lane = 0; lane < arm.lanes(); lane++) {
-            Vec3 center = arm.stopPoint().add(across.scale(laneCenter(arm, lane)));
+            Vec3 center = arm.lanePoint(lane, true);
             Vec3 span = across.scale(halfLane);
 
             addQuadBothWays(
@@ -1825,7 +1941,6 @@ public final class CinesWorldRenderer {
             );
         }
     }
-
     /** 一根信号灯：灯杆 + 灯头 + 红黄绿三灯，灯头正对着来车方向 */
     private static void renderSignal(
             VertexConsumer consumer,
@@ -1973,6 +2088,10 @@ public final class CinesWorldRenderer {
                     ArmMark incoming = arms.get(from);
                     ArmMark outgoing = arms.get(to);
 
+                    if (!incoming.inlet() || !outgoing.outlet()) {
+                        continue;
+                    }
+
                     for (int fromLane = 0; fromLane < incoming.lanes(); fromLane++) {
                         for (int toLane = 0; toLane < outgoing.lanes(); toLane++) {
                             if (!data.isLinkAllowed(from, fromLane, to, toLane)) {
@@ -1991,16 +2110,6 @@ public final class CinesWorldRenderer {
     private static double laneSpan(ArmMark arm) {
         return arm.oneWay() ? arm.halfWidth() * 2.0D : arm.halfWidth();
     }
-
-    /** 车道中心相对路中心的横向偏移 */
-    private static double laneCenter(ArmMark arm, int lane) {
-        double laneWidth = laneSpan(arm) / Math.max(1, arm.lanes());
-
-        return arm.oneWay()
-                ? -arm.halfWidth() + (lane + 0.5D) * laneWidth
-                : (lane + 0.5D) * laneWidth;
-    }
-
     /** 划线式编辑的预览：选中点 + 准星指着的候选点 + 两者之间的弧线 */
     private static void renderLinkPreview(VertexConsumer consumer, Matrix4f matrix) {
         LaneMouth from = JunctionLinkEditor.selected();
@@ -2013,7 +2122,7 @@ public final class CinesWorldRenderer {
 
         LaneMouth to = JunctionLinkEditor.hovered();
 
-        if (to == null || to.shape() != from.shape() || to.arm() == from.arm()) {
+        if (to == null || to.shape() != from.shape() || to.arm() == from.arm() || to.entering()) {
             return;
         }
 
@@ -2081,10 +2190,14 @@ public final class CinesWorldRenderer {
             ArmMark outgoing,
             int toLane
     ) {
+        if (!incoming.inlet() || !outgoing.outlet()) {
+            return;
+        }
+
         Vec3 inTravel = incoming.direction().scale(-1.0D);
         Vec3 outTravel = outgoing.direction();
-        Vec3 start = incoming.stopPoint().add(perpendicular(inTravel).scale(laneCenter(incoming, fromLane)));
-        Vec3 end = outgoing.stopPoint().add(perpendicular(outTravel).scale(laneCenter(outgoing, toLane)));
+        Vec3 start = incoming.lanePoint(fromLane, true);
+        Vec3 end = outgoing.lanePoint(toLane, false);
 
         Vec3 control = intersectLines(start, inTravel, end, outTravel.scale(-1.0D));
 

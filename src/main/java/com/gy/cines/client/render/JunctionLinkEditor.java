@@ -5,7 +5,6 @@ import com.gy.cines.client.CinesClientRequests;
 import com.gy.cines.data.Junction;
 import com.gy.cines.data.LineSegment;
 import com.gy.cines.item.ModItems;
-import com.gy.cines.traffic.SignalConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
@@ -15,6 +14,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -24,13 +24,14 @@ import java.util.List;
  *
  * <p>拿着路口配置器时：</p>
  * <ul>
- *     <li>左键点一条车道口 → 选中；再左键点另一条车道的车道口 → 在两车道之间加一条走向；
+ *     <li>左键先点一条<b>进口车道</b>的车道口（停止线上、驶向路口的那个点）→ 选中；</li>
+ *     <li>再左键点另一条路的<b>出口车道</b>（驶离路口的那个点）→ 连一条走向；
  *         已经存在的走向再点一次就是删除。</li>
  *     <li>滚轮：瞄准某个来向时上下滚，一次性调这条来向所有道路的停止线距离
  *         （批量铺出来的平行车道是多条线，只改一条看起来像“停止线不动”）。</li>
  * </ul>
  *
- * <p>选中状态下鼠标指向哪，渲染器就把预览弧线画到哪。</p>
+ * <p>选中状态下鼠标指向哪，渲染器就把预览弧线从进口画到出口。</p>
  */
 @EventBusSubscriber(
         modid = Cines.MODID,
@@ -89,7 +90,8 @@ public final class JunctionLinkEditor {
             return;
         }
 
-        hovered = pick(minecraft);
+        // 没选中时高亮进口，选中后高亮出口：第一步就必须是“驶入路口的车道”
+        hovered = pick(minecraft, selected == null ? Boolean.TRUE : Boolean.FALSE);
     }
 
     @SubscribeEvent
@@ -108,15 +110,29 @@ public final class JunctionLinkEditor {
             return;
         }
 
-        CinesWorldRenderer.LaneMouth target = pick(minecraft);
+        if (selected == null) {
+            CinesWorldRenderer.LaneMouth target = pick(minecraft, Boolean.TRUE);
 
-        if (target == null) {
+            if (target == null) {
+                if (pick(minecraft, Boolean.FALSE) != null) {
+                    message(minecraft.player, "cines.junction.link.need_inlet");
+                }
+
+                return;
+            }
+
+            selected = target;
+            message(minecraft.player, "cines.junction.link.selected");
             return;
         }
 
-        if (selected == null) {
-            selected = target;
-            message(minecraft.player, "cines.junction.link.selected");
+        CinesWorldRenderer.LaneMouth target = pick(minecraft, Boolean.FALSE);
+
+        if (target == null) {
+            if (pick(minecraft, Boolean.TRUE) != null) {
+                message(minecraft.player, "cines.junction.link.need_outlet");
+            }
+
             return;
         }
 
@@ -136,6 +152,14 @@ public final class JunctionLinkEditor {
         selected = null;
     }
 
+    /** 配置器左键只用来划线，不许顺带拆方块 */
+    @SubscribeEvent
+    public static void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
+        if (event.getEntity() instanceof Player player && holdingTool(player)) {
+            event.setCanceled(true);
+        }
+    }
+
     @SubscribeEvent
     public static void onScroll(InputEvent.MouseScrollingEvent event) {
         Minecraft minecraft = Minecraft.getInstance();
@@ -148,7 +172,7 @@ public final class JunctionLinkEditor {
             return;
         }
 
-        CinesWorldRenderer.LaneMouth target = pick(minecraft);
+        CinesWorldRenderer.LaneMouth target = pick(minecraft, null);
 
         if (target == null) {
             return;
@@ -167,15 +191,16 @@ public final class JunctionLinkEditor {
 
     // -------------------- 选中 / 划线 --------------------
 
-    private static CinesWorldRenderer.LaneMouth pick(Minecraft minecraft) {
+    private static CinesWorldRenderer.LaneMouth pick(Minecraft minecraft, Boolean entering) {
         Vec3 eye = minecraft.player.getEyePosition(1.0F);
         Vec3 look = minecraft.player.getViewVector(1.0F);
 
-        return CinesWorldRenderer.nearestLaneMouth(eye, look, REACH, PICK_RADIUS);
+        return CinesWorldRenderer.nearestLaneMouth(eye, look, REACH, PICK_RADIUS, entering);
     }
 
     private static boolean sameMouth(CinesWorldRenderer.LaneMouth a, CinesWorldRenderer.LaneMouth b) {
-        return a.shape() == b.shape() && a.arm() == b.arm() && a.lane() == b.lane();
+        return a.shape() == b.shape() && a.arm() == b.arm() && a.lane() == b.lane()
+                && a.entering() == b.entering();
     }
 
     /**
