@@ -321,6 +321,7 @@ final class TrafficEngine {
     private record Resident(String key, Poi home, Poi workplace, Poi interest) {
     }
 
+
     private final class Dimension {
 
         private final ResourceLocation id;
@@ -1032,12 +1033,21 @@ final class TrafficEngine {
 
             TrafficNetwork.Lane next = peekNextLane(vehicle);
 
-            if (next == null || laneEntryBlocked(next, vehicle)) {
+            if (next == null) {
                 return false;
             }
 
             Vec3 from = vehicle.lane.pointAt(vehicle.t);
             Vec3 in = vehicle.lane.directionAt(Math.min(0.999D, Math.max(0.0D, vehicle.t)));
+
+            // 关键：提前起弯这条路之前完全绕过了路口走向表（只有走到节点才算），
+            // 所以画了车道走向车也不遵守。这里在起弯前先把目标车道收敛到允许的那条。
+            next = constrainJunctionLane(vehicle, vehicle.lane, next, in);
+
+            if (next == null || laneEntryBlocked(next, vehicle)) {
+                return false;
+            }
+
             // 出口就停在这条路自己的停止线上：和路口里画的走向箭头终点同一个位置，
             // 不会越过路口再往前多走几格
             double exitT = Math.min(next.line().stopDistance() / Math.max(next.length(), 1.0E-3D), 0.3D);

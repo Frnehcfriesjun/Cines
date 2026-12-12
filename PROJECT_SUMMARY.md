@@ -131,6 +131,8 @@ Cines 是一个 Minecraft NeoForge 模组，在游戏里做城市道路规划与
 - **靠右行驶**：双向道路上车辆按行驶方向横向偏移 `宽度 × 0.25` 格，两个方向各占一侧，迎面不会叠在中线上。
 - **兜底解卡**：连续 200 步（约 10 秒）位置几乎没动、又不是红灯、前方两倍车距内没有车时，判定为被“下一条车道入口被占”卡死，给 40 步忽略占用的窗口让它挤过去；避免两辆车互相等死停在路中间。
 - **路口数据查找兜底**：引擎按坐标字符串找不到路口数据时，退回按 1 格半径就近匹配，避免老存档 / 量化差异导致“放了路口却不生效”。
+- **提前起弯也必须遵守走向表**：车辆在停止线上就开始拐弯（`beginTurnAhead`），这条路径以前直接拿 `peekNextLane` 的结果起弧，把路口走向表整个绕过去了，所以画了车道走向车也不遵守；现在起弯前先过一次 `constrainJunctionLane`，拐去的车道一定是被允许的那条。
+- **路网节点按距离合并**：几条路从同一点起笔时端点常差几毫米（批量建路 / 曲线吸附），过去按厘米量化会建成不同节点，路口在路网里是断开的，车到断头只能掉头、永远走不到“穿过路口”的分支；现在 `TrafficNetwork.nodeIndex` 会把 0.75 格以内的端点合并成同一个节点。
 - `/cines traffic` 可以查看模拟是否在跑以及当前车辆数。
 
 ### 3.8 路口信号灯
@@ -328,7 +330,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 /tmp/jdk/bin/java -cp "$CP:build/pathtest/out" RoadJunctionsTest
 ```
 
-当前状态：`compileJava` / `build` 通过（产物 `build/libs/cines-1.0.0.jar`）；`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficNetworkTest` 19 项、`TrafficEngineTest` 1556 项、`LaneGuidanceTest` 8 项、`HeadingSmoothingTest` 4 项、`TrafficSignalsTest` 19 项、`SignalPersistenceTest` 20 项、`RoadJunctionsTest` 11 项、`TJoinRouteTest` 3 项、`AngleJoinTest` 7 项、`NavAnchorTest` 4 项、`JunctionLinksTest` 19 项、`StopMarkTest` 32 项、`LaneRolesTest` 6 项全部通过；中英文 lang JSON 校验通过。
+当前状态：`compileJava` / `build` 通过（产物 `build/libs/cines-1.0.0.jar`）；`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficNetworkTest` 19 项、`TrafficEngineTest` 1420 项、`LaneGuidanceTest` 8 项、`HeadingSmoothingTest` 4 项、`TrafficSignalsTest` 19 项、`SignalPersistenceTest` 20 项、`RoadJunctionsTest` 11 项、`TJoinRouteTest` 3 项、`AngleJoinTest` 7 项、`NavAnchorTest` 4 项、`JunctionLinksTest` 21 项、`StopMarkTest` 32 项、`LaneRolesTest` 6 项全部通过；中英文 lang JSON 校验通过。
 
 ### 本机实测（2026-12-06）
 

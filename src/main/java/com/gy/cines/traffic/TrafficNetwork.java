@@ -21,6 +21,9 @@ import java.util.Map;
 final class TrafficNetwork {
 
     /** 坐标量化：和 RoadNetwork 一样，差 0.01 以内算同一个节点 */
+    /** 端点相距不到这个距离就算同一个节点（路口处多条路从同一点起笔） */
+    private static final double NODE_MERGE_DISTANCE = 0.75D;
+
     private static final double QUANTIZE = 100.0D;
 
     /**
@@ -221,6 +224,18 @@ final class TrafficNetwork {
 
         if (existing != null) {
             return existing;
+        }
+
+        // 端点差几毫米就会得到不同的量化键，这里再做一次“就近合并”：
+        // 同一条路的几条平行车道、几条从同一处起笔的短线，必须落到同一个节点上，
+        // 否则车在路口永远换不了车道。
+        double limit = NODE_MERGE_DISTANCE * NODE_MERGE_DISTANCE;
+
+        for (int i = 0; i < nodes.size(); i++) {
+            if (nodes.get(i).distanceToSqr(position) <= limit) {
+                index.put(key, i);
+                return i;
+            }
         }
 
         int created = nodes.size();
