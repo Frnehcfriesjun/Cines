@@ -1349,31 +1349,54 @@ final class TrafficEngine {
                 return;
             }
 
-            for (int step = -1; step <= 1; step += 2) {
-                int index = current.laneIndex() + step;
+            // 不只看左右相邻：三车道时“左转道”可能在隔一条的位置，
+            // 这里先找出同向车道上离自己最近、且真的能到这个出口的那条，再朝它并一格。
+            int best = -1;
+            double bestDistance = Double.MAX_VALUE;
 
-                if (index < 0 || index >= current.line().lanesPerDirection()) {
+            for (int index = 0; index < current.line().lanesPerDirection(); index++) {
+                if (index == current.laneIndex()) {
                     continue;
                 }
 
-                TrafficNetwork.Lane target = lanesByKey.get(
+                TrafficNetwork.Lane candidate = lanesByKey.get(
                         laneKey(current.line(), current.forward(), index)
                 );
 
-                if (target == null
-                        || !isLaneClear(vehicle, target, OVERTAKE_CLEAR_AHEAD, OVERTAKE_CLEAR_BEHIND)) {
+                if (candidate == null) {
                     continue;
                 }
 
                 vehicle.debugExitAllowed = false;
-                constrainJunctionLane(vehicle, target, next, in, false);
+                constrainJunctionLane(vehicle, candidate, next, in, false);
 
-                if (vehicle.debugExitAllowed) {
-                    switchLane(vehicle, current, target);
+                if (!vehicle.debugExitAllowed) {
+                    continue;
+                }
 
-                    return;
+                double distance = Math.abs(index - current.laneIndex());
+
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    best = index;
                 }
             }
+
+            if (best < 0) {
+                return;
+            }
+
+            int step = Integer.signum(best - current.laneIndex());
+            TrafficNetwork.Lane adjacent = lanesByKey.get(
+                    laneKey(current.line(), current.forward(), current.laneIndex() + step)
+            );
+
+            if (adjacent == null
+                    || !isLaneClear(vehicle, adjacent, OVERTAKE_CLEAR_AHEAD, OVERTAKE_CLEAR_BEHIND)) {
+                return;
+            }
+
+            switchLane(vehicle, current, adjacent);
         }
 
         private TrafficNetwork.Lane constrainJunctionLane(
