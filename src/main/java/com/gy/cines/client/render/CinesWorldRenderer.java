@@ -309,6 +309,17 @@ public final class CinesWorldRenderer {
                 }
             }
 
+            // 停止线是道路标线的一部分（跟信号灯有没有无关），跟着“显示道路”走
+            for (JunctionShape junction : junctions) {
+                if (!isWithinRenderDistance(camera, junction.center(), 4.0D)) {
+                    continue;
+                }
+
+                for (ArmMark arm : junction.arms()) {
+                    renderStopLine(consumer, matrix, arm);
+                }
+            }
+
             // 两条角度不同的路在端点相接时不是路口：补一块边框，盖住拐角外侧的 V 形缺口
             for (JunctionBorder bend : bendBorders(lines)) {
                 if (isWithinRenderDistance(camera, bend.center(), 2.0D)) {
@@ -2040,8 +2051,6 @@ public final class CinesWorldRenderer {
             Junction data = shape.data();
 
             for (ArmMark arm : shape.arms()) {
-                renderStopLine(consumer, matrix, arm);
-
                 if (data.crosswalk()) {
                     renderCrosswalk(consumer, matrix, arm, data.crosswalkWidth());
                 }
