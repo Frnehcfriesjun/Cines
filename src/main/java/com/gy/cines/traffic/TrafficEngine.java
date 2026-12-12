@@ -300,6 +300,12 @@ final class TrafficEngine {
         /** 每个路口自己的数据（含可选红绿灯），key 是量化后的节点坐标 */
         private final Map<String, com.gy.cines.data.Junction> junctions = new HashMap<>();
 
+        /** 两条路交叉形成的路口（没有节点）上的红绿灯：按车道预存车辆该在哪个 t 停 */
+        private final Map<TrafficNetwork.Lane, List<CrossingStop>> crossingStops = new HashMap<>();
+
+        private record CrossingStop(double t, Vec3 node, SignalConfig config) {
+        }
+
         /** 当前已经出门、还在路上的居民 key */
         private final java.util.Set<String> residentsAway = new java.util.HashSet<>();
 
@@ -333,6 +339,63 @@ final class TrafficEngine {
 
             for (TrafficNetwork.Lane lane : network.lanes()) {
                 lanesByKey.put(laneKey(lane.line(), lane.forward(), lane.laneIndex()), lane);
+            }
+
+            buildCrossingStops();
+        }
+
+        /**
+         * 找出“没有节点、但两条路在这里交叉”的路口红绿灯。
+         *
+         * 这种路口在路网里没有 node，车辆会直接穿过去，所以按车道把“车辆会在哪个 t 经过路口”
+         * 预先算好，红灯时在它前面停车。
+         */
+        private void buildCrossingStops() {
+            if (junctions.isEmpty()) {
+                return;
+            }
+
+            int samples = 48;
+
+            for (Map.Entry<String, com.gy.cines.data.Junction> entry : junctions.entrySet()) {
+                com.gy.cines.data.Junction junction = entry.getValue();
+
+                if (!junction.hasSignal() || junction.signal() == null) {
+                    continue;
+                }
+
+                Vec3 node = com.gy.cines.data.Junction.positionOf(entry.getKey());
+
+                if (node == null) {
+                    continue;
+                }
+
+                for (TrafficNetwork.Lane lane : network.lanes()) {
+                    double bestT = -1.0D;
+                    double bestDistance = Double.MAX_VALUE;
+
+                    for (int i = 1; i < samples; i++) {
+                        double candidate = i / (double) samples;
+                        Vec3 point = lane.line().pointAt(lane.forward() ? candidate : 1.0D - candidate);
+                        double distance = Math.hypot(point.x - node.x, point.z - node.z);
+
+                        if (distance < bestDistance) {
+                            bestDistance = distance;
+                            bestT = candidate;
+                        }
+                    }
+
+                    if (bestT <= 0.03D || bestT >= 0.97D) {
+                        continue;
+                    }
+
+                    if (bestDistance > lane.line().halfRoadWidth() + 1.0D) {
+                        continue;
+                    }
+
+                    crossingStops.computeIfAbsent(lane, key -> new ArrayList<>())
+                            .add(new CrossingStop(bestT, node, junction.signal()));
+                }
             }
         }
 
@@ -811,6 +874,13 @@ final class TrafficEngine {
          * @return 需要停车时返回停车线所在的 t；不用停（绿灯 / 黄灯 / 不是路口 / 已经过线）返回 -1
          */
         private double signalStopT(Vehicle vehicle, double clock) {
+            double node = nodeSignalStopT(vehicle, clock);
+
+            return node >= 0.0D ? node : crossingStopT(vehicle, clock);
+        }
+
+        /** 节点路口（路口数据挂在节点上）的红灯判断 */
+        private double nodeSignalStopT(Vehicle vehicle, double clock) {
             Vec3 node = network.node(vehicle.lane.to());
 
             // 只有玩家放过的路口才有数据；没有数据的是普通节点，不会莫名停车。
@@ -851,6 +921,55 @@ final class TrafficEngine {
             }
 
             return -1.0D;
+        }
+
+        /**
+         * 两条路交叉形成的路口（没有节点）的红灯判断。
+         *
+         * @return 需要停车时返回停车线所在的 t；不用停返回 -1
+         */
+        private double crossingStopT(Vehicle vehicle, double clock) {
+            List<CrossingStop> stops = crossingStops.get(vehicle.lane);
+
+            if (stops == null || stops.isEmpty()) {
+                return -1.0D;
+            }
+
+            double length = vehicle.lane.length();
+            double result = -1.0D;
+
+            for (CrossingStop stop : stops) {
+                if (stop.t() <= vehicle.t) {
+                    continue;
+                }
+
+                double stopT = stop.t() - vehicle.lane.line().stopDistance() / length;
+
+                if (stopT <= vehicle.t) {
+                    continue;
+                }
+
+                if ((stopT - vehicle.t) * length > SIGNAL_LOOKAHEAD) {
+                    continue;
+                }
+
+                int state = TrafficSignals.state(
+                        stop.node(),
+                        vehicle.lane.directionAt(stop.t()),
+                        clock,
+                        stop.config()
+                );
+
+                boolean shouldStop = state == TrafficSignals.RED
+                        || (state == TrafficSignals.YELLOW
+                        && (stopT - vehicle.t) * length > YELLOW_CLEAR_DISTANCE);
+
+                if (shouldStop && (result < 0.0D || stopT < result)) {
+                    result = stopT;
+                }
+            }
+
+            return result;
         }
 
         /**

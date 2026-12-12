@@ -7,6 +7,7 @@ import com.gy.cines.client.render.ClientJunctionCache;
 import com.gy.cines.client.render.ClientTrafficCache;
 import com.gy.cines.data.Junction;
 import com.gy.cines.data.LineSegment;
+import com.gy.cines.data.RoadJunctions;
 import com.gy.cines.item.ModItems;
 import com.gy.cines.traffic.SignalConfig;
 import net.minecraft.client.Minecraft;
@@ -34,7 +35,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 public final class JunctionPlacement {
 
     /** 点地面时，离路口多近算选中这个路口（格） */
-    private static final double NODE_SNAP_RADIUS = 3.0D;
+    private static final double NODE_SNAP_RADIUS = 4.0D;
 
     private static boolean armed = true;
 
@@ -146,6 +147,20 @@ public final class JunctionPlacement {
             if (distance < bestDistance) {
                 bestDistance = distance;
                 best = node;
+            }
+        }
+
+        if (best != null) {
+            return best;
+        }
+
+        // 再看所有路口中心：两条路交叉形成的路口没有节点，但有路口中心
+        for (RoadJunctions.Junction junction : RoadJunctions.find(ClientDataCache.getLines())) {
+            double distance = junction.position().distanceTo(target);
+
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = junction.position();
             }
         }
 

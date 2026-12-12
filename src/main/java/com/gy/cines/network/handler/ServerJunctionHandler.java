@@ -2,6 +2,7 @@ package com.gy.cines.network.handler;
 
 import com.gy.cines.data.Junction;
 import com.gy.cines.data.LineSegment;
+import com.gy.cines.data.RoadJunctions;
 import com.gy.cines.network.payload.JunctionRequestPayload;
 import com.gy.cines.server.data.CinesDataManager;
 import net.minecraft.server.level.ServerLevel;
@@ -9,12 +10,14 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
  * 处理客户端对路口数据的放置 / 修改 / 删除请求。
  *
- * 只允许操作真实存在的道路端点：客户端传上来的 key 必须能对应到当前路网里的节点，
+ * 只允许操作真实存在的路口：key 对应的坐标必须是当前路网里的道路端点，
+ * 或者是两条路交叉形成的路口中心（这种路口没有节点，但同样是路口）。
  * 防止乱写坐标把存档塞满没用的数据。
  */
 public final class ServerJunctionHandler {
@@ -39,7 +42,7 @@ public final class ServerJunctionHandler {
 
             CinesDataManager data = CinesDataManager.get(level);
 
-            if (!nodeKeys(data).contains(payload.key())) {
+            if (!allowedKeys(data).contains(payload.key())) {
                 return;
             }
 
@@ -51,13 +54,18 @@ public final class ServerJunctionHandler {
         });
     }
 
-    /** 当前路网里所有节点的 key（路口数据只能挂在这些点上） */
-    private static Set<String> nodeKeys(CinesDataManager data) {
+    /** 允许挂路口数据的 key：所有道路端点，以及所有路口（包括两条路交叉、没有节点的路口）的中心 */
+    private static Set<String> allowedKeys(CinesDataManager data) {
         Set<String> keys = new HashSet<>();
+        List<LineSegment> lines = data.getLines();
 
-        for (LineSegment line : data.getLines()) {
+        for (LineSegment line : lines) {
             keys.add(Junction.keyOf(line.start()));
             keys.add(Junction.keyOf(line.end()));
+        }
+
+        for (RoadJunctions.Junction junction : RoadJunctions.find(lines)) {
+            keys.add(Junction.keyOf(junction.position()));
         }
 
         return keys;
