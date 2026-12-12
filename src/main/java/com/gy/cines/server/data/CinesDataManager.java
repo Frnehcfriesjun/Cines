@@ -98,6 +98,14 @@ public class CinesDataManager extends SavedData {
         splitIfEndpointOnSegment(level, line.start());
         splitIfEndpointOnSegment(level, line.end());
 
+        // 新路从已有道路中间横穿过去时，也在这里自动拆出一个真正的节点，
+        // 否则两条路只是视觉上叠在一起，路口、红绿灯、停止线都建不出来。
+        List<Vec3> crossings = new ArrayList<>();
+
+        for (LineSegment other : List.copyOf(lines.values())) {
+            crossings.addAll(RoadJunctions.crossingsBetween(line, other));
+        }
+
         lines.put(line.id(), line);
         setDirty();
         ServerSyncHandler.broadcastLine(
@@ -106,6 +114,10 @@ public class CinesDataManager extends SavedData {
                 line.id(),
                 line
         );
+        for (Vec3 crossing : crossings) {
+            splitCrossing(level, crossing);
+        }
+
         ensureJunctionPresets(level);
         return true;
     }

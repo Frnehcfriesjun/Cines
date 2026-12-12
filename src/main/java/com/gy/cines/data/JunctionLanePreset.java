@@ -124,6 +124,64 @@ public final class JunctionLanePreset {
             }
         }
 
+        // 兜底：任何一条进口车道都不能“一条合法走向都没有”。
+        // 缺了的话引擎会判定这条车道无处可去，于是干脆忽略走向表直接按路线开——
+        // 表现出来就是“一部分车并线、一部分车无视”。
+        for (int from = 0; from < count; from++) {
+            if (!inlet[from]) {
+                continue;
+            }
+
+            RoadJunctions.Arm incoming = arms.get(from);
+            int lanes = Math.max(1, incoming.lanesPerDirection());
+            Vec3 travel = horizontal(incoming.outward()).scale(-1.0D);
+
+            for (int lane = 0; lane < lanes; lane++) {
+                String prefix = from + ":" + lane + ">";
+                boolean has = false;
+
+                for (String link : links) {
+                    if (link.startsWith(prefix)) {
+                        has = true;
+                        break;
+                    }
+                }
+
+                if (has) {
+                    continue;
+                }
+
+                int fallbackArm = -1;
+                double fallbackDot = Double.NEGATIVE_INFINITY;
+
+                for (int to = 0; to < count; to++) {
+                    if (to == from || !outlet[to]) {
+                        continue;
+                    }
+
+                    Vec3 direction = horizontal(arms.get(to).outward());
+
+                    if (direction.lengthSqr() < 1.0E-6D) {
+                        continue;
+                    }
+
+                    double dot = direction.normalize().dot(travel);
+
+                    if (dot > fallbackDot) {
+                        fallbackDot = dot;
+                        fallbackArm = to;
+                    }
+                }
+
+                if (fallbackArm < 0) {
+                    continue;
+                }
+
+                int toLanes = Math.max(1, arms.get(fallbackArm).lanesPerDirection());
+                links.add(Junction.formatLink(from, lane, fallbackArm, Math.min(lane, toLanes - 1)));
+            }
+        }
+
         return links.isEmpty() ? List.of() : List.copyOf(links);
     }
 

@@ -69,6 +69,54 @@ public final class RoadJunctions {
     private RoadJunctions() {
     }
 
+    /** 两条路互相交叉的点（各自内部相交，采样后做线段求交，去重）。 */
+    public static List<Vec3> crossingsBetween(LineSegment a, LineSegment b) {
+        List<Vec3> hits = new ArrayList<>();
+        int samples = 32;
+        for (int i = 0; i < samples; i++) {
+            Vec3 p0 = a.pointAt((double) i / samples);
+            Vec3 p1 = a.pointAt((double) (i + 1) / samples);
+            for (int j = 0; j < samples; j++) {
+                Vec3 q0 = b.pointAt((double) j / samples);
+                Vec3 q1 = b.pointAt((double) (j + 1) / samples);
+                Vec3 hit = segmentCrossing(p0, p1, q0, q1);
+                if (hit == null) {
+                    continue;
+                }
+                boolean duplicate = false;
+                for (Vec3 existing : hits) {
+                    if (existing.distanceToSqr(hit) < 0.25D) {
+                        duplicate = true;
+                        break;
+                    }
+                }
+                if (!duplicate) {
+                    hits.add(hit);
+                }
+            }
+        }
+        return hits;
+    }
+
+    private static Vec3 segmentCrossing(Vec3 p0, Vec3 p1, Vec3 q0, Vec3 q1) {
+        double rx = p1.x - p0.x;
+        double rz = p1.z - p0.z;
+        double sx = q1.x - q0.x;
+        double sz = q1.z - q0.z;
+        double denom = rx * sz - rz * sx;
+        if (Math.abs(denom) < 1.0E-9D) {
+            return null;
+        }
+        double qpx = q0.x - p0.x;
+        double qpz = q0.z - p0.z;
+        double t = (qpx * sz - qpz * sx) / denom;
+        double u = (qpx * rz - qpz * rx) / denom;
+        if (t < 0.02D || t > 0.98D || u < 0.02D || u > 0.98D) {
+            return null;
+        }
+        return new Vec3(p0.x + rx * t, p0.y + (p1.y - p0.y) * t, p0.z + rz * t);
+    }
+
     public static List<Junction> find(List<LineSegment> lines) {
         Map<NodeKey, List<RoadEnd>> ends = new LinkedHashMap<>();
 
