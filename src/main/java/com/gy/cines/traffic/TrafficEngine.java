@@ -947,10 +947,10 @@ final class TrafficEngine {
                 return false;
             }
 
-            double remaining = (1.0D - vehicle.t) * vehicle.lane.length();
+            // 车要走到停止线才允许开始拐：这样转弯弧的起点就是路口里那条走向箭头的起点
+            double mouth = mouthT(vehicle.lane);
 
-            // 红灯 / 需要停车时先老实停到停止线，等放行后再从停止线开始拐
-            if (remaining > TURN_APPROACH || signalStopT >= 0.0D) {
+            if (vehicle.t < mouth - 1.0E-6D || signalStopT >= 0.0D) {
                 return false;
             }
 
@@ -961,10 +961,7 @@ final class TrafficEngine {
             }
 
             Vec3 from = vehicle.lane.pointAt(vehicle.t);
-            double exitT = Math.min(
-                    TURN_EXIT_DISTANCE / Math.max(next.length(), 1.0E-3D),
-                    0.6D
-            );
+            double exitT = Math.min(mouthT(next), 0.8D);
             Vec3 to = next.pointAt(exitT);
             Vec3 in = vehicle.lane.directionAt(Math.min(0.999D, Math.max(0.0D, vehicle.t)));
             Vec3 out = next.directionAt(exitT);
@@ -984,12 +981,18 @@ final class TrafficEngine {
                 vehicle.route.removeFirst();
             }
 
-            double handle = Math.max(from.distanceTo(to) * 0.4D, 1.5D);
+            // 和路口里画的走向箭头用同一条弧：二次贝塞尔，控制点是两条车道中心线的交点。
+            // 二次曲线转成等价三次曲线，后面的“按距离推进 / 取切线”都还能复用。
+            Vec3 control = lineIntersection(from, in, to, out.scale(-1.0D));
+
+            if (control == null) {
+                control = from.add(to).scale(0.5D);
+            }
 
             vehicle.turnFrom = from;
             vehicle.turnTo = to;
-            vehicle.turnControl1 = from.add(in.scale(handle));
-            vehicle.turnControl2 = to.subtract(out.scale(handle));
+            vehicle.turnControl1 = from.add(control.subtract(from).scale(2.0D / 3.0D));
+            vehicle.turnControl2 = to.add(control.subtract(to).scale(2.0D / 3.0D));
             vehicle.turnElapsed = 0.0D;
             vehicle.turnNext = next;
             vehicle.turnSharp = in.dot(out) <= 0.4D;
@@ -1015,6 +1018,32 @@ final class TrafficEngine {
             return true;
         }
 
+        /** 停止线在车道上的位置（0..1）：距节点 stopDistance 格 */
+        private static double mouthT(TrafficNetwork.Lane lane) {
+            double length = Math.max(lane.length(), 1.0E-3D);
+            double t = 1.0D - lane.line().stopDistance() / length;
+
+            return Math.min(0.95D, Math.max(0.02D, t));
+        }
+
+        /** 两条水平直线（点 + 方向）的交点；平行时返回 null */
+        private static Vec3 lineIntersection(Vec3 p1, Vec3 d1, Vec3 p2, Vec3 d2) {
+            double denominator = d1.x * d2.z - d1.z * d2.x;
+
+            if (Math.abs(denominator) < 1.0E-6D) {
+                return null;
+            }
+
+            double ex = p2.x - p1.x;
+            double ez = p2.z - p1.z;
+            double t = (ex * d2.z - ez * d2.x) / denominator;
+
+            return new Vec3(
+                    p1.x + d1.x * t,
+                    (p1.y + p2.y) / 2.0D,
+                    p1.z + d1.z * t
+            );
+        }
         /**
          * 看下一条车道是什么，但不改动任何状态（不消耗路线）。
          *
