@@ -1205,7 +1205,7 @@ public final class CinesWorldRenderer {
 
             if (ClientDisplaySettings.showVehicleDebug()) {
                 String reason = TrafficVehicle.reasonLabel(vehicle.reason());
-                String links = vehicle.linkCount() >= -1 ? " L=" + vehicle.linkCount() : "";
+                String links = vehicle.linkCount() >= -4 ? " L=" + vehicle.linkCount() : "";
                 String text = String.format("v=%.1f %s%s", vehicle.speed(), reason, links);
 
                 vehicleDebugLabels.add(new VehicleDebugLabel(
