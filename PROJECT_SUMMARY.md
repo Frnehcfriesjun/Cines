@@ -397,6 +397,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 ## 8. 近期提交
 
 ```
+6f6cdfe 车辆跟随光照、让行路口内车体、直行>左转>右转优先级
 044acc9 交叉路口可拆分为节点：交叉点断开成两段、两侧停止线分别配置、路口数据随节点迁移、寻路恢复
 d93b00f 车道→车道走向矩阵 + 逐车道停止线：走向配置界面、Junction.laneLinks 存档与同步、停止线按车道分段、弯道车道长度吸附停止线
 28644d8 停止线错位修复：端点重合时按来向自身道路退距离、退化时退到路口外侧、StopMarkTest 回归
