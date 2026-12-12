@@ -444,7 +444,9 @@ public final class CinesWorldRenderer {
 
             poseStack.pushPose();
             poseStack.translate(label.position().x, label.position().y, label.position().z);
-            poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-cameraYaw));
+            // 用相机的完整朝向做 billboard：只绕 Y 转的话，视线压低 / 抬高时字会被压扁，
+            // 而且转过 90° 后四边形背面朝外，会被剔掉一半（看起来就是“一侧亮、一侧黑”）。
+            poseStack.mulPose(minecraft.gameRenderer.getMainCamera().rotation());
             poseStack.scale(-0.04F, -0.04F, 0.04F);
 
             Matrix4f labelMatrix = poseStack.last().pose();
@@ -497,7 +499,9 @@ public final class CinesWorldRenderer {
                     poi.position().y + POI_ICON_HEIGHT + 0.55D,
                     poi.position().z
             );
-            poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-cameraYaw));
+            // 用相机的完整朝向做 billboard：只绕 Y 转的话，视线压低 / 抬高时字会被压扁，
+            // 而且转过 90° 后四边形背面朝外，会被剔掉一半（看起来就是“一侧亮、一侧黑”）。
+            poseStack.mulPose(minecraft.gameRenderer.getMainCamera().rotation());
             poseStack.scale(-0.04F, -0.04F, 0.04F);
 
             Matrix4f labelMatrix = poseStack.last().pose();
