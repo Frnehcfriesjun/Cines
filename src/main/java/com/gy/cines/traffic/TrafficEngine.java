@@ -1322,7 +1322,7 @@ final class TrafficEngine {
 
                 // 当前车道根本没有通向这条出口的走向：趁离路口还远，提前换到相邻的、
                 // 有这条走向的车道（相当于司机提前并到左转/右转道），而不是到了路口硬拐。
-                if (vehicle.debugLinks == -5) {
+                if (!vehicle.debugExitAllowed) {
                     moveToLinkedApproachLane(vehicle, next, in);
                 }
             } finally {
@@ -1365,9 +1365,10 @@ final class TrafficEngine {
                     continue;
                 }
 
+                vehicle.debugExitAllowed = false;
                 constrainJunctionLane(vehicle, target, next, in, false);
 
-                if (vehicle.debugLinks > 0) {
+                if (vehicle.debugExitAllowed) {
                     switchLane(vehicle, current, target);
 
                     return;
@@ -1537,6 +1538,19 @@ final class TrafficEngine {
             if (fromArm < 0 || toArm < 0 || fromArm == toArm) {
                 return next;
             }
+
+            // 记住“这条进口车道到底能不能到这个出口来向”。
+            // 只判断“有没有任何一条走向”是不够的：有走向不代表能去这辆车要去的那个方向。
+            boolean exitAllowed = false;
+
+            for (int lane = 0; lane < LineSegment.MAX_LANES_PER_DIRECTION; lane++) {
+                if (data.isLinkAllowed(fromArm, fromLane, toArm, lane)) {
+                    exitAllowed = true;
+                    break;
+                }
+            }
+
+            vehicle.debugExitAllowed = exitAllowed;
 
             if (data.isLinkAllowed(fromArm, fromLane, toArm, next.laneIndex())) {
                 return next;
@@ -2655,6 +2669,8 @@ final class TrafficEngine {
         private int debugReason;
         /** 调试用：过路口时找到的走向表条数（-2 还没过路口，-1 没找到路口，0 没有走向表） */
         private int debugLinks = -2;
+        /** 这条进口车道画出来的走向里，有没有一条能到这个出口来向 */
+        private boolean debugExitAllowed = true;
         /** 正在做“提前约束”时不要再递归进去 */
         private boolean inConstrain;
 
