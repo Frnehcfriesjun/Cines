@@ -1233,6 +1233,10 @@ final class TrafficEngine {
             // 用“这条车道属于哪条路”来认来向，而不是用节点坐标去凑。
             // 立交 / 斜交路口的节点和路口中心经常差出好几格，按坐标找会直接找不到路口，
             // 表现就是“画了走向箭头但车不遵守”。
+            if (vehicle.turnNext != null) {
+                return next;
+            }
+
             RoadJunctions.Junction shape = null;
             int fromArm = -1;
 
@@ -1315,6 +1319,15 @@ final class TrafficEngine {
                 return next;
             }
 
+            // 用“车实际所在的车道”作进口车道。之前用 route 头（current.laneIndex()），
+            // 路线在路口附近被改写时会和车所在车道错开一拍，表现就是 L 在两条车道之间反复跳。
+            int fromLane = current.laneIndex();
+
+            if (vehicle.lane != null && vehicle.lane.line() == current.line()
+                    && vehicle.lane.forward() == current.forward()) {
+                fromLane = vehicle.lane.laneIndex();
+            }
+
             int matching = 0;
 
             for (String link : data.laneLinks()) {
@@ -1332,7 +1345,7 @@ final class TrafficEngine {
 
                 try {
                     if (Integer.parseInt(from[0]) == fromArm
-                            && Integer.parseInt(from[1]) == current.laneIndex()) {
+                            && Integer.parseInt(from[1]) == fromLane) {
                         matching++;
                     }
                 } catch (NumberFormatException ignored) {
@@ -1348,7 +1361,7 @@ final class TrafficEngine {
                 return next;
             }
 
-            if (data.isLinkAllowed(fromArm, current.laneIndex(), toArm, next.laneIndex())) {
+            if (data.isLinkAllowed(fromArm, fromLane, toArm, next.laneIndex())) {
                 return next;
             }
 
@@ -1391,7 +1404,7 @@ final class TrafficEngine {
             double bestDistance = Double.MAX_VALUE;
 
             for (int lane = 0; lane < LineSegment.MAX_LANES_PER_DIRECTION; lane++) {
-                if (!data.isLinkAllowed(fromArm, current.laneIndex(), toArm, lane)) {
+                if (!data.isLinkAllowed(fromArm, fromLane, toArm, lane)) {
                     continue;
                 }
 
