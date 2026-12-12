@@ -1323,7 +1323,7 @@ final class TrafficEngine {
                 return next;
             }
 
-            if (data.isLinkAllowed(fromArm, current.laneIndex(), toArm, next.laneIndex())) {
+            if (linkAllowed(data, shape, current, fromArm, toArm, next.laneIndex())) {
                 return next;
             }
 
@@ -1338,7 +1338,7 @@ final class TrafficEngine {
             double bestDistance = Double.MAX_VALUE;
 
             for (int lane = 0; lane < LineSegment.MAX_LANES_PER_DIRECTION; lane++) {
-                if (!data.isLinkAllowed(fromArm, current.laneIndex(), toArm, lane)) {
+                if (!linkAllowed(data, shape, current, fromArm, toArm, lane)) {
                     continue;
                 }
 
@@ -1378,6 +1378,34 @@ final class TrafficEngine {
          * 当前车道不允许去原来那条路时的兜底：从画了走向的出口里挑一个“方向最接近原目标”的路，
          * 再在那条路上找一条允许对应走向的出口车道。找不到就返回 null，保持原样不卡死车。
          */
+        /**
+         * 走向表里的“进口车道号”是画箭头时按路面几何编号的；车辆这边车道号是按行驶方向编号的，
+         * 两者在“驶入路口”的那一侧可能正好相反。这里两种编号都试，避免因为编号镜像导致
+         * “画了却不生效”。
+         */
+        private boolean linkAllowed(
+                com.gy.cines.data.Junction data,
+                RoadJunctions.Junction shape,
+                TrafficNetwork.Lane current,
+                int fromArm,
+                int toArm,
+                int toLane
+        ) {
+            int lanes = Math.max(1, current.line().lanesPerDirection());
+            int lane = current.laneIndex();
+            int mirrored = lanes - 1 - lane;
+
+            if (data.isLinkAllowed(fromArm, lane, toArm, toLane)) {
+                return true;
+            }
+
+            if (mirrored != lane && data.isLinkAllowed(fromArm, mirrored, toArm, toLane)) {
+                return true;
+            }
+
+            return false;
+        }
+
         private TrafficNetwork.Lane rerouteAllowedArm(
                 Vehicle vehicle,
                 RoadJunctions.Junction shape,
@@ -1398,7 +1426,7 @@ final class TrafficEngine {
                 boolean allowed = false;
 
                 for (int lane = 0; lane < LineSegment.MAX_LANES_PER_DIRECTION && !allowed; lane++) {
-                    allowed = data.isLinkAllowed(fromArm, current.laneIndex(), arm, lane);
+                    allowed = linkAllowed(data, shape, current, fromArm, arm, lane);
                 }
 
                 if (!allowed) {
@@ -1429,7 +1457,7 @@ final class TrafficEngine {
                     continue;
                 }
 
-                if (!data.isLinkAllowed(fromArm, current.laneIndex(), bestArm, lane.laneIndex())) {
+                if (!linkAllowed(data, shape, current, fromArm, bestArm, lane.laneIndex())) {
                     continue;
                 }
 
