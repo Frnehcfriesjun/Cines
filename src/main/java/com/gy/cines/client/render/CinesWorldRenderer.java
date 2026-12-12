@@ -1464,7 +1464,7 @@ public final class CinesWorldRenderer {
         return best;
     }
 
-    private record StopMark(Vec3 point, Vec3 tangent) {
+    record StopMark(Vec3 point, Vec3 tangent) {
     }
 
     private static List<JunctionShape> cachedJunctionShapes = List.of();
@@ -1506,7 +1506,9 @@ public final class CinesWorldRenderer {
             for (int index = 0; index < node.arms().size(); index++) {
                 com.gy.cines.data.RoadJunctions.Arm arm = node.arms().get(index);
                 Vec3 direction = arm.outward();
-                StopMark stop = stopMark(node.position(), direction, lines, arm.stopDistance());
+                StopMark stop = stopMark(
+                        node.position(), direction, arm.sources(), lines, arm.stopDistance()
+                );
 
                 arms.add(new ArmMark(
                         index,
@@ -1565,10 +1567,40 @@ public final class CinesWorldRenderer {
      *
      * 找不到合适的路时退化成“沿来向往回退”，保证停止线总能画出来。
      */
-    private static StopMark stopMark(
+    static StopMark stopMark(
             Vec3 node,
             Vec3 outward,
-            List<LineSegment> lines,
+            List<LineSegment> primary,
+            List<LineSegment> fallback,
+            double distance
+    ) {
+        StopMark mark = searchStopMark(node, outward, primary, distance);
+
+        if (mark == null && fallback != primary) {
+            mark = searchStopMark(node, outward, fallback, distance);
+        }
+
+        if (mark != null && mark.point().distanceToSqr(node) > 0.01D) {
+            return mark;
+        }
+
+        // 连一条贴合的路都找不到时，只能沿来向直接退：退到路口外侧（+），不是内侧
+        return new StopMark(
+                node.add(outward.scale(distance)).add(0.0D, SURFACE_OFFSET + 0.006D, 0.0D),
+                perpendicular(outward)
+        );
+    }
+
+    /**
+     * 在给定的道路里找“离节点最近、方向贴合来向”的那一条，然后沿它退 distance。
+     *
+     * <p>退的方向先看节点落在路的哪一端（起点端只能朝路内 +，终点端只能朝路内 −），
+     * 只有节点落在路中间时才用切向与来向的点乘判断；这样 pass-through 的来向不会被退到对面。</p>
+     */
+    private static StopMark searchStopMark(
+            Vec3 node,
+            Vec3 outward,
+            List<LineSegment> candidates,
             double distance
     ) {
         LineSegment bestLine = null;
@@ -1576,7 +1608,7 @@ public final class CinesWorldRenderer {
         int bestSign = 1;
         double bestCost = Double.MAX_VALUE;
 
-        for (LineSegment line : lines) {
+        for (LineSegment line : candidates) {
             double length = line.length();
 
             if (length < 0.2D) {
@@ -1601,21 +1633,63 @@ public final class CinesWorldRenderer {
                     continue;
                 }
 
+                // 节点落在路的端点上时只能朝路内退；落在路中间时朝来向退。
+                // 不能看“离节点更远”：两头都会更远，pass-through 的来向会被退到对面去。
+                int sign;
+
+                if (t <= 1.0E-6D) {
+                    sign = 1;
+                } else if (t >= 1.0D - 1.0E-6D) {
+                    sign = -1;
+                } else {
+                    sign = dot > 0.0D ? 1 : -1;
+                }
+
                 bestCost = cost;
                 bestLine = line;
                 bestT = t;
-                bestSign = dot > 0.0D ? 1 : -1;
+                bestSign = sign;
             }
         }
 
         if (bestLine == null) {
-            return new StopMark(
-                    node.subtract(outward.scale(distance)).add(0.0D, SURFACE_OFFSET + 0.006D, 0.0D),
-                    perpendicular(outward)
-            );
+            return null;
         }
 
-        return walkBack(bestLine, bestT, bestSign, distance);
+        // 采样点只在 0.25 格一个，最近点要再细分一下，否则停止线会整体偏移十几厘米
+        double step = 1.0D / Math.max(8, (int) Math.ceil(bestLine.length() / 0.25D));
+        double refined = refineT(bestLine, node, bestT, step);
+        Vec3 refinedTangent = tangentAt(bestLine, refined);
+        int refinedSign;
+
+        if (refined <= 1.0E-6D) {
+            refinedSign = 1;
+        } else if (refined >= 1.0D - 1.0E-6D) {
+            refinedSign = -1;
+        } else {
+            refinedSign = refinedTangent.dot(outward) > 0.0D ? 1 : -1;
+        }
+
+        return walkBack(bestLine, refined, refinedSign, distance);
+    }
+
+    /** 在 t 附近做三分搜索，找离节点最近的精确参数 */
+    private static double refineT(LineSegment line, Vec3 node, double t, double step) {
+        double low = Math.max(0.0D, t - step);
+        double high = Math.min(1.0D, t + step);
+
+        for (int i = 0; i < 24; i++) {
+            double a = low + (high - low) / 3.0D;
+            double b = high - (high - low) / 3.0D;
+
+            if (line.pointAt(a).distanceToSqr(node) < line.pointAt(b).distanceToSqr(node)) {
+                high = b;
+            } else {
+                low = a;
+            }
+        }
+
+        return (low + high) * 0.5D;
     }
 
     private static StopMark walkBack(LineSegment line, double startT, int sign, double distance) {

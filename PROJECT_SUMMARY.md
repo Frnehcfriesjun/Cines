@@ -285,11 +285,12 @@ JAVA_HOME=/tmp/jdk sh ./gradlew runServer
 - `LaneChangeWidthTest`：7 项：7 格宽车道在 7 格 / 2 格间距下能变道、30 格间距不能；2 格宽车道在 3 格间距能、4 格不能；单向道路只有正向边；
 - `ArrowStyleTest`：10 项：深色路面白箭头、浅色路面黑箭头，以及路面颜色带透明度时箭头仍为不透明色；
 - `TrafficNetworkTest`：19 项：双向道路拆成两条方向相反、各偏半幅的单向车道，单向道路居中；最短路按道路顺序给出车道、单向不能倒着走；每方向 3 条车道时一共 6 条、偏移 ±1/±3/±5，单向 2 条车道居中排开。
-- `TrafficEngineTest`：16 组用例（含逐车循环断言，实测 1420 项）：没有 POI 就没有车、居民从住宅开车且贴着路面、单向不逆行、双向靠右、红灯停车、停止线距离可配置、直角弯减速、能开到目的地、到办公楼后开回家、停进 POI 的车不渲染而计入人数、早晚高峰 / 夜间车流差异、密度 / 开关控制、道路限速（3 / 20 格每秒）、每侧 8 条车道生成 17 条、多车道会换道超车（关闭可变道则不会）、排队时同车道中心距 ≥ 3 格（不穿模）、空世界、删路后车消失；
+- `TrafficEngineTest`：16 组用例（含逐车循环断言，实测 1412 项）：没有 POI 就没有车、居民从住宅开车且贴着路面、单向不逆行、双向靠右、红灯停车、停止线距离可配置、直角弯减速、能开到目的地、到办公楼后开回家、停进 POI 的车不渲染而计入人数、早晚高峰 / 夜间车流差异、密度 / 开关控制、道路限速（3 / 20 格每秒）、每侧 8 条车道生成 17 条、多车道会换道超车（关闭可变道则不会）、排队时同车道中心距 ≥ 3 格（不穿模）、空世界、删路后车消失；
 - `TrafficSignalsTest`：19 项：只有 3 条以上道路交汇才有灯（T 字 3 个、十字 4 个）、普通路段没有灯、对向同时同色、垂直方向不同时绿、一轮里红黄绿都会出现且结果确定；每个路口自己的配置（3 秒绿 / 1 秒黄）、相位偏移 1 秒、两组相位互换、停止线距离（存在路上）、越界参数被拒绝。
 - `SignalPersistenceTest`：20 项：路口 key 稳定（厘米量化）、路口数据 + 红绿灯存盘 / 读盘字段不丢、再存再读仍然一致，以及老 `signals` 列表升级成路口记录。
 - `JunctionLinksTest`：19 项：没有走向表时所有车道组合都允许、配置后只放行表里的组合、非法 / 重复 / 超量项被清洗、`laneLinks` 写进 NBT 再读回来不丢、`JunctionSyncPayload` 编解码往返不丢走向表。
 - `RoadJunctionsTest`：9 项：单条直路没有路口、丁字路口（横路从节点穿过）1 个路口 3 个来向、两条长线交叉 1 个路口 4 个来向、普通拐弯不算路口、分段直路 + 支路只算 1 个路口 3 个来向。
+- `StopMarkTest`（`client/render`）：32 项：四面十字、四条路都从中心朝外、共线道路（端点切向与来向对齐）、pass-through 两侧来向、`stopDistance=4` 时跟随、退化时不再落回路口中心——覆盖“节点重合时停止线选错路 / 退错方向”的回归。
 
 运行方式：
 
@@ -300,7 +301,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 /tmp/jdk/bin/java -cp "$CP:build/pathtest/out" RoadJunctionsTest
 ```
 
-当前状态：`compileJava` / `build` 通过（产物 `build/libs/cines-1.0.0.jar`）；`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficNetworkTest` 19 项、`TrafficEngineTest` 1420 项、`TrafficSignalsTest` 19 项、`SignalPersistenceTest` 20 项、`RoadJunctionsTest` 9 项、`JunctionLinksTest` 19 项全部通过；中英文 lang JSON 校验通过。
+当前状态：`compileJava` / `build` 通过（产物 `build/libs/cines-1.0.0.jar`）；`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficNetworkTest` 19 项、`TrafficEngineTest` 1412 项、`TrafficSignalsTest` 19 项、`SignalPersistenceTest` 20 项、`RoadJunctionsTest` 9 项、`JunctionLinksTest` 19 项、`StopMarkTest` 32 项全部通过；中英文 lang JSON 校验通过。
 
 ### 本机实测（2026-12-06）
 
@@ -337,6 +338,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 - 标线：路面依然完全不填充，边线与车道点线都是白色细线；点线缩到 0.35 / 0.45，远看更像虚线点阵。
 - 路口：白框改成“各来向停止线 + 车道总宽”的凸包；同一来向上的并行车道（批量建路）宽度**相加**（`RoadJunctions.addArm`），所以白框边等于“车道宽 × 车道数”，不同宽度的路衔接处不再错位；在丁字路口上新建支路后，边框与走向标同帧更新（`junctionShapes` 每帧按道路签名重建）。
 - 走向标：每条进口车道一条弧线，只连它能到的出口车道，不画掉头；弧线用贝塞尔 + 逐段四边形描边，箭头落在出口停止线前 0.1 格。
+- 停止线错位修复：`stopMark` 以前在**所有**道路里挑“离节点最近”的线，路口处多条路端点重合时可能选中别的路——端点切向恰好与来向对齐就会被判成同向、`walkBack` 立刻越界返回节点本身，于是停止线塌在路口中心且朝向错误；现在先用该来向自己的 `sources`（同一条路的并行车道），退的方向按“从线的哪一端走”判断（起点端 +、终点端 −），采样后再三分搜索细化到最近点，仍找不到才退到节点外侧 `stopDistance` 处，绝不落回中心。
 - 停止线：距离改由每条路自己的 `stopDistance` 决定，道路属性面板可直接改（0.5~12 格）；斑马线移到停止线外侧，不再压在路口里。
 - 界面：四个面板都套了 `EditorGui.fitToScreen`，把窗口缩小后按钮不会再被裁掉。
 - 截图：工作区 `v4.png`（丁字路口边框 + 走向标）、`v5.png`、`v6.png`（点线 / 停止线 / 人行道）。
