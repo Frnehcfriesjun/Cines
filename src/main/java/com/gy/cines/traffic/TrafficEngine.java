@@ -52,8 +52,14 @@ final class TrafficEngine {
     static final double MIN_GAP = 3.6D;
 
     /** 加速度 / 减速度（格 / 秒²） */
-    static final double MAX_ACCEL = 4.0D;
-    static final double MAX_DECEL = 10.0D;
+    static final double MAX_ACCEL = 2.8D;
+    static final double MAX_DECEL = 6.0D;
+
+    /** 路口让行：看向导车多久到路口，提前这么长时间开始放慢 */
+    static final double YIELD_LOOKAHEAD_SECONDS = 1.8D;
+
+    /** 让行时再留出的安全余量（秒） */
+    static final double YIELD_MARGIN_SECONDS = 1.2D;
 
     /** 路口占用判定半径（格） */
     static final double BLOCK_RADIUS = 2.5D;
@@ -833,6 +839,9 @@ final class TrafficEngine {
             if (gap < FOLLOW_DISTANCE) {
                 desired = Math.min(desired, Math.max(0.0D, (gap - MIN_GAP) * 2.5D));
             }
+
+            // 路口让行要提前：按“谁先到路口”来配速，而不是等对方进圈再急刹
+            desired = Math.min(desired, yieldPace(vehicle));
 
             if (vehicle.t > 0.85D && nodeBlocked(vehicle)) {
                 desired = 0.0D;
@@ -2076,6 +2085,70 @@ final class TrafficEngine {
          *
          * 只有 ID 较大的一方让行：两辆车同时到路口时不会互相等死。
          */
+        /** 以当前速度到路口的预计时间（秒）；越慢估得越保守 */
+        private double etaToNode(Vehicle vehicle, Vec3 node) {
+            double distance = 0.0D;
+
+            if (vehicle.turnNext != null) {
+                distance = Math.max(0.0D, vehicle.turnLength * (1.0D - vehicle.turnElapsed));
+            } else {
+                distance = Math.max(0.0D, (1.0D - vehicle.t) * vehicle.lane.length());
+            }
+
+            return distance / Math.max(vehicle.speed, 0.8D);
+        }
+
+        /**
+         * 按“谁先到路口”给目标速度封顶：如果有一辆优先车会在很短时间内进路口，
+         * 自己就提前放慢，让两辆车在时间上错开，而不是最后一步踩死刹车。
+         */
+        private double yieldPace(Vehicle vehicle) {
+            Vec3 node = network.node(vehicle.lane.to());
+            double myDistance = (1.0D - vehicle.t) * vehicle.lane.length();
+
+            if (vehicle.turnNext != null) {
+                myDistance = Math.max(0.0D, vehicle.turnLength * (1.0D - vehicle.turnElapsed));
+            }
+
+            // 还没接近路口就不管
+            if (myDistance > YIELD_LOOKAHEAD_SECONDS * Math.max(vehicle.speed, 1.0D) + 12.0D) {
+                return Double.MAX_VALUE;
+            }
+
+            double myEta = myDistance / Math.max(vehicle.speed, 0.8D);
+            double otherEta = Double.MAX_VALUE;
+
+            for (Vehicle other : vehicles) {
+                if (other == vehicle
+                        || other.parkedPoi != null
+                        || other.pauseSteps > 0
+                        || other.lane.line().id().equals(vehicle.lane.line().id())) {
+                    continue;
+                }
+
+                if (other.id.compareTo(vehicle.id) > 0) {
+                    continue;
+                }
+
+                if (!network.node(other.lane.to()).equals(node)) {
+                    continue;
+                }
+
+                otherEta = Math.min(otherEta, etaToNode(other, node));
+            }
+
+            if (otherEta > YIELD_LOOKAHEAD_SECONDS) {
+                return Double.MAX_VALUE;
+            }
+
+            // 对方比我先到（或者差不多同时到）就让：压到“对方过完我再到”的速度
+            if (otherEta > myEta + YIELD_MARGIN_SECONDS) {
+                return Double.MAX_VALUE;
+            }
+
+            return Math.max(0.6D, myDistance / Math.max(0.6D, otherEta + YIELD_MARGIN_SECONDS));
+        }
+
         private boolean nodeBlocked(Vehicle vehicle) {
             // 用真实的节点位置，不是车道偏移后的停车点
             Vec3 node = network.node(vehicle.lane.to());
