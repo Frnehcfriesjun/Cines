@@ -31,6 +31,10 @@
   "cines.edit.rejected.too_many_segments": "Too many road segments in one placement",
 
   "cines.gui.settings.title": "Editor Settings",
+  "cines.gui.settings.group_road": "New Road Defaults",
+  "cines.gui.settings.group_display": "Display",
+  "cines.gui.settings.lanes_per_direction": "Lanes per Direction",
+  "cines.gui.settings.lane_gap": "Batch Gap (blocks)",
   "cines.gui.settings.lanes": "Lanes per side",
   "cines.gui.settings.centerline": "Center line",
   "cines.gui.settings.road_mode": "Curved roads",

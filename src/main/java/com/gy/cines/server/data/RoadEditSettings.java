@@ -24,6 +24,8 @@ public final class RoadEditSettings {
     private static final String CENTER_LINE_KEY = "cines.default_center_line";
     private static final String ONE_WAY_KEY = "cines.default_one_way";
     private static final String LANE_CHANGE_KEY = "cines.default_lane_change";
+    private static final String LANES_PER_DIRECTION_KEY = "cines.default_lanes_per_direction";
+    private static final String LANE_GAP_KEY = "cines.default_lane_gap";
 
     private RoadEditSettings() {
     }
@@ -77,11 +79,29 @@ public final class RoadEditSettings {
                 || data.getBoolean(LANE_CHANGE_KEY);
     }
 
+    /** 单条道路每个方向几条车道；老存档没有时是 1 */
+    public static int getLanesPerDirection(Player player) {
+        CompoundTag data = player.getPersistentData();
+
+        return data.contains(LANES_PER_DIRECTION_KEY)
+                ? data.getInt(LANES_PER_DIRECTION_KEY)
+                : 1;
+    }
+
+    /** 批量放置时相邻道路之间的空隙（格）；老存档默认 0，也就是紧贴 */
+    public static float getLaneGap(Player player) {
+        CompoundTag data = player.getPersistentData();
+
+        return data.contains(LANE_GAP_KEY) ? data.getFloat(LANE_GAP_KEY) : 0.0F;
+    }
+
     public static void set(
             Player player,
             float width,
             int color,
             int lanesPerSide,
+            int lanesPerDirection,
+            float laneGap,
             boolean centerLine,
             boolean oneWay,
             boolean laneChange
@@ -91,6 +111,8 @@ public final class RoadEditSettings {
         data.putFloat(WIDTH_KEY, width);
         data.putInt(COLOR_KEY, color);
         data.putInt(LANES_KEY, lanesPerSide);
+        data.putInt(LANES_PER_DIRECTION_KEY, lanesPerDirection);
+        data.putFloat(LANE_GAP_KEY, laneGap);
         data.putBoolean(CENTER_LINE_KEY, centerLine);
         data.putBoolean(ONE_WAY_KEY, oneWay);
         data.putBoolean(LANE_CHANGE_KEY, laneChange);

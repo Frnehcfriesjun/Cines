@@ -21,6 +21,10 @@ public final class ClientEditDefaults {
     private static boolean centerLine = RoadUtil.DEFAULT_INCLUDE_CENTER_LINE;
     private static boolean oneWay = LineSegment.DEFAULT_DIRECTION == LineSegment.Direction.ONE_WAY;
     private static boolean laneChange = LineSegment.DEFAULT_LANE_CHANGE;
+    /** 单条道路每个方向几条车道：一条路自己就有多条，不靠批量复制 */
+    private static int lanesPerDirection = 1;
+    /** 批量放置时相邻两条道路之间的空隙（格） */
+    private static float laneGap = 0.0F;
 
     /**
      * 弯道往哪边拐：true = 行进方向的右手边。
@@ -61,6 +65,16 @@ public final class ClientEditDefaults {
         return laneChange;
     }
 
+    /** 单条道路每个方向几条车道 */
+    public static int getLanesPerDirection() {
+        return lanesPerDirection;
+    }
+
+    /** 批量放置时相邻两条道路之间的空隙（格） */
+    public static float getLaneGap() {
+        return laneGap;
+    }
+
     /** 新建弯道是否往右手边弯 */
     public static boolean isCurveRight() {
         return curveRight;
@@ -78,7 +92,10 @@ public final class ClientEditDefaults {
                         ? LineSegment.Direction.ONE_WAY
                         : LineSegment.Direction.TWO_WAY,
                 laneChange,
-                line.id()
+                line.id(),
+                line.speedLimit(),
+                lanesPerDirection,
+                line.stopDistance()
         );
     }
 
@@ -106,7 +123,9 @@ public final class ClientEditDefaults {
             int newLanesPerSide,
             boolean newCenterLine,
             boolean newOneWay,
-            boolean newLaneChange
+            boolean newLaneChange,
+            int newLanesPerDirection,
+            float newLaneGap
     ) {
         width = newWidth;
         color = newColor;
@@ -114,6 +133,8 @@ public final class ClientEditDefaults {
         centerLine = newCenterLine;
         oneWay = newOneWay;
         laneChange = newLaneChange;
+        lanesPerDirection = newLanesPerDirection;
+        laneGap = newLaneGap;
     }
 
     public static void reset() {
@@ -123,5 +144,7 @@ public final class ClientEditDefaults {
         centerLine = RoadUtil.DEFAULT_INCLUDE_CENTER_LINE;
         oneWay = LineSegment.DEFAULT_DIRECTION == LineSegment.Direction.ONE_WAY;
         laneChange = LineSegment.DEFAULT_LANE_CHANGE;
+        lanesPerDirection = 1;
+        laneGap = 0.0F;
     }
 }

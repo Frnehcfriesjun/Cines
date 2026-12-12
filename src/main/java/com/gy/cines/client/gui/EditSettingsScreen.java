@@ -13,21 +13,30 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
 /**
- * 编辑器设置界面：调整 “新建道路的默认宽度 / 颜色”、“批量车道每侧几条”
- * 以及 “要不要中间那条”（关掉就是偶数车道）。
+ * 编辑器设置界面（右半屏，双列）：
  *
- * 手持道路管理器按 G 打开（见 ClientKeyMappings）。
+ * <p>左列 = 新建道路的默认值：宽度、颜色、每侧车道数、每方向车道数、批量间距、
+ * 中间线、单向 / 双向、是否可变道。</p>
  *
- * 数据流：点保存 -> 发给服务端 -> 服务端夹到合法范围并保存 -> 回传 ->
- * ClientEditDefaults 更新。界面显示的值永远等于服务端实际会用的值。
- * 车道数也走同一条路，所以进游戏 / 重登之后还是上次设置的那个数。
+ * <p>右列 = 客户端显示开关：道路、道路附属物、车辆、道路模式、车辆轨迹。</p>
+ *
+ * <p>手持道路管理器按 G 打开（见 ClientKeyMappings）。</p>
+ *
+ * <p>数据流：点保存 -> 发给服务端 -> 服务端夹到合法范围并保存 -> 回传 ->
+ * ClientEditDefaults 更新。界面显示的值永远等于服务端实际会用的值。</p>
  */
 public final class EditSettingsScreen {
 
-    private static final int PANEL_WIDTH = 200;
-    private static final int PANEL_HEIGHT = 278;
-    private static final int LABEL_WIDTH = 46;
-    private static final int FIELD_WIDTH = 90;
+    private static final int PANEL_WIDTH = 416;
+    private static final int PANEL_HEIGHT = 252;
+
+    /** 左列（道路默认值）起点；右列再往右挪一栏 */
+    private static final int LEFT_X = 8;
+    private static final int RIGHT_X = 214;
+    private static final int LABEL_WIDTH = 96;
+    private static final int FIELD_WIDTH = 96;
+    private static final int ROW = EditorGui.ROW_HEIGHT;
+    private static final int STEP = 22;
 
     private EditSettingsScreen() {
     }
@@ -40,7 +49,7 @@ public final class EditSettingsScreen {
         }
 
         UIElement panelRoot = buildRoot();
-        EditorGui.fitToScreen(panelRoot, PANEL_WIDTH, PANEL_HEIGHT);
+        EditorGui.fitToScreenRight(panelRoot, PANEL_WIDTH, PANEL_HEIGHT);
 
         UI ui = UI.of(
                 panelRoot,
@@ -58,161 +67,206 @@ public final class EditSettingsScreen {
 
         root.addChild(EditorGui.at(
                 EditorGui.text("cines.gui.settings.title"),
-                8, 6, PANEL_WIDTH - 16, 12
+                8, 4, PANEL_WIDTH - 16, 14
         ));
 
-        // ----- 默认宽度 -----
+        // ================= 左列：新建道路默认值 =================
+        root.addChild(EditorGui.at(
+                EditorGui.text("cines.gui.settings.group_road"),
+                LEFT_X, 22, 196, ROW
+        ));
+
         TextField widthField = EditorGui.widthField(
                 String.valueOf(ClientEditDefaults.getWidth())
         );
-
+        int row = 42;
         root.addChild(EditorGui.at(
                 EditorGui.text("cines.gui.road.width"),
-                8, 30, LABEL_WIDTH, EditorGui.ROW_HEIGHT
+                LEFT_X, row, LABEL_WIDTH, ROW
         ));
         root.addChild(EditorGui.at(
                 widthField,
-                8 + LABEL_WIDTH, 28, FIELD_WIDTH, EditorGui.ROW_HEIGHT
+                LEFT_X + LABEL_WIDTH, row - 2, FIELD_WIDTH, ROW
         ));
 
-        // ----- 默认颜色 -----
         TextField colorField = EditorGui.field(
                 String.format("%08X", ClientEditDefaults.getColor())
         );
         colorField.setAnyString();
 
         UIElement preview = EditorGui.colorPreview(ClientEditDefaults.getColor());
-
         colorField.setTextResponder(raw -> EditorGui.setPreviewColor(
                 preview,
                 EditorGui.parseColor(raw, ClientEditDefaults.getColor())
         ));
 
+        row += STEP;
         root.addChild(EditorGui.at(
                 EditorGui.text("cines.gui.road.color"),
-                8, 50, LABEL_WIDTH, EditorGui.ROW_HEIGHT
+                LEFT_X, row, LABEL_WIDTH, ROW
         ));
         root.addChild(EditorGui.at(
                 colorField,
-                8 + LABEL_WIDTH, 48, FIELD_WIDTH, EditorGui.ROW_HEIGHT
+                LEFT_X + LABEL_WIDTH, row - 2, FIELD_WIDTH - 30, ROW
         ));
         root.addChild(EditorGui.at(
                 preview,
-                8 + LABEL_WIDTH + FIELD_WIDTH + 6, 48, 24, EditorGui.ROW_HEIGHT
+                LEFT_X + LABEL_WIDTH + FIELD_WIDTH - 24, row - 2, 24, ROW
         ));
 
-        // ----- 每侧车道数 -----
+        // 批量放置：每侧放几条
         TextField lanesField = EditorGui.field(
                 String.valueOf(ClientEditDefaults.getLanesPerSide())
         );
         lanesField.setAnyString();
 
+        row += STEP;
         root.addChild(EditorGui.at(
                 EditorGui.text("cines.gui.settings.lanes"),
-                8, 70, LABEL_WIDTH + 20, EditorGui.ROW_HEIGHT
+                LEFT_X, row, LABEL_WIDTH, ROW
         ));
         root.addChild(EditorGui.at(
                 lanesField,
-                8 + LABEL_WIDTH + 20, 68, FIELD_WIDTH - 20, EditorGui.ROW_HEIGHT
+                LEFT_X + LABEL_WIDTH, row - 2, FIELD_WIDTH, ROW
         ));
 
-        // ----- 中间线开关（关掉就是 2 × 每侧车道数，偶数车道） -----
-        boolean[] centerLine = {ClientEditDefaults.hasCenterLine()};
+        // 单条道路：每个方向几条车道
+        TextField lanesPerDirectionField = EditorGui.field(
+                String.valueOf(ClientEditDefaults.getLanesPerDirection())
+        );
+        lanesPerDirectionField.setAnyString();
 
+        row += STEP;
+        root.addChild(EditorGui.at(
+                EditorGui.text("cines.gui.settings.lanes_per_direction"),
+                LEFT_X, row, LABEL_WIDTH, ROW
+        ));
+        root.addChild(EditorGui.at(
+                lanesPerDirectionField,
+                LEFT_X + LABEL_WIDTH, row - 2, FIELD_WIDTH, ROW
+        ));
+
+        // 批量放置：相邻道路之间的空隙
+        TextField gapField = EditorGui.doubleField(
+                String.format("%.2f", ClientEditDefaults.getLaneGap()),
+                0.0D,
+                8.0D
+        );
+
+        row += STEP;
+        root.addChild(EditorGui.at(
+                EditorGui.text("cines.gui.settings.lane_gap"),
+                LEFT_X, row, LABEL_WIDTH, ROW
+        ));
+        root.addChild(EditorGui.at(
+                gapField,
+                LEFT_X + LABEL_WIDTH, row - 2, FIELD_WIDTH, ROW
+        ));
+
+        boolean[] centerLine = {ClientEditDefaults.hasCenterLine()};
+        row += STEP;
         root.addChild(EditorGui.at(
                 EditorGui.toggleButton(centerLine),
-                8, 90, 150, 16
+                LEFT_X, row, 196, 16
         ));
 
-        // ----- 默认行驶方向（单向 / 双向） -----
         boolean[] oneWay = {ClientEditDefaults.isOneWay()};
-
+        row += STEP;
         root.addChild(EditorGui.at(
                 EditorGui.directionButton(oneWay),
-                8, 110, 150, 16
+                LEFT_X, row, 196, 16
         ));
 
-        // ----- 默认是否可变道 -----
         boolean[] laneChange = {ClientEditDefaults.hasLaneChange()};
-
+        row += STEP;
         root.addChild(EditorGui.at(
                 EditorGui.toggleButton("cines.gui.road.lane_change", laneChange),
-                8, 130, 150, 16
+                LEFT_X, row, 196, 16
         ));
 
-        // ----- 显示开关（只影响客户端渲染，立刻生效） -----
-        boolean[] showRoads = {ClientDisplaySettings.showRoads()};
+        // ================= 右列：客户端显示开关 =================
+        root.addChild(EditorGui.at(
+                EditorGui.text("cines.gui.settings.group_display"),
+                RIGHT_X, 22, 196, ROW
+        ));
 
+        boolean[] showRoads = {ClientDisplaySettings.showRoads()};
+        int rightRow = 42;
         root.addChild(EditorGui.at(
                 EditorGui.toggleButton(
                         "cines.gui.settings.show_roads",
                         showRoads,
                         ClientDisplaySettings::setShowRoads
                 ),
-                8, 150, 150, 16
+                RIGHT_X, rightRow, 196, 16
         ));
 
-        // 道路附属物：红绿灯、停止线、人行道、路口箭头
         boolean[] showSignals = {ClientDisplaySettings.showSignals()};
-
+        rightRow += STEP;
         root.addChild(EditorGui.at(
                 EditorGui.toggleButton(
                         "cines.gui.settings.show_signals",
                         showSignals,
                         ClientDisplaySettings::setShowSignals
                 ),
-                8, 170, 150, 16
+                RIGHT_X, rightRow, 196, 16
         ));
 
         boolean[] showTraffic = {ClientDisplaySettings.showTraffic()};
-
+        rightRow += STEP;
         root.addChild(EditorGui.at(
                 EditorGui.toggleButton(
                         "cines.gui.settings.show_traffic",
                         showTraffic,
                         ClientDisplaySettings::setShowTraffic
                 ),
-                8, 190, 150, 16
+                RIGHT_X, rightRow, 196, 16
         ));
 
-        // ----- 道路模式：曲线 / 直线（只影响新建道路，立刻生效） -----
         boolean[] curved = {ClientDisplaySettings.curvedRoads()};
-
+        rightRow += STEP;
         root.addChild(EditorGui.at(
                 EditorGui.toggleButton(
                         "cines.gui.settings.road_mode",
                         curved,
                         ClientDisplaySettings::setCurvedRoads
                 ),
-                8, 210, 150, 16
+                RIGHT_X, rightRow, 196, 16
         ));
 
-        // ----- 调试：车辆行驶轨迹 -----
         boolean[] showPaths = {ClientDisplaySettings.showVehiclePaths()};
-
+        rightRow += STEP;
         root.addChild(EditorGui.at(
                 EditorGui.toggleButton(
                         "cines.gui.settings.show_paths",
                         showPaths,
                         ClientDisplaySettings::setShowVehiclePaths
                 ),
-                8, 230, 150, 16
+                RIGHT_X, rightRow, 196, 16
         ));
 
-        // ----- 按钮 -----
+        // ================= 底部按钮 =================
+        int buttonRow = PANEL_HEIGHT - 24;
+
         root.addChild(EditorGui.at(
                 EditorGui.button(
                         "cines.gui.road.save",
                         () -> save(
-                                widthField, colorField, lanesField,
-                                centerLine, oneWay, laneChange
+                                widthField,
+                                colorField,
+                                lanesField,
+                                lanesPerDirectionField,
+                                gapField,
+                                centerLine,
+                                oneWay,
+                                laneChange
                         )
                 ),
-                8, 252, 64, 16
+                LEFT_X, buttonRow, 96, 16
         ));
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.road.close", EditSettingsScreen::close),
-                78, 252, 64, 16
+                LEFT_X + 104, buttonRow, 96, 16
         ));
 
         return root;
@@ -222,6 +276,8 @@ public final class EditSettingsScreen {
             TextField widthField,
             TextField colorField,
             TextField lanesField,
+            TextField lanesPerDirectionField,
+            TextField gapField,
             boolean[] centerLine,
             boolean[] oneWay,
             boolean[] laneChange
@@ -242,15 +298,50 @@ public final class EditSettingsScreen {
                 ClientEditDefaults.getLanesPerSide()
         );
 
+        int lanesPerDirection = EditorGui.parseLanesPerDirection(
+                lanesPerDirectionField.getValue(),
+                ClientEditDefaults.getLanesPerDirection()
+        );
+
+        float laneGap = parseGap(gapField.getValue());
+
         // 本地先改，界面看起来立刻生效；服务端回传后会被覆盖成最终值
         ClientEditDefaults.update(
-                width, color, lanesPerSide, centerLine[0], oneWay[0], laneChange[0]
+                width,
+                color,
+                lanesPerSide,
+                centerLine[0],
+                oneWay[0],
+                laneChange[0],
+                lanesPerDirection,
+                laneGap
         );
         CinesClientRequests.saveDefaultEdit(
-                width, color, lanesPerSide, centerLine[0], oneWay[0], laneChange[0]
+                width,
+                color,
+                lanesPerSide,
+                centerLine[0],
+                oneWay[0],
+                laneChange[0],
+                lanesPerDirection,
+                laneGap
         );
 
         close();
+    }
+
+    private static float parseGap(String raw) {
+        try {
+            float value = Float.parseFloat(raw.trim());
+
+            if (!Float.isFinite(value)) {
+                return ClientEditDefaults.getLaneGap();
+            }
+
+            return Math.max(0.0F, Math.min(8.0F, value));
+        } catch (RuntimeException exception) {
+            return ClientEditDefaults.getLaneGap();
+        }
     }
 
     private static void close() {

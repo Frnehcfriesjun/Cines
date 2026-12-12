@@ -46,6 +46,8 @@ public final class ServerSyncHandler {
                 RoadEditSettings.getWidth(player),
                 RoadEditSettings.getColor(player),
                 RoadEditSettings.getLanesPerSide(player),
+                RoadEditSettings.getLanesPerDirection(player),
+                RoadEditSettings.getLaneGap(player),
                 RoadEditSettings.hasCenterLine(player),
                 RoadEditSettings.isOneWay(player),
                 RoadEditSettings.hasLaneChange(player)

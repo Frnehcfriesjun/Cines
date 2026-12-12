@@ -51,6 +51,23 @@ public final class EditorGui {
      * 这样把游戏窗口拉小 / GUI 缩放调大时界面也能完整看到，而不是被裁掉。
      */
     public static void fitToScreen(UIElement root, int width, int height) {
+        fitToScreen(root, width, height, 0.0F);
+    }
+
+    /**
+     * 把面板摆到屏幕右半边：面板中心从 50% 挪到 75% 处，
+     * 同时照旧在窗口太小时整体缩小。
+     */
+    public static void fitToScreenRight(UIElement root, int width, int height) {
+        Minecraft minecraft = Minecraft.getInstance();
+
+        int guiWidth = Math.max(64, minecraft.getWindow().getGuiScaledWidth());
+        fitToScreen(root, width, height, guiWidth * 0.25F);
+    }
+
+    public static void fitToScreen(
+            UIElement root, int width, int height, float shiftX
+    ) {
         Minecraft minecraft = Minecraft.getInstance();
 
         int availableWidth = Math.max(64, minecraft.getWindow().getGuiScaledWidth() - 8);
@@ -61,14 +78,15 @@ public final class EditorGui {
                 availableHeight / (double) height
         ));
 
-        if (scale >= 0.999F) {
+        float applied = scale;
+
+        if (scale >= 0.999F && shiftX == 0.0F) {
             return;
         }
 
-        float applied = scale;
-
         root.transform(transform -> transform
                 .pivot(width / 2.0F, height / 2.0F)
+                .translate(shiftX, 0.0F)
                 .scale(applied));
     }
 

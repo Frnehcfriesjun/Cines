@@ -83,10 +83,19 @@ public final class CinesClientRequests {
             int lanesPerSide,
             boolean centerLine,
             boolean oneWay,
-            boolean laneChange
+            boolean laneChange,
+            int lanesPerDirection,
+            float laneGap
     ) {
         return send(new EditDefaultsPayload(
-                width, color, lanesPerSide, centerLine, oneWay, laneChange
+                width,
+                color,
+                lanesPerSide,
+                lanesPerDirection,
+                laneGap,
+                centerLine,
+                oneWay,
+                laneChange
         ));
     }
 

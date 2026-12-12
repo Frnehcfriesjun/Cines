@@ -1,23 +1,23 @@
 package com.gy.cines.network.payload;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * 客户端 -> 服务端：保存 “新建道路的默认宽度、颜色、每侧车道数和是否带中间线”。
+ * 客户端 -> 服务端：保存 “新建道路的默认宽度、颜色、每侧车道数、每方向车道数、
+ * 批量间距和是否带中间线”。
  *
- * 为什么需要发包？因为道路是服务端创建的（服务端才有权威数据），
- * 服务端必须知道该用多大宽度、什么颜色，不能相信客户端在创建那一刻临时传的值。
- * 车道数是客户端算车道用的，但它也要像宽度 / 颜色一样跟着玩家存档保存，
- * 所以一起存到服务端，进游戏时再同步回来。
+ * <p>字段一多就不能再用 {@code StreamCodec.composite}（最多 6 个），这里手写编解码。
+ * 顺序必须和 {@link EditDefaultsSyncPayload} 以及服务端处理保持一致。</p>
  */
 public record EditDefaultsPayload(
         float width,
         int color,
         int lanesPerSide,
+        int lanesPerDirection,
+        float laneGap,
         boolean centerLine,
         boolean oneWay,
         boolean laneChange
@@ -29,14 +29,27 @@ public record EditDefaultsPayload(
             ));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, EditDefaultsPayload> STREAM_CODEC =
-            StreamCodec.composite(
-                    ByteBufCodecs.FLOAT, EditDefaultsPayload::width,
-                    ByteBufCodecs.INT, EditDefaultsPayload::color,
-                    ByteBufCodecs.INT, EditDefaultsPayload::lanesPerSide,
-                    ByteBufCodecs.BOOL, EditDefaultsPayload::centerLine,
-                    ByteBufCodecs.BOOL, EditDefaultsPayload::oneWay,
-                    ByteBufCodecs.BOOL, EditDefaultsPayload::laneChange,
-                    EditDefaultsPayload::new
+            StreamCodec.of(
+                    (buffer, value) -> {
+                        buffer.writeFloat(value.width());
+                        buffer.writeInt(value.color());
+                        buffer.writeInt(value.lanesPerSide());
+                        buffer.writeInt(value.lanesPerDirection());
+                        buffer.writeFloat(value.laneGap());
+                        buffer.writeBoolean(value.centerLine());
+                        buffer.writeBoolean(value.oneWay());
+                        buffer.writeBoolean(value.laneChange());
+                    },
+                    buffer -> new EditDefaultsPayload(
+                            buffer.readFloat(),
+                            buffer.readInt(),
+                            buffer.readInt(),
+                            buffer.readInt(),
+                            buffer.readFloat(),
+                            buffer.readBoolean(),
+                            buffer.readBoolean(),
+                            buffer.readBoolean()
+                    )
             );
 
     @Override

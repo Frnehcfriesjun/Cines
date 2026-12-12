@@ -52,7 +52,10 @@ public final class BatchRoadPlacement {
      * 变道距离（两条路半宽之和 + 余量）刚好覆盖，宽车道也能正常变道。
      */
     public static double laneSpacing() {
-        return Math.max(MIN_LANE_SPACING, ClientEditDefaults.getWidth());
+        return Math.max(
+                MIN_LANE_SPACING,
+                ClientEditDefaults.getWidth() + ClientEditDefaults.getLaneGap()
+        );
     }
 
     /** 批量模式的吸附半径：小一点，让车道落在整格上 */

@@ -1,22 +1,22 @@
 package com.gy.cines.network.payload;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * 服务端 -> 客户端：告诉客户端 “你现在的默认宽度、颜色、每侧车道数和中间线开关是多少”。
+ * 服务端 -> 客户端：告诉客户端 “你现在的默认设置是多少”，
+ * 进世界时发一次，玩家改完设置再发一次。
  *
- * 进入世界时发一次，玩家改设置后再发一次。
- * 这样客户端界面显示的永远是服务端真正会用的值，
- * 不会出现 “界面上写 3 格、实际建出来 8 格” 的情况。
+ * <p>字段顺序和 {@link EditDefaultsPayload} 一致；字段超过 6 个，所以手写编解码。</p>
  */
 public record EditDefaultsSyncPayload(
         float width,
         int color,
         int lanesPerSide,
+        int lanesPerDirection,
+        float laneGap,
         boolean centerLine,
         boolean oneWay,
         boolean laneChange
@@ -28,14 +28,27 @@ public record EditDefaultsSyncPayload(
             ));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, EditDefaultsSyncPayload> STREAM_CODEC =
-            StreamCodec.composite(
-                    ByteBufCodecs.FLOAT, EditDefaultsSyncPayload::width,
-                    ByteBufCodecs.INT, EditDefaultsSyncPayload::color,
-                    ByteBufCodecs.INT, EditDefaultsSyncPayload::lanesPerSide,
-                    ByteBufCodecs.BOOL, EditDefaultsSyncPayload::centerLine,
-                    ByteBufCodecs.BOOL, EditDefaultsSyncPayload::oneWay,
-                    ByteBufCodecs.BOOL, EditDefaultsSyncPayload::laneChange,
-                    EditDefaultsSyncPayload::new
+            StreamCodec.of(
+                    (buffer, value) -> {
+                        buffer.writeFloat(value.width());
+                        buffer.writeInt(value.color());
+                        buffer.writeInt(value.lanesPerSide());
+                        buffer.writeInt(value.lanesPerDirection());
+                        buffer.writeFloat(value.laneGap());
+                        buffer.writeBoolean(value.centerLine());
+                        buffer.writeBoolean(value.oneWay());
+                        buffer.writeBoolean(value.laneChange());
+                    },
+                    buffer -> new EditDefaultsSyncPayload(
+                            buffer.readFloat(),
+                            buffer.readInt(),
+                            buffer.readInt(),
+                            buffer.readInt(),
+                            buffer.readFloat(),
+                            buffer.readBoolean(),
+                            buffer.readBoolean(),
+                            buffer.readBoolean()
+                    )
             );
 
     @Override

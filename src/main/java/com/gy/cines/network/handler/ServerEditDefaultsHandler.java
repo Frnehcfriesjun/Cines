@@ -1,5 +1,6 @@
 package com.gy.cines.network.handler;
 
+import com.gy.cines.data.LineSegment;
 import com.gy.cines.item.RoadManager;
 import com.gy.cines.network.payload.EditDefaultsPayload;
 import com.gy.cines.network.payload.EditDefaultsSyncPayload;
@@ -20,6 +21,9 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
  * 这个设置只影响玩家自己，不修改世界数据，所以不需要 OP 权限。
  */
 public final class ServerEditDefaultsHandler {
+
+    /** 批量放置时相邻道路之间允许的最大空隙（格） */
+    private static final float MAX_LANE_GAP = 8.0F;
 
     private ServerEditDefaultsHandler() {
     }
@@ -47,11 +51,27 @@ public final class ServerEditDefaultsHandler {
                 RoadUtil.MAX_LANES_PER_SIDE
         );
 
+        int lanesPerDirection = Mth.clamp(
+                payload.lanesPerDirection(),
+                1,
+                LineSegment.MAX_LANES_PER_DIRECTION
+        );
+
+        float laneGap = payload.laneGap();
+
+        if (!Float.isFinite(laneGap)) {
+            laneGap = 0.0F;
+        }
+
+        laneGap = Mth.clamp(laneGap, 0.0F, MAX_LANE_GAP);
+
         RoadEditSettings.set(
                 player,
                 width,
                 payload.color(),
                 lanesPerSide,
+                lanesPerDirection,
+                laneGap,
                 payload.centerLine(),
                 payload.oneWay(),
                 payload.laneChange()
@@ -64,6 +84,8 @@ public final class ServerEditDefaultsHandler {
                         width,
                         payload.color(),
                         lanesPerSide,
+                        lanesPerDirection,
+                        laneGap,
                         payload.centerLine(),
                         payload.oneWay(),
                         payload.laneChange()

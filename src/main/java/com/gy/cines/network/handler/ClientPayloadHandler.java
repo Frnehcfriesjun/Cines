@@ -63,7 +63,9 @@ public final class ClientPayloadHandler {
                 payload.lanesPerSide(),
                 payload.centerLine(),
                 payload.oneWay(),
-                payload.laneChange()
+                payload.laneChange(),
+                payload.lanesPerDirection(),
+                payload.laneGap()
         );
     }
 

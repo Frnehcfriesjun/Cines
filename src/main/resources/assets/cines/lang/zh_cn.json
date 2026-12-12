@@ -31,6 +31,10 @@
   "cines.edit.rejected.too_many_segments": "一次放置的道路太多了",
 
   "cines.gui.settings.title": "编辑器设置",
+  "cines.gui.settings.group_road": "新建道路默认值",
+  "cines.gui.settings.group_display": "显示",
+  "cines.gui.settings.lanes_per_direction": "每方向车道",
+  "cines.gui.settings.lane_gap": "批量间距（格）",
   "cines.gui.settings.lanes": "每侧车道数",
   "cines.gui.settings.centerline": "中间线",
   "cines.gui.settings.road_mode": "弯曲道路",
