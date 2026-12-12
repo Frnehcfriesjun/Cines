@@ -25,8 +25,10 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -215,6 +217,16 @@ public final class CinesWorldRenderer {
 
     /** 每辆车的插值状态（渲染线程私有），把 5Hz 的快照插成连续移动 */
     private static final Map<UUID, VehicleInterp> vehicleInterps = new HashMap<>();
+
+    /** 调试轨迹：车辆 id -> 最近走过的位置（最新在队尾） */
+    private static final Map<UUID, Deque<Vec3>> vehicleTrails = new HashMap<>();
+    private static final int TRAIL_POINTS = 200;
+    private static final double TRAIL_MIN_STEP = 0.05D;
+    private static final double TRAIL_OFFSET = 0.05D;
+    private static final double TRAIL_HALF_WIDTH = 0.035D;
+    private static final int TRAIL_COLOR = 0xFF66E0FF;
+    private static final int TRAIL_END_COLOR = 0xFFFFFFFF;
+    private static final int TRAIL_HEADING_COLOR = 0xFFFF9A3D;
 
     private CinesWorldRenderer() {
     }
@@ -1144,11 +1156,89 @@ public final class CinesWorldRenderer {
             double shownHeading = interp.fromHeading
                     + wrapAngle(interp.toHeading - interp.fromHeading) * progress;
 
+            if (ClientDisplaySettings.showVehiclePaths()) {
+                recordVehicleTrail(vehicle.id(), shown);
+            }
+
             if (!isWithinRenderDistance(camera, shown, 2.0D)) {
                 continue;
             }
 
             renderVehicle(consumer, matrix, vehicle, shown, shownHeading);
+
+            if (ClientDisplaySettings.showVehiclePaths()) {
+                // 车头方向的一根箭头：能直接看出“车在往哪边偏”
+                Vec3 forward = new Vec3(Math.sin(shownHeading), 0.0D, Math.cos(shownHeading));
+                Vec3 base = shown.add(0.0D, TRAIL_OFFSET + 0.01D, 0.0D);
+
+                addFlatSegment(
+                        consumer,
+                        matrix,
+                        base.add(forward.scale(1.0D)),
+                        base.add(forward.scale(3.4D)),
+                        TRAIL_HALF_WIDTH,
+                        TRAIL_HEADING_COLOR
+                );
+            }
+        }
+
+        if (ClientDisplaySettings.showVehiclePaths()) {
+            renderVehicleTrails(consumer, matrix);
+
+            vehicleTrails.keySet().removeIf(id -> !vehicleInterps.containsKey(id));
+        } else if (!vehicleTrails.isEmpty()) {
+            vehicleTrails.clear();
+        }
+    }
+
+    /** 调试轨迹：每辆车最近走过的一串位置，用来判断漂移 / 抽搐发生在哪一段 */
+    private static void recordVehicleTrail(UUID id, Vec3 position) {
+        Deque<Vec3> trail = vehicleTrails.computeIfAbsent(id, key -> new ArrayDeque<>());
+        Vec3 last = trail.peekLast();
+
+        if (last != null && last.distanceToSqr(position) < TRAIL_MIN_STEP * TRAIL_MIN_STEP) {
+            return;
+        }
+
+        trail.addLast(position);
+
+        while (trail.size() > TRAIL_POINTS) {
+            trail.removeFirst();
+        }
+    }
+
+    private static void renderVehicleTrails(VertexConsumer consumer, Matrix4f matrix) {
+        for (Deque<Vec3> trail : vehicleTrails.values()) {
+            if (trail.size() < 2) {
+                continue;
+            }
+
+            Vec3 previous = null;
+
+            for (Vec3 point : trail) {
+                if (previous != null) {
+                    addFlatSegment(
+                            consumer,
+                            matrix,
+                            previous.add(0.0D, TRAIL_OFFSET, 0.0D),
+                            point.add(0.0D, TRAIL_OFFSET, 0.0D),
+                            TRAIL_HALF_WIDTH,
+                            TRAIL_COLOR
+                    );
+                }
+
+                previous = point;
+            }
+
+            // 末端画个小十字，看得出车现在在哪
+            if (previous != null) {
+                Vec3 end = previous.add(0.0D, TRAIL_OFFSET, 0.0D);
+                Vec3 acrossX = new Vec3(TRAIL_HALF_WIDTH * 2.4D, 0.0D, 0.0D);
+                Vec3 acrossZ = new Vec3(0.0D, 0.0D, TRAIL_HALF_WIDTH * 2.4D);
+
+                addFlatSegment(consumer, matrix, end.subtract(acrossX), end.add(acrossX), TRAIL_HALF_WIDTH, TRAIL_END_COLOR);
+                addFlatSegment(consumer, matrix, end.subtract(acrossZ), end.add(acrossZ), TRAIL_HALF_WIDTH, TRAIL_END_COLOR);
+            }
         }
     }
 

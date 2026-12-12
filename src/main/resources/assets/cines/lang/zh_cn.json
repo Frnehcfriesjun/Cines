@@ -36,6 +36,7 @@
   "cines.gui.settings.road_mode": "弯曲道路",
   "cines.gui.settings.show_roads": "显示道路",
   "cines.gui.settings.show_signals": "显示道路附属物",
+  "cines.gui.settings.show_paths": "显示行驶轨迹（调试）",
   "cines.gui.settings.show_traffic": "显示交通",
   "cines.gui.toggle.on": "开",
   "cines.gui.toggle.off": "关",

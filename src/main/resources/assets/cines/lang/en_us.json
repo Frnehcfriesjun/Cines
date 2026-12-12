@@ -36,6 +36,7 @@
   "cines.gui.settings.road_mode": "Curved roads",
   "cines.gui.settings.show_roads": "Show roads",
   "cines.gui.settings.show_signals": "Show road furniture",
+  "cines.gui.settings.show_paths": "Show Vehicle Paths (Debug)",
   "cines.gui.settings.show_traffic": "Show traffic",
   "cines.gui.toggle.on": "On",
   "cines.gui.toggle.off": "Off",

@@ -23,6 +23,7 @@ public final class ClientDisplaySettings {
     private static boolean showSignals = true;
     private static boolean showTraffic = true;
     private static boolean curvedRoads = true;
+    private static boolean showVehiclePaths;
     private static boolean loaded;
 
     private ClientDisplaySettings() {
@@ -78,12 +79,26 @@ public final class ClientDisplaySettings {
         save();
     }
 
+    /** 调试：把每辆车最近走过的轨迹画出来，方便定位漂移 / 抽搐 */
+    public static boolean showVehiclePaths() {
+        ensureLoaded();
+
+        return showVehiclePaths;
+    }
+
+    public static void setShowVehiclePaths(boolean value) {
+        ensureLoaded();
+        showVehiclePaths = value;
+        save();
+    }
+
     /** 测试 / 退出登录时恢复默认（不会写文件） */
     public static void reset() {
         showRoads = true;
         showSignals = true;
         showTraffic = true;
         curvedRoads = true;
+        showVehiclePaths = false;
     }
 
     private static void ensureLoaded() {
@@ -117,6 +132,10 @@ public final class ClientDisplaySettings {
             if (json.has("curvedRoads")) {
                 curvedRoads = json.get("curvedRoads").getAsBoolean();
             }
+
+            if (json.has("showVehiclePaths")) {
+                showVehiclePaths = json.get("showVehiclePaths").getAsBoolean();
+            }
         } catch (Exception ignored) {
             // 配置损坏就当没有，下次保存会覆盖成合法内容
         }
@@ -138,6 +157,7 @@ public final class ClientDisplaySettings {
             json.addProperty("showSignals", showSignals);
             json.addProperty("showTraffic", showTraffic);
             json.addProperty("curvedRoads", curvedRoads);
+            json.addProperty("showVehiclePaths", showVehiclePaths);
 
             writer.write(json.toString());
         } catch (Exception ignored) {

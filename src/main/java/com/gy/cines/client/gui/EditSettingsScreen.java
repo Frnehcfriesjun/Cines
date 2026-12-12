@@ -25,7 +25,7 @@ import net.minecraft.network.chat.Component;
 public final class EditSettingsScreen {
 
     private static final int PANEL_WIDTH = 200;
-    private static final int PANEL_HEIGHT = 258;
+    private static final int PANEL_HEIGHT = 278;
     private static final int LABEL_WIDTH = 46;
     private static final int FIELD_WIDTH = 90;
 
@@ -187,6 +187,18 @@ public final class EditSettingsScreen {
                 8, 210, 150, 16
         ));
 
+        // ----- 调试：车辆行驶轨迹 -----
+        boolean[] showPaths = {ClientDisplaySettings.showVehiclePaths()};
+
+        root.addChild(EditorGui.at(
+                EditorGui.toggleButton(
+                        "cines.gui.settings.show_paths",
+                        showPaths,
+                        ClientDisplaySettings::setShowVehiclePaths
+                ),
+                8, 230, 150, 16
+        ));
+
         // ----- 按钮 -----
         root.addChild(EditorGui.at(
                 EditorGui.button(
@@ -196,11 +208,11 @@ public final class EditSettingsScreen {
                                 centerLine, oneWay, laneChange
                         )
                 ),
-                8, 232, 64, 16
+                8, 252, 64, 16
         ));
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.road.close", EditSettingsScreen::close),
-                78, 232, 64, 16
+                78, 252, 64, 16
         ));
 
         return root;
