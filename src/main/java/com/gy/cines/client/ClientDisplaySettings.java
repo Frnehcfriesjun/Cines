@@ -22,6 +22,7 @@ public final class ClientDisplaySettings {
     private static boolean showRoads = true;
     private static boolean showSignals = true;
     private static boolean showTraffic = true;
+    private static boolean curvedRoads = true;
     private static boolean loaded;
 
     private ClientDisplaySettings() {
@@ -64,11 +65,25 @@ public final class ClientDisplaySettings {
         save();
     }
 
+    /** 新建道路默认走曲线模式；关掉就是直线模式（斜着拖也是直的） */
+    public static boolean curvedRoads() {
+        ensureLoaded();
+
+        return curvedRoads;
+    }
+
+    public static void setCurvedRoads(boolean value) {
+        ensureLoaded();
+        curvedRoads = value;
+        save();
+    }
+
     /** 测试 / 退出登录时恢复默认（不会写文件） */
     public static void reset() {
         showRoads = true;
         showSignals = true;
         showTraffic = true;
+        curvedRoads = true;
     }
 
     private static void ensureLoaded() {
@@ -98,6 +113,10 @@ public final class ClientDisplaySettings {
             if (json.has("showTraffic")) {
                 showTraffic = json.get("showTraffic").getAsBoolean();
             }
+
+            if (json.has("curvedRoads")) {
+                curvedRoads = json.get("curvedRoads").getAsBoolean();
+            }
         } catch (Exception ignored) {
             // 配置损坏就当没有，下次保存会覆盖成合法内容
         }
@@ -118,6 +137,7 @@ public final class ClientDisplaySettings {
             json.addProperty("showRoads", showRoads);
             json.addProperty("showSignals", showSignals);
             json.addProperty("showTraffic", showTraffic);
+            json.addProperty("curvedRoads", curvedRoads);
 
             writer.write(json.toString());
         } catch (Exception ignored) {

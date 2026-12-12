@@ -24,11 +24,26 @@ public final class RoadJunctions {
 
     private static final double MIN_DIRECTION_SQR = 1.0E-7D;
 
+    /** 两个来向夹角小于约 25° 就算同一条路（不再用 90° 分箱，斜向的路也能单独成一条来向） */
+    private static final double MERGE_COS = 0.9D;
+
     /** 路的采样密度：每 0.5 格一个采样点，弯曲的路也能判断“有没有经过这个节点” */
     private static final double PASS_THROUGH_STEP = 0.5D;
 
-    /** 一条来向：从节点指向路外的方向，以及这条路在该节点处的宽度 */
-    public record Arm(Vec3 outward, double width) {
+    /**
+     * 一条来向：从节点指向路外的方向，以及这条路在该节点处的宽度 / 车道信息。
+     *
+     * <p>车道数和单双向是画路口内“车道到车道”的走向标要用的：
+     * 每个来向有几条车道、每条车道在路面上的横向偏移都能从这条路推出来。
+     * 停止线距离跟着道路走（每条路可以单独调），所以也带在这里。</p>
+     */
+    public record Arm(
+            Vec3 outward,
+            double width,
+            int lanesPerDirection,
+            boolean oneWay,
+            double stopDistance
+    ) {
     }
 
     /** 一个路口：节点位置 + 所有互不相同的来向（按 90° 分箱去重） */
@@ -65,7 +80,7 @@ public final class RoadJunctions {
             Map<Integer, Arm> arms = new LinkedHashMap<>();
 
             for (RoadEnd end : ends.getOrDefault(candidate.getKey(), List.of())) {
-                addArm(arms, end.outward(), end.width());
+                addArm(arms, end.outward(), end.line());
             }
 
             for (LineSegment line : lines) {
@@ -75,8 +90,8 @@ public final class RoadJunctions {
                     continue;
                 }
 
-                addArm(arms, tangent, line.width());
-                addArm(arms, tangent.scale(-1.0D), line.width());
+                addArm(arms, tangent, line);
+                addArm(arms, tangent.scale(-1.0D), line);
             }
 
             if (arms.size() >= 3) {
@@ -159,7 +174,7 @@ public final class RoadJunctions {
     }
 
     /** 一条路的某个末端 */
-    private record RoadEnd(Vec3 position, Vec3 outward, float width) {
+    private record RoadEnd(Vec3 position, Vec3 outward, LineSegment line) {
     }
 
     private record NodeKey(int x, int y, int z) {
@@ -180,27 +195,49 @@ public final class RoadJunctions {
             Vec3 outward
     ) {
         ends.computeIfAbsent(NodeKey.of(position), key -> new ArrayList<>())
-                .add(new RoadEnd(position, outward, line.width()));
+                .add(new RoadEnd(position, outward, line));
     }
 
-    private static void addArm(Map<Integer, Arm> arms, Vec3 outward, double width) {
+    private static void addArm(Map<Integer, Arm> arms, Vec3 outward, LineSegment line) {
         Vec3 direction = horizontalUnit(outward);
 
         if (direction.lengthSqr() < MIN_DIRECTION_SQR) {
             return;
         }
 
-        // 按 90° 分箱：同一条路两个末端（方向相反）落进两个箱，绕节点转 90° 的算另一条路
-        int bucket = Math.floorMod(
-                (int) Math.round(Math.atan2(direction.z, direction.x) / (Math.PI / 2.0D)),
-                4
-        );
-        Arm existing = arms.get(bucket);
+        // 按夹角合并：同一条路的两个末端方向相反，各自成一条来向；
+        // 斜着接进来的路和正交的路夹角够大，也会单独成为一条来向。
+        Integer mergeInto = null;
 
-        if (existing == null) {
-            arms.put(bucket, new Arm(direction, width));
-        } else {
-            arms.put(bucket, new Arm(existing.outward(), Math.max(existing.width(), width)));
+        for (Map.Entry<Integer, Arm> entry : arms.entrySet()) {
+            if (entry.getValue().outward().dot(direction) >= MERGE_COS) {
+                mergeInto = entry.getKey();
+                break;
+            }
+        }
+
+        if (mergeInto == null) {
+            arms.put(arms.size() + 1000, new Arm(
+                    direction,
+                    line.width(),
+                    line.lanesPerDirection(),
+                    line.isOneWay(),
+                    line.stopDistance()
+            ));
+            return;
+        }
+
+        Arm existing = arms.get(mergeInto);
+
+        // 同一条路被采到多次（末端 + 穿行）时保留更宽的那条的车道信息
+        if (line.width() >= existing.width()) {
+            arms.put(mergeInto, new Arm(
+                    existing.outward(),
+                    line.width(),
+                    line.lanesPerDirection(),
+                    line.isOneWay(),
+                    line.stopDistance()
+            ));
         }
     }
 

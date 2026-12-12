@@ -35,7 +35,8 @@ public record LineSegment(
         boolean laneChange,
         UUID id,
         float speedLimit,
-        int lanesPerDirection
+        int lanesPerDirection,
+        double stopDistance
 ) {
 
     /** 控制点离中点小于这个距离就算直线（平方值） */
@@ -61,6 +62,12 @@ public record LineSegment(
 
     /** 每个方向最多几条车道 */
     public static final int MAX_LANES_PER_DIRECTION = 8;
+
+    /** 停止线离路口中心的默认距离（格）：每条路可以单独调 */
+    public static final double DEFAULT_STOP_DISTANCE = 2.0D;
+
+    public static final double MIN_STOP_DISTANCE = 0.5D;
+    public static final double MAX_STOP_DISTANCE = 12.0D;
 
     /**
      * 行驶方向。
@@ -102,6 +109,31 @@ public record LineSegment(
         if (lanesPerDirection < 1 || lanesPerDirection > MAX_LANES_PER_DIRECTION) {
             throw new IllegalArgumentException("Lanes per direction must be 1.." + MAX_LANES_PER_DIRECTION);
         }
+
+        if (!Double.isFinite(stopDistance)
+                || stopDistance < MIN_STOP_DISTANCE
+                || stopDistance > MAX_STOP_DISTANCE) {
+            throw new IllegalArgumentException("Stop distance out of range");
+        }
+    }
+
+    /** 带限速 / 车道数的老构造：停止线用默认值 */
+    public LineSegment(
+            Vec3 start,
+            Vec3 end,
+            Vec3 curve,
+            float width,
+            int color,
+            Direction direction,
+            boolean laneChange,
+            UUID id,
+            float speedLimit,
+            int lanesPerDirection
+    ) {
+        this(
+                start, end, curve, width, color, direction, laneChange, id,
+                speedLimit, lanesPerDirection, DEFAULT_STOP_DISTANCE
+        );
     }
 
     /** 不带车道数的老构造：每个方向 1 条车道 */
@@ -118,7 +150,7 @@ public record LineSegment(
     ) {
         this(
                 start, end, curve, width, color, direction, laneChange, id,
-                speedLimit, DEFAULT_LANES_PER_DIRECTION
+                speedLimit, DEFAULT_LANES_PER_DIRECTION, DEFAULT_STOP_DISTANCE
         );
     }
 
@@ -135,7 +167,7 @@ public record LineSegment(
     ) {
         this(
                 start, end, curve, width, color, direction, laneChange, id,
-                DEFAULT_SPEED_LIMIT, DEFAULT_LANES_PER_DIRECTION
+                DEFAULT_SPEED_LIMIT, DEFAULT_LANES_PER_DIRECTION, DEFAULT_STOP_DISTANCE
         );
     }
 
@@ -151,7 +183,7 @@ public record LineSegment(
         this(
                 start, end, curve, width, color,
                 DEFAULT_DIRECTION, DEFAULT_LANE_CHANGE, id,
-                DEFAULT_SPEED_LIMIT, DEFAULT_LANES_PER_DIRECTION
+                DEFAULT_SPEED_LIMIT, DEFAULT_LANES_PER_DIRECTION, DEFAULT_STOP_DISTANCE
         );
     }
 
@@ -173,7 +205,8 @@ public record LineSegment(
                 DEFAULT_LANE_CHANGE,
                 id,
                 DEFAULT_SPEED_LIMIT,
-                DEFAULT_LANES_PER_DIRECTION
+                DEFAULT_LANES_PER_DIRECTION,
+                DEFAULT_STOP_DISTANCE
         );
     }
 

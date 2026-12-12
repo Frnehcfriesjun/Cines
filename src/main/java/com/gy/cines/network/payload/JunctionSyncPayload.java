@@ -67,7 +67,6 @@ public record JunctionSyncPayload(
         ByteBufCodecs.DOUBLE.encode(buffer, position.z);
         ByteBufCodecs.VAR_LONG.encode(buffer, junction.id().getMostSignificantBits());
         ByteBufCodecs.VAR_LONG.encode(buffer, junction.id().getLeastSignificantBits());
-        ByteBufCodecs.DOUBLE.encode(buffer, junction.stopDistance());
         ByteBufCodecs.BOOL.encode(buffer, junction.junctionArrows());
         ByteBufCodecs.BOOL.encode(buffer, junction.crosswalk());
         ByteBufCodecs.DOUBLE.encode(buffer, junction.crosswalkWidth());
@@ -88,7 +87,6 @@ public record JunctionSyncPayload(
                 ByteBufCodecs.VAR_LONG.decode(buffer),
                 ByteBufCodecs.VAR_LONG.decode(buffer)
         );
-        double stopDistance = ByteBufCodecs.DOUBLE.decode(buffer);
         boolean arrows = ByteBufCodecs.BOOL.decode(buffer);
         boolean crosswalk = ByteBufCodecs.BOOL.decode(buffer);
         double crosswalkWidth = ByteBufCodecs.DOUBLE.decode(buffer);
@@ -99,7 +97,6 @@ public record JunctionSyncPayload(
         return new Junction(
                 position,
                 id,
-                stopDistance,
                 arrows,
                 crosswalk,
                 crosswalkWidth,

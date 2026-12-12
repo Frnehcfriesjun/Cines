@@ -1,7 +1,6 @@
 package com.gy.cines.data;
 
 import com.gy.cines.traffic.SignalConfig;
-import com.gy.cines.traffic.TrafficSignals;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.Locale;
@@ -10,16 +9,15 @@ import java.util.UUID;
 /**
  * 一个路口的数据。
  *
- * 以前路口附属物（停止线距离、斑马线、路口内箭头）和红绿灯混在同一个
- * {@link SignalConfig} 里，红绿灯成了路口数据的“宿主”。现在反过来：
- * 路口是主体，红绿灯只是路口的一个可选字段（{@link #signal()} 为 null 表示这个路口没有灯）。
+ * <p>路口是主体，红绿灯只是路口的一个可选字段（{@link #signal()} 为 null 表示这个路口没有灯）。
+ * 城市设施（停止线、斑马线、路口内箭头）只跟路口绑定，和有没有灯无关。</p>
  *
- * 这样停止线、斑马线、路口箭头这些附属物只跟路口绑定，和有没有灯无关；
- * 数据也不再被“只有放过灯的路口”限制。
+ * <p>停止线距离不再存在路口上：每条道路的停止线距离可以单独调，
+ * 存在 {@link LineSegment#stopDistance()} 里，路口渲染和车辆停车都读那条路的设置。
+ * 这样同一条路两端的路口会自动共用同一个距离，改一次就够。</p>
  *
  * @param position       路口中心（道路节点坐标）
  * @param id             路口唯一 id，客户端 / 存档靠它做稳定标识
- * @param stopDistance   停止线离路口中心的距离（格），同时决定车辆停在哪
  * @param junctionArrows 路口内是否画车道走向箭头
  * @param crosswalk      是否画人行道（斑马线）
  * @param crosswalkWidth 人行道沿行车方向的宽度（格）
@@ -28,7 +26,6 @@ import java.util.UUID;
 public record Junction(
         Vec3 position,
         UUID id,
-        double stopDistance,
         boolean junctionArrows,
         boolean crosswalk,
         double crosswalkWidth,
@@ -38,13 +35,8 @@ public record Junction(
     /** 人行道默认宽度（格） */
     public static final double DEFAULT_CROSSWALK_WIDTH = 2.0D;
 
-    public static final double MIN_STOP_DISTANCE = 0.5D;
-    public static final double MAX_STOP_DISTANCE = 12.0D;
     public static final double MIN_CROSSWALK_WIDTH = 0.5D;
     public static final double MAX_CROSSWALK_WIDTH = 6.0D;
-
-    /** 新路口的默认数据：有附属物、没有红绿灯 */
-    public static final double DEFAULT_STOP_DISTANCE = TrafficSignals.STOP_DISTANCE;
 
     public Junction {
         if (position == null) {
@@ -53,12 +45,6 @@ public record Junction(
 
         if (id == null) {
             throw new IllegalArgumentException("id is null");
-        }
-
-        if (!Double.isFinite(stopDistance)
-                || stopDistance < MIN_STOP_DISTANCE
-                || stopDistance > MAX_STOP_DISTANCE) {
-            throw new IllegalArgumentException("stopDistance out of range");
         }
 
         if (!Double.isFinite(crosswalkWidth)
@@ -73,7 +59,6 @@ public record Junction(
         return new Junction(
                 position,
                 UUID.randomUUID(),
-                DEFAULT_STOP_DISTANCE,
                 true,
                 true,
                 DEFAULT_CROSSWALK_WIDTH,
@@ -86,7 +71,6 @@ public record Junction(
         return new Junction(
                 position,
                 id,
-                stopDistance,
                 junctionArrows,
                 crosswalk,
                 crosswalkWidth,
@@ -95,7 +79,6 @@ public record Junction(
     }
 
     public Junction withFurniture(
-            double newStopDistance,
             boolean newJunctionArrows,
             boolean newCrosswalk,
             double newCrosswalkWidth
@@ -103,7 +86,6 @@ public record Junction(
         return new Junction(
                 position,
                 id,
-                newStopDistance,
                 newJunctionArrows,
                 newCrosswalk,
                 newCrosswalkWidth,

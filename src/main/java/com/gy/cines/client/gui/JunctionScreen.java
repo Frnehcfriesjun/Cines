@@ -41,8 +41,11 @@ public final class JunctionScreen {
             return;
         }
 
+        UIElement panelRoot = buildRoot(node, junction);
+        EditorGui.fitToScreen(panelRoot, PANEL_WIDTH, PANEL_HEIGHT);
+
         UI ui = UI.of(
-                buildRoot(node, junction),
+                panelRoot,
                 StylesheetManager.INSTANCE.getStylesheetSafe(StylesheetManager.MC_MERGED)
         );
 
@@ -67,39 +70,32 @@ public final class JunctionScreen {
                 8, 22, PANEL_WIDTH - 16, 10
         ));
 
-        TextField stop = EditorGui.doubleField(
-                String.format("%.1f", junction.stopDistance()),
-                Junction.MIN_STOP_DISTANCE,
-                Junction.MAX_STOP_DISTANCE
-        );
-
         TextField crosswalkWidth = EditorGui.doubleField(
                 String.format("%.1f", junction.crosswalkWidth()),
                 Junction.MIN_CROSSWALK_WIDTH,
                 Junction.MAX_CROSSWALK_WIDTH
         );
 
-        addRow(root, "cines.gui.junction.stop_distance", stop, 36);
-        addRow(root, "cines.gui.junction.crosswalk_width", crosswalkWidth, 56);
+        addRow(root, "cines.gui.junction.crosswalk_width", crosswalkWidth, 38);
 
         boolean[] crosswalk = {junction.crosswalk()};
         boolean[] junctionArrows = {junction.junctionArrows()};
 
         root.addChild(EditorGui.at(
                 EditorGui.toggleButton("cines.gui.junction.crosswalk", crosswalk),
-                8, 78, PANEL_WIDTH - 16, 16
+                8, 60, PANEL_WIDTH - 16, 16
         ));
 
         root.addChild(EditorGui.at(
                 EditorGui.toggleButton("cines.gui.junction.arrows", junctionArrows),
-                8, 98, PANEL_WIDTH - 16, 16
+                8, 80, PANEL_WIDTH - 16, 16
         ));
 
         // ---------------- 红绿灯 ----------------
 
         root.addChild(EditorGui.at(
                 EditorGui.text("cines.gui.junction.signal_section"),
-                8, 122, PANEL_WIDTH - 16, 10
+                8, 104, PANEL_WIDTH - 16, 10
         ));
 
         if (!junction.hasSignal()) {
@@ -111,7 +107,7 @@ public final class JunctionScreen {
                         );
                         reopen(node, junction.withSignal(JunctionPlacement.defaultSignal(Minecraft.getInstance())));
                     }),
-                    8, 136, PANEL_WIDTH - 16, 16
+                    8, 118, PANEL_WIDTH - 16, 16
             ));
         } else {
             SignalConfig signal = junction.signal();
@@ -152,18 +148,18 @@ public final class JunctionScreen {
                     SignalConfig.MAX_POLE_HEIGHT
             );
 
-            addRow(root, "cines.gui.signal.green", green, 136);
-            addRow(root, "cines.gui.signal.yellow", yellow, 156);
-            addRow(root, "cines.gui.signal.offset", offset, 176);
-            addRow(root, "cines.gui.signal.lateral", lateral, 196);
-            addRow(root, "cines.gui.signal.along", along, 216);
-            addRow(root, "cines.gui.signal.pole_height", pole, 236);
+            addRow(root, "cines.gui.signal.green", green, 118);
+            addRow(root, "cines.gui.signal.yellow", yellow, 136);
+            addRow(root, "cines.gui.signal.offset", offset, 154);
+            addRow(root, "cines.gui.signal.lateral", lateral, 172);
+            addRow(root, "cines.gui.signal.along", along, 190);
+            addRow(root, "cines.gui.signal.pole_height", pole, 208);
 
             boolean[] flip = {signal.flipPhases()};
 
             root.addChild(EditorGui.at(
                     EditorGui.toggleButton("cines.gui.signal.flip", flip),
-                    8, 258, PANEL_WIDTH - 16, 16
+                    8, 230, PANEL_WIDTH - 16, 16
             ));
 
             root.addChild(EditorGui.at(
@@ -174,29 +170,29 @@ public final class JunctionScreen {
                         );
                         reopen(node, junction.withSignal(null));
                     }),
-                    8, 280, PANEL_WIDTH - 16, 16
+                    8, 250, PANEL_WIDTH - 16, 16
             ));
 
             root.addChild(EditorGui.at(
                     EditorGui.button("cines.gui.junction.save", () -> save(
-                            node, junction, stop, crosswalkWidth, crosswalk, junctionArrows,
+                            node, junction, crosswalkWidth, crosswalk, junctionArrows,
                             green, yellow, offset, lateral, along, pole, flip
                     )),
-                    8, 302, 72, 16
+                    8, 272, 72, 16
             ));
         }
 
         if (!junction.hasSignal()) {
             root.addChild(EditorGui.at(
                     EditorGui.button("cines.gui.junction.save", () -> save(
-                            node, junction, stop, crosswalkWidth, crosswalk, junctionArrows,
+                            node, junction, crosswalkWidth, crosswalk, junctionArrows,
                             null, null, null, null, null, null, null
                     )),
-                    8, 302, 72, 16
+                    8, 272, 72, 16
             ));
         }
 
-        // 恢复默认：停止线 / 斑马线 / 走向标回到默认值，灯保持不变
+        // 恢复默认：斑马线 / 走向标回到默认值，灯保持不变
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.junction.reset", () -> {
                     Junction reset = Junction.create(node);
@@ -206,12 +202,12 @@ public final class JunctionScreen {
                     CinesClientRequests.updateJunction(Junction.keyOf(node), updated);
                     reopen(node, updated);
                 }),
-                86, 302, 72, 16
+                86, 272, 72, 16
         ));
 
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.junction.close", JunctionScreen::close),
-                164, 302, 72, 16
+                164, 272, 72, 16
         ));
 
         // 删除整条路口数据：附属物和灯一起消失
@@ -220,12 +216,11 @@ public final class JunctionScreen {
                     CinesClientRequests.removeJunction(Junction.keyOf(node));
                     close();
                 }),
-                8, 324, PANEL_WIDTH - 16, 16
+                8, 294, PANEL_WIDTH - 16, 16
         ));
 
         return root;
     }
-
     private static void reopen(Vec3 node, Junction junction) {
         Minecraft.getInstance().setScreen(null);
         JunctionScreen.open(node, junction);
@@ -245,7 +240,6 @@ public final class JunctionScreen {
     private static void save(
             Vec3 node,
             Junction junction,
-            TextField stop,
             TextField crosswalkWidth,
             boolean[] crosswalk,
             boolean[] junctionArrows,
@@ -261,12 +255,6 @@ public final class JunctionScreen {
 
         try {
             updated = junction.withFurniture(
-                    EditorGui.parseDouble(
-                            stop.getValue(),
-                            junction.stopDistance(),
-                            Junction.MIN_STOP_DISTANCE,
-                            Junction.MAX_STOP_DISTANCE
-                    ),
                     junctionArrows[0],
                     crosswalk[0],
                     EditorGui.parseDouble(

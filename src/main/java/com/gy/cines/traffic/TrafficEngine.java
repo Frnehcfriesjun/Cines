@@ -823,7 +823,7 @@ final class TrafficEngine {
             }
 
             double length = vehicle.lane.length();
-            double stopT = 1.0D - junction.stopDistance() / length;
+            double stopT = 1.0D - vehicle.lane.line().stopDistance() / length;
 
             if (stopT <= 0.0D || vehicle.t >= stopT) {
                 return -1.0D;

@@ -58,8 +58,11 @@ public final class PoiScreen {
             return;
         }
 
+        UIElement panelRoot = buildRoot(existing != null ? existing.position() : position, existing);
+        EditorGui.fitToScreen(panelRoot, PANEL_WIDTH, PANEL_HEIGHT);
+
         UI ui = UI.of(
-                buildRoot(existing != null ? existing.position() : position, existing),
+                panelRoot,
                 StylesheetManager.INSTANCE.getStylesheetSafe(StylesheetManager.MC_MERGED)
         );
 

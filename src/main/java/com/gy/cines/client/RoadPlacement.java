@@ -54,6 +54,7 @@ public final class RoadPlacement {
 
     private static Vec3 start;
     private static Vec3 end;
+    private static Vec3 startTangent;
     private static boolean dragging;
 
     /** 批量模式接管时这里什么都不做，避免两套拖拽抢同一个预览 */
@@ -127,6 +128,7 @@ public final class RoadPlacement {
             if (useDown && target != null) {
                 start = target;
                 end = target;
+                startTangent = tangentAt(target);
                 dragging = true;
                 updatePreview();
             }
@@ -156,13 +158,7 @@ public final class RoadPlacement {
         }
 
         // 方向 / 可变道属性来自编辑器设置（G），和宽度、颜色一样是 “新建道路的默认值”
-        List<LineSegment> route = ClientEditDefaults.applyDefaults(RoadUtil.route(
-                start,
-                end,
-                ClientEditDefaults.getWidth(),
-                ClientEditDefaults.getColor(),
-                ClientEditDefaults.isCurveRight()
-        ));
+        List<LineSegment> route = ClientEditDefaults.applyDefaults(newRoute());
 
         if (route.isEmpty()) {
             return;
@@ -181,18 +177,52 @@ public final class RoadPlacement {
             return;
         }
 
-        CinesWorldRenderer.setPreview(RoadUtil.route(
+        CinesWorldRenderer.setPreview(newRoute());
+    }
+
+    /**
+     * 按编辑器设置生成路线：曲线模式会顺着起点的上一条路接弯道（避免硬折角），
+     * 直线模式不管往哪拖都是直路。
+     */
+    private static List<LineSegment> newRoute() {
+        if (ClientDisplaySettings.curvedRoads()) {
+            return RoadUtil.route(
+                    start,
+                    end,
+                    ClientEditDefaults.getWidth(),
+                    ClientEditDefaults.getColor(),
+                    ClientEditDefaults.isCurveRight(),
+                    startTangent
+            );
+        }
+
+        return RoadUtil.straightRoute(
                 start,
                 end,
                 ClientEditDefaults.getWidth(),
-                ClientEditDefaults.getColor(),
-                ClientEditDefaults.isCurveRight()
-        ));
+                ClientEditDefaults.getColor()
+        );
+    }
+
+    /** 起点如果正好落在某条路的端点上，返回那条路在该端点继续前进的方向 */
+    private static Vec3 tangentAt(Vec3 point) {
+        for (LineSegment line : ClientDataCache.getLines()) {
+            if (point.distanceTo(line.end()) < 0.05D) {
+                return line.end().subtract(line.curve());
+            }
+
+            if (point.distanceTo(line.start()) < 0.05D) {
+                return line.start().subtract(line.curve());
+            }
+        }
+
+        return null;
     }
 
     private static void reset() {
         start = null;
         end = null;
+        startTangent = null;
         dragging = false;
         CinesWorldRenderer.clearPreview();
     }

@@ -70,6 +70,7 @@ public record FullSyncPayload(
                         UUIDUtil.STREAM_CODEC.encode(buffer, line.id());
                         ByteBufCodecs.FLOAT.encode(buffer, line.speedLimit());
                         ByteBufCodecs.VAR_INT.encode(buffer, line.lanesPerDirection());
+                        ByteBufCodecs.DOUBLE.encode(buffer, line.stopDistance());
                     },
                     buffer -> new LineSegment(
                             VEC3_CODEC.decode(buffer),
@@ -81,7 +82,8 @@ public record FullSyncPayload(
                             ByteBufCodecs.BOOL.decode(buffer),
                             UUIDUtil.STREAM_CODEC.decode(buffer),
                             ByteBufCodecs.FLOAT.decode(buffer),
-                            ByteBufCodecs.VAR_INT.decode(buffer)
+                            ByteBufCodecs.VAR_INT.decode(buffer),
+                            ByteBufCodecs.DOUBLE.decode(buffer)
                     )
             );
 

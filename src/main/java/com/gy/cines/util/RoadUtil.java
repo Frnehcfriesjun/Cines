@@ -121,8 +121,33 @@ public final class RoadUtil {
      * 以前按 |dx| / |dz| 谁大自动挑，玩家没法选；现在由按键决定。
      */
     public static Curve curveBetween(Vec3 start, Vec3 end, boolean bendRight) {
+        return curveBetween(start, end, bendRight, null);
+    }
+
+    /**
+     * 带 “起始切线” 的版本：从上一条路接出来的弯道，出发方向要顺着上一条路，
+     * 而不是按两个端点的折角重新选边，否则路口会出现一个硬折角。
+     *
+     * @param startTangent 起点处想要的行进方向（水平分量有效）；null = 按折角规则选
+     */
+    public static Curve curveBetween(
+            Vec3 start,
+            Vec3 end,
+            boolean bendRight,
+            Vec3 startTangent
+    ) {
         if (start.distanceTo(end) < POINT_EPSILON) {
             return null;
+        }
+
+        if (startTangent != null) {
+            Vec3 direction = horizontalUnit(startTangent);
+
+            if (direction != null) {
+                double reach = Math.min(start.distanceTo(end) * 0.5D, 128.0D);
+
+                return new Curve(start, start.add(direction.scale(reach)), end);
+            }
         }
 
         Vec3 middle = start.add(end).scale(0.5D);
@@ -173,12 +198,45 @@ public final class RoadUtil {
             int color,
             boolean bendRight
     ) {
-        Curve base = curveBetween(from, to, bendRight);
+        return route(from, to, width, color, bendRight, null);
+    }
+
+    /** 带起始切线的路线，用于 “从已有一条路顺着方向接弯道” */
+    public static List<LineSegment> route(
+            Vec3 from,
+            Vec3 to,
+            float width,
+            int color,
+            boolean bendRight,
+            Vec3 startTangent
+    ) {
+        Curve base = curveBetween(from, to, bendRight, startTangent);
 
         if (base == null) {
             return List.of();
         }
 
+        return segments(base, width, color);
+    }
+
+    /**
+     * 直线模式：不管往哪个方向拖，都是一条直路（控制点放在中点）。
+     * 曲线模式在斜拖时会拐弯，想画斜的直线就用这个。
+     */
+    public static List<LineSegment> straightRoute(
+            Vec3 from,
+            Vec3 to,
+            float width,
+            int color
+    ) {
+        if (from.distanceTo(to) < POINT_EPSILON) {
+            return List.of();
+        }
+
+        return segments(new Curve(from, from.add(to).scale(0.5D), to), width, color);
+    }
+
+    private static List<LineSegment> segments(Curve base, float width, int color) {
         List<Curve> pieces = pieces(base);
         List<LineSegment> lines = new ArrayList<>(pieces.size());
 
@@ -386,6 +444,17 @@ public final class RoadUtil {
         }
 
         return total;
+    }
+
+    /** 水平单位向量；长度太小时返回 null */
+    private static Vec3 horizontalUnit(Vec3 vector) {
+        double horizontal = Math.sqrt(vector.x * vector.x + vector.z * vector.z);
+
+        if (horizontal < POINT_EPSILON) {
+            return null;
+        }
+
+        return new Vec3(vector.x / horizontal, 0.0D, vector.z / horizontal);
     }
 
     /** 两个水平单位法线的角平分线；反向（180°）时退回第一个法线 */

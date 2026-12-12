@@ -25,7 +25,7 @@ import net.minecraft.network.chat.Component;
 public final class EditSettingsScreen {
 
     private static final int PANEL_WIDTH = 200;
-    private static final int PANEL_HEIGHT = 238;
+    private static final int PANEL_HEIGHT = 258;
     private static final int LABEL_WIDTH = 32;
     private static final int FIELD_WIDTH = 90;
 
@@ -39,8 +39,11 @@ public final class EditSettingsScreen {
             return;
         }
 
+        UIElement panelRoot = buildRoot();
+        EditorGui.fitToScreen(panelRoot, PANEL_WIDTH, PANEL_HEIGHT);
+
         UI ui = UI.of(
-                buildRoot(),
+                panelRoot,
                 StylesheetManager.INSTANCE.getStylesheetSafe(StylesheetManager.MC_MERGED)
         );
 
@@ -172,6 +175,18 @@ public final class EditSettingsScreen {
                 8, 190, 150, 16
         ));
 
+        // ----- 道路模式：曲线 / 直线（只影响新建道路，立刻生效） -----
+        boolean[] curved = {ClientDisplaySettings.curvedRoads()};
+
+        root.addChild(EditorGui.at(
+                EditorGui.toggleButton(
+                        "cines.gui.settings.road_mode",
+                        curved,
+                        ClientDisplaySettings::setCurvedRoads
+                ),
+                8, 210, 150, 16
+        ));
+
         // ----- 按钮 -----
         root.addChild(EditorGui.at(
                 EditorGui.button(
@@ -181,11 +196,11 @@ public final class EditSettingsScreen {
                                 centerLine, oneWay, laneChange
                         )
                 ),
-                8, 212, 64, 16
+                8, 232, 64, 16
         ));
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.road.close", EditSettingsScreen::close),
-                78, 212, 64, 16
+                78, 232, 64, 16
         ));
 
         return root;

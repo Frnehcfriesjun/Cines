@@ -481,6 +481,7 @@ public class CinesDataManager extends SavedData {
             entry.putUUID("id", line.id());
             entry.putFloat("speedLimit", line.speedLimit());
             entry.putInt("lanes", line.lanesPerDirection());
+            entry.putDouble("stopDistance", line.stopDistance());
 
             lineList.add(entry);
         }
@@ -515,7 +516,6 @@ public class CinesDataManager extends SavedData {
             junctionTag.putDouble("y", junction.position().y);
             junctionTag.putDouble("z", junction.position().z);
             junctionTag.putUUID("id", junction.id());
-            junctionTag.putDouble("stopDistance", junction.stopDistance());
             junctionTag.putBoolean("junctionArrows", junction.junctionArrows());
             junctionTag.putBoolean("crosswalk", junction.crosswalk());
             junctionTag.putDouble("crosswalkWidth", junction.crosswalkWidth());
@@ -597,7 +597,10 @@ public class CinesDataManager extends SavedData {
                                 : LineSegment.DEFAULT_SPEED_LIMIT,
                         entry.contains("lanes")
                                 ? entry.getInt("lanes")
-                                : LineSegment.DEFAULT_LANES_PER_DIRECTION
+                                : LineSegment.DEFAULT_LANES_PER_DIRECTION,
+                        entry.contains("stopDistance")
+                                ? entry.getDouble("stopDistance")
+                                : LineSegment.DEFAULT_STOP_DISTANCE
                 );
 
                 manager.lines.put(line.id(), line);
@@ -681,9 +684,6 @@ public class CinesDataManager extends SavedData {
                 manager.junctions.put(key, new Junction(
                         position,
                         id,
-                        entry.contains("stopDistance")
-                                ? entry.getDouble("stopDistance")
-                                : Junction.DEFAULT_STOP_DISTANCE,
                         !entry.contains("junctionArrows") || entry.getBoolean("junctionArrows"),
                         !entry.contains("crosswalk") || entry.getBoolean("crosswalk"),
                         entry.contains("crosswalkWidth")
@@ -723,9 +723,6 @@ public class CinesDataManager extends SavedData {
                     manager.junctions.put(key, new Junction(
                             position,
                             UUID.randomUUID(),
-                            entry.contains("stopDistance")
-                                    ? entry.getDouble("stopDistance")
-                                    : Junction.DEFAULT_STOP_DISTANCE,
                             !entry.contains("junctionArrows") || entry.getBoolean("junctionArrows"),
                             !entry.contains("crosswalk") || entry.getBoolean("crosswalk"),
                             entry.contains("crosswalkWidth")

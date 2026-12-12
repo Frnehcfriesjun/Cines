@@ -32,7 +32,7 @@ import net.minecraft.world.phys.Vec3;
 public final class RoadPropertyScreen {
 
     private static final int PANEL_WIDTH = 220;
-    private static final int PANEL_HEIGHT = 246;
+    private static final int PANEL_HEIGHT = 268;
     private static final int LABEL_WIDTH = 34;
     private static final int FIELD_WIDTH = 84;
 
@@ -46,8 +46,11 @@ public final class RoadPropertyScreen {
             return;
         }
 
+        UIElement panelRoot = buildRoot(line);
+        EditorGui.fitToScreen(panelRoot, PANEL_WIDTH, PANEL_HEIGHT);
+
         UI ui = UI.of(
-                buildRoot(line),
+                panelRoot,
                 StylesheetManager.INSTANCE.getStylesheetSafe(StylesheetManager.MC_MERGED)
         );
 
@@ -184,6 +187,21 @@ public final class RoadPropertyScreen {
                 8 + LABEL_WIDTH + 20, 160, FIELD_WIDTH - 20, EditorGui.ROW_HEIGHT
         ));
 
+        // ----- 停止线距离：路口里这条路的车停在哪 -----
+        TextField stopField = EditorGui.field(
+                String.format("%.1f", line.stopDistance())
+        );
+        stopField.setNumbersOnlyDouble(LineSegment.MIN_STOP_DISTANCE, LineSegment.MAX_STOP_DISTANCE);
+
+        root.addChild(EditorGui.at(
+                EditorGui.text("cines.gui.road.stop_distance"),
+                8, 182, LABEL_WIDTH + 20, EditorGui.ROW_HEIGHT
+        ));
+        root.addChild(EditorGui.at(
+                stopField,
+                8 + LABEL_WIDTH + 20, 180, FIELD_WIDTH - 20, EditorGui.ROW_HEIGHT
+        ));
+
         // ----- 行驶方向（点击切换） -----
         boolean[] oneWay = {line.isOneWay()};
 
@@ -211,21 +229,21 @@ public final class RoadPropertyScreen {
                         () -> save(
                                 line, widthField, colorField, curveField,
                                 lanesField, laneWidthField,
-                                speedField, oneWay, laneChange
+                                speedField, stopField, oneWay, laneChange
                         )
                 ),
-                8, 222, 64, 16
+                8, 246, 64, 16
         ));
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.road.delete", () -> {
                     CinesClientRequests.removeLine(line.id());
                     close();
                 }),
-                78, 222, 64, 16
+                78, 246, 64, 16
         ));
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.road.close", RoadPropertyScreen::close),
-                148, 222, 64, 16
+                148, 246, 64, 16
         ));
 
         return root;
@@ -241,6 +259,7 @@ public final class RoadPropertyScreen {
             TextField lanesField,
             TextField laneWidthField,
             TextField speedField,
+            TextField stopField,
             boolean[] oneWay,
             boolean[] laneChange
     ) {
@@ -293,7 +312,13 @@ public final class RoadPropertyScreen {
                 laneChange[0],
                 original.id(),
                 speedLimit,
-                lanes
+                lanes,
+                EditorGui.parseDouble(
+                        stopField.getValue(),
+                        original.stopDistance(),
+                        LineSegment.MIN_STOP_DISTANCE,
+                        LineSegment.MAX_STOP_DISTANCE
+                )
         );
 
         CinesClientRequests.updateLine(updated);

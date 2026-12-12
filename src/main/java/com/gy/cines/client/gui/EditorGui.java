@@ -10,6 +10,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.style.LayoutStyle;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import org.appliedenergistics.yoga.YogaPositionType;
 
@@ -43,6 +44,32 @@ public final class EditorGui {
         root.style(style -> style.background(new ColorRectTexture(COLOR_PANEL)));
 
         return root;
+    }
+
+    /**
+     * 面板比窗口还大时整体缩小（以面板中心为轴），
+     * 这样把游戏窗口拉小 / GUI 缩放调大时界面也能完整看到，而不是被裁掉。
+     */
+    public static void fitToScreen(UIElement root, int width, int height) {
+        Minecraft minecraft = Minecraft.getInstance();
+
+        int availableWidth = Math.max(64, minecraft.getWindow().getGuiScaledWidth() - 8);
+        int availableHeight = Math.max(64, minecraft.getWindow().getGuiScaledHeight() - 8);
+
+        float scale = (float) Math.min(1.0D, Math.min(
+                availableWidth / (double) width,
+                availableHeight / (double) height
+        ));
+
+        if (scale >= 0.999F) {
+            return;
+        }
+
+        float applied = scale;
+
+        root.transform(transform -> transform
+                .pivot(width / 2.0F, height / 2.0F)
+                .scale(applied));
     }
 
     /** 绝对定位到面板内的 (x, y) */
