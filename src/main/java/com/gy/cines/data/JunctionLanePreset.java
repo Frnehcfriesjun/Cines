@@ -170,6 +170,14 @@ public final class JunctionLanePreset {
      * 节点落在路中段时两个方向都有。</p>
      */
     private static boolean[] roles(Vec3 node, RoadJunctions.Arm arm) {
+        // 双向路的来向永远是“既能进、也能出”：路口里画的走向要覆盖两个方向，
+        // 只按端点判断会把双向路的一侧当成纯进口，另一半方向就永远没有走向。
+        for (LineSegment source : arm.sources()) {
+            if (!source.isOneWay()) {
+                return new boolean[]{true, true};
+            }
+        }
+
         boolean inlet = false;
         boolean outlet = false;
 
