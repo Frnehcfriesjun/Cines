@@ -109,6 +109,14 @@ final class TrafficEngine {
     /** 离路口这么近就不再换道 */
     static final double NO_OVERTAKE_DISTANCE = 3.0D;
 
+    /**
+     * 变道时横向挪过去的距离（格）。
+     *
+     * <p>0 就是瞬间平移；设成 3~4 格时车会在小半个车道的长度里斜着并过去，
+     * 看起来像真的打了方向，而不是被“推”到隔壁车道。</p>
+     */
+    static final double LANE_SHIFT_DISTANCE = 4.0D;
+
     /** 到目的地后继续下一趟时，回住宅的概率 */
     static final double RETURN_HOME_CHANCE = 0.4D;
 
@@ -835,7 +843,9 @@ final class TrafficEngine {
                 vehicle.speed = 0.0D;
             }
 
-            vehicle.t += vehicle.speed * seconds / length;
+            double moved = vehicle.speed * seconds;
+            vehicle.t += moved / length;
+            advanceLaneShift(vehicle, moved);
 
             // 别蹭过停车线：这一步多走出来的距离直接退回线前
             if (signalStopT >= 0.0D && vehicle.t > signalStopT) {
@@ -1000,6 +1010,10 @@ final class TrafficEngine {
                 control = from.add(to).scale(0.5D);
             }
 
+            // 开始拐弯时把变道过渡收掉，位置完全交给转弯曲线
+            vehicle.laneShift = Vec3.ZERO;
+            vehicle.laneShiftProgress = 1.0D;
+
             vehicle.turnFrom = from;
             vehicle.turnTo = to;
             vehicle.turnControl1 = from.add(control.subtract(from).scale(2.0D / 3.0D));
@@ -1102,6 +1116,10 @@ final class TrafficEngine {
 
             // 把手取弧长的一半左右：太大曲线会先直冲再急弯（出现 S 形），太小又会被压扁
             double handle = Math.max(0.8D, Math.min(3.0D, from.distanceTo(to) * 0.5D));
+
+            // 开始拐弯时把变道过渡收掉，位置完全交给转弯曲线
+            vehicle.laneShift = Vec3.ZERO;
+            vehicle.laneShiftProgress = 1.0D;
 
             vehicle.turnFrom = from;
             vehicle.turnTo = to;
@@ -1544,9 +1562,31 @@ final class TrafficEngine {
                     continue;
                 }
 
+                // 记下横移量：新车道的位置和旧车道差半个到一个车道宽，
+                // 直接切过去就是平移，这里用一段过渡把它抹平。
+                Vec3 before = current.pointAt(vehicle.t);
+
                 vehicle.lane = target;
+                vehicle.laneShift = before.subtract(target.pointAt(vehicle.t));
+                vehicle.laneShiftProgress = 0.0D;
                 vehicle.laneChangeCooldown = LANE_CHANGE_COOLDOWN_STEPS;
                 return;
+            }
+        }
+
+        /** 变道横移进度按“走过的距离”推进；停着的时候不横移 */
+        private static void advanceLaneShift(Vehicle vehicle, double distance) {
+            if (vehicle.laneShiftProgress >= 1.0D) {
+                return;
+            }
+
+            vehicle.laneShiftProgress = Math.min(
+                    1.0D,
+                    vehicle.laneShiftProgress + distance / LANE_SHIFT_DISTANCE
+            );
+
+            if (vehicle.laneShiftProgress >= 1.0D) {
+                vehicle.laneShift = Vec3.ZERO;
             }
         }
 
@@ -1657,6 +1697,16 @@ final class TrafficEngine {
                 }
 
                 Vec3 position = vehicle.lane.pointAt(vehicle.t);
+
+                // 变道过渡：还在并线的过程中就把位置往旧车道那边拉一点
+                if (vehicle.laneShiftProgress < 1.0D) {
+                    double k = vehicle.laneShiftProgress;
+                    double eased = k * k * (3.0D - 2.0D * k);
+                    position = position.add(
+                            vehicle.laneShift.scale(1.0D - eased)
+                    );
+                }
+
                 Vec3 direction = vehicle.lane.directionAt(vehicle.t);
                 double heading = vehicle.headingReady
                         ? vehicle.heading
@@ -1769,6 +1819,15 @@ final class TrafficEngine {
 
         /** 换道冷却：> 0 时不考虑超车 */
         private int laneChangeCooldown;
+
+        /**
+         * 变道的横向过渡：从旧车道位置指向新车道位置的偏移。
+         *
+         * <p>换道那一刻记下来，之后按“走过的距离”收缩到 0，
+         * 于是车是斜着并进去的；停着不动时不会横移。</p>
+         */
+        private Vec3 laneShift = Vec3.ZERO;
+        private double laneShiftProgress = 1.0D;
 
         /**
          * 路口转弯的过渡：换到新车道时车沿一段三次贝塞尔开过去，不是瞬移。
