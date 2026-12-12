@@ -1864,6 +1864,13 @@ final class TrafficEngine {
                     continue;
                 }
 
+                // 只有“同样准备驶入这个路口”的车才算冲突。
+                // 横向道路只是从节点旁边开过去（目的地不是同一个节点）时不该让行，
+                // 否则每个共享节点都会变成一次莫名其妙的急停，看起来就是“车自己卡了一下”。
+                if (!network.node(other.lane.to()).equals(node)) {
+                    continue;
+                }
+
                 if (other.lane.pointAt(other.t).distanceTo(node) < BLOCK_RADIUS) {
                     return true;
                 }
