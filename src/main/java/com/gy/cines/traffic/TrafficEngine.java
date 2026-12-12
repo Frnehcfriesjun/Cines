@@ -1345,7 +1345,7 @@ final class TrafficEngine {
             double remaining = (1.0D - vehicle.t) * current.length();
 
             // 太近了就别并线，免得并到一半压进路口
-            if (remaining < NO_OVERTAKE_DISTANCE + LANE_SHIFT_DISTANCE + 8.0D) {
+            if (remaining < Math.max(LANE_SHIFT_DISTANCE * 0.7D, 6.0D)) {
                 return;
             }
 
