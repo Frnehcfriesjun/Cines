@@ -130,6 +130,9 @@ public final class PathGraph {
             }
         }
 
+        // 端点正好落在另一条路的中间时（放置时吸附到旧路曲线上，很常见的丁字接法），
+        // 两条路在图上互不相连，路线会“无法到达”。这里把这种端点焊接到那条路上。
+        weldEndpointsToCurves(lines, lineNodes, positions, edges);
         for (Vec3 anchor : anchors) {
             addAnchor(lines, lineNodes, positions, edges, anchor);
         }
@@ -139,6 +142,161 @@ public final class PathGraph {
         return new PathGraph(positions, edges);
     }
 
+    /** 判定“端点落在路中间”的容差（格）：吸附时允许的误差范围内都算接上了 */
+    private static final double WELD_DISTANCE = 0.6D;
+
+    /** 焊接候选采样步长（格）：先粗采样定位，再细化 */
+    private static final double WELD_STEP = 0.5D;
+
+    /**
+     * 把落在别的路中间的端点焊到那条路上。
+     *
+     * <p>用户画丁字路口时，新路的起点常常正好吸在旧路的中线上，那个点并不是旧路的端点。
+     * 寻路图只认端点坐标，于是两条路各走各的，导航永远“无法到达”。</p>
+     *
+     * <p>焊接不是改数据，只是在图上补几条边：端点可以驶上那条路（沿曲线往两端走），
+     * 也可以从那条路拐进来。单向路只补顺行的方向，和沿路走的规则一致。</p>
+     */
+    private static void weldEndpointsToCurves(
+            List<LineSegment> lines,
+            List<int[]> lineNodes,
+            List<Vec3> positions,
+            List<List<PathEdge>> edges
+    ) {
+        if (lines.isEmpty()) {
+            return;
+        }
+
+        // 采样点按 1 格分桶，端点只在附近 27 个桶里找候选
+        Map<Cell, List<Integer>> buckets = new HashMap<>();
+
+        for (int i = 0; i < lines.size(); i++) {
+            LineSegment line = lines.get(i);
+
+            if (lineNodes.get(i)[0] == lineNodes.get(i)[1]) {
+                continue;
+            }
+
+            int samples = Math.max(4, (int) Math.ceil(line.length() / WELD_STEP));
+
+            for (int s = 0; s <= samples; s++) {
+                Vec3 point = line.pointAt((double) s / samples);
+                buckets.computeIfAbsent(
+                        Cell.of(point, 1.0D),
+                        ignored -> new ArrayList<>()
+                ).add(i);
+            }
+        }
+
+        if (buckets.isEmpty()) {
+            return;
+        }
+
+        for (int node = 0; node < positions.size(); node++) {
+            Vec3 position = positions.get(node);
+            Cell base = Cell.of(position, 1.0D);
+            double bestDistance = WELD_DISTANCE;
+            int bestLine = -1;
+            double bestT = -1.0D;
+
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        List<Integer> bucket = buckets.get(
+                                new Cell(base.x() + dx, base.y() + dy, base.z() + dz)
+                        );
+
+                        if (bucket == null) {
+                            continue;
+                        }
+
+                        for (int lineIndex : bucket) {
+                            int[] nodes = lineNodes.get(lineIndex);
+
+                            // 自己就是这条路的端点：不用焊
+                            if (nodes[0] == node || nodes[1] == node) {
+                                continue;
+                            }
+
+                            LineSegment line = lines.get(lineIndex);
+                            double t = closestFraction(line, position);
+                            double distance = line.pointAt(t).distanceTo(position);
+
+                            if (distance < bestDistance) {
+                                bestDistance = distance;
+                                bestLine = lineIndex;
+                                bestT = t;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (bestLine < 0) {
+                continue;
+            }
+
+            LineSegment line = lines.get(bestLine);
+            int[] nodes = lineNodes.get(bestLine);
+
+            if (nodes[0] == nodes[1] || bestT <= 0.02D || bestT >= 0.98D) {
+                continue;
+            }
+
+            double length = line.length();
+            double lateral = bestDistance;
+            double toStart = lateral + bestT * length;
+            double toEnd = lateral + (1.0D - bestT) * length;
+
+            // 端点驶上这条路：往前 / 往后（单向路只能顺行）
+            edges.get(node).add(new PathEdge(nodes[1], toEnd, line, true, false));
+
+            if (!line.isOneWay()) {
+                edges.get(node).add(new PathEdge(nodes[0], toStart, line, false, false));
+            }
+
+            // 从这条路上拐进端点：走到端点也算离开主路
+            edges.get(nodes[0]).add(new PathEdge(node, toStart, line, true, false));
+
+            if (!line.isOneWay()) {
+                edges.get(nodes[1]).add(new PathEdge(node, toEnd, line, false, false));
+            }
+        }
+    }
+
+    /** 节点在曲线上的参数：粗采样后三分搜索细化，返回 0..1 */
+    private static double closestFraction(LineSegment line, Vec3 position) {
+        int samples = Math.max(8, (int) Math.ceil(line.length() / WELD_STEP));
+        double bestT = 0.0D;
+        double bestDistance = Double.MAX_VALUE;
+
+        for (int s = 0; s <= samples; s++) {
+            double t = (double) s / samples;
+            double distance = line.pointAt(t).distanceToSqr(position);
+
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                bestT = t;
+            }
+        }
+
+        double left = Math.max(0.0D, bestT - 1.0D / samples);
+        double right = Math.min(1.0D, bestT + 1.0D / samples);
+
+        for (int iteration = 0; iteration < 24; iteration++) {
+            double third = (right - left) / 3.0D;
+            double a = left + third;
+            double b = right - third;
+
+            if (line.pointAt(a).distanceToSqr(position) < line.pointAt(b).distanceToSqr(position)) {
+                right = b;
+            } else {
+                left = a;
+            }
+        }
+
+        return (left + right) / 2.0D;
+    }
     /** 把一个锚点接到离它最近的那条路上，作为图里的一个新节点 */
     private static void addAnchor(
             List<LineSegment> lines,

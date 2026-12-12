@@ -6,6 +6,7 @@ import com.gy.cines.client.Navigation;
 import com.gy.cines.data.Junction;
 import com.gy.cines.data.LineSegment;
 import com.gy.cines.data.Poi;
+import com.gy.cines.data.RoadJunctions;
 import com.gy.cines.item.ModItems;
 import com.gy.cines.traffic.SignalConfig;
 import com.gy.cines.traffic.TrafficSignals;
@@ -123,6 +124,10 @@ public final class CinesWorldRenderer {
 
     private static long cachedJunctionSignature = -1L;
     private static List<JunctionBorder> cachedJunctionBorders = List.of();
+
+    /** 拐角补缝缓存的线段列表与多边形 */
+    private static List<LineSegment> cachedBendLines;
+    private static List<JunctionBorder> cachedBendBorders = List.of();
 
     /** 拖拽中的预览道路（单条拖拽是 1 条，批量 / 车道是一整组），空表示没在拖 */
     private static List<LineSegment> previewLines = List.of();
@@ -289,6 +294,13 @@ public final class CinesWorldRenderer {
             for (JunctionShape junction : junctions) {
                 if (isWithinRenderDistance(camera, junction.center(), 2.0D)) {
                     renderJunctionBorder(consumer, matrix, junction);
+                }
+            }
+
+            // 两条角度不同的路在端点相接时不是路口：补一块边框，盖住拐角外侧的 V 形缺口
+            for (JunctionBorder bend : bendBorders(lines)) {
+                if (isWithinRenderDistance(camera, bend.center(), 2.0D)) {
+                    renderBorderPolygon(consumer, matrix, bend.polygon());
                 }
             }
 
@@ -515,6 +527,44 @@ public final class CinesWorldRenderer {
 
         return hull.size() >= 3 ? hull : points;
     }
+    /** 二维（水平面）凸包：单调链，返回逆时针顶点；点数不足时原样返回 */
+    private static List<Vec3> convexHull(List<Vec3> points) {
+        if (points.size() < 3) {
+            return points;
+        }
+
+        List<Vec3> sorted = new ArrayList<>(points);
+        sorted.sort((a, b) -> {
+            int byX = Double.compare(a.x, b.x);
+            return byX != 0 ? byX : Double.compare(a.z, b.z);
+        });
+
+        List<Vec3> hull = new ArrayList<>();
+
+        for (Vec3 point : sorted) {
+            while (hull.size() >= 2 && cross(hull.get(hull.size() - 2), hull.get(hull.size() - 1), point) <= 0.0D) {
+                hull.remove(hull.size() - 1);
+            }
+
+            hull.add(point);
+        }
+
+        int lowerSize = hull.size() + 1;
+
+        for (int i = sorted.size() - 2; i >= 0; i--) {
+            Vec3 point = sorted.get(i);
+
+            while (hull.size() >= lowerSize && cross(hull.get(hull.size() - 2), hull.get(hull.size() - 1), point) <= 0.0D) {
+                hull.remove(hull.size() - 1);
+            }
+
+            hull.add(point);
+        }
+
+        hull.remove(hull.size() - 1);
+
+        return hull.size() >= 3 ? hull : sorted;
+    }
     /** 三点叉积（只看水平面），用来做凸包 */
     private static double cross(Vec3 origin, Vec3 a, Vec3 b) {
         return (a.x - origin.x) * (b.z - origin.z) - (a.z - origin.z) * (b.x - origin.x);
@@ -525,8 +575,45 @@ public final class CinesWorldRenderer {
             Matrix4f matrix,
             JunctionShape shape
     ) {
-        List<Vec3> polygon = junctionPolygon(shape);
+        renderBorderPolygon(consumer, matrix, junctionPolygon(shape));
+    }
 
+    /** 拐角补缝：由两条路各自的停止线断面拼成的四边形 */
+    private static List<JunctionBorder> bendBorders(List<LineSegment> lines) {
+        if (lines != cachedBendLines) {
+            cachedBendLines = lines;
+            List<JunctionBorder> borders = new ArrayList<>();
+
+            for (RoadJunctions.Junction bend : RoadJunctions.bends(lines)) {
+                List<Vec3> points = new ArrayList<>();
+
+                for (RoadJunctions.Arm arm : bend.arms()) {
+                    Vec3 stop = bend.position().add(arm.outward().scale(arm.stopDistance()));
+                    Vec3 side = perpendicular(arm.outward()).scale(arm.width() / 2.0D);
+
+                    points.add(new Vec3(stop.x + side.x, stop.y, stop.z + side.z));
+                    points.add(new Vec3(stop.x - side.x, stop.y, stop.z - side.z));
+                }
+
+                List<Vec3> polygon = convexHull(points);
+
+                if (polygon.size() >= 3) {
+                    borders.add(new JunctionBorder(bend.position(), polygon));
+                }
+            }
+
+            cachedBendBorders = List.copyOf(borders);
+        }
+
+        return cachedBendBorders;
+    }
+
+    /** 画一圈连接各顶点的白色细边 */
+    private static void renderBorderPolygon(
+            VertexConsumer consumer,
+            Matrix4f matrix,
+            List<Vec3> polygon
+    ) {
         if (polygon.size() < 3) {
             return;
         }

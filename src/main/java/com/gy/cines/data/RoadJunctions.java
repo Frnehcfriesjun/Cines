@@ -24,8 +24,14 @@ public final class RoadJunctions {
 
     private static final double MIN_DIRECTION_SQR = 1.0E-7D;
 
-    /** 两个来向夹角小于约 25° 就算同一条路（不再用 90° 分箱，斜向的路也能单独成一条来向） */
-    private static final double MERGE_COS = 0.9D;
+    /**
+     * 两个来向夹角小于约 12° 才合并成同一条来向。
+     *
+     * <p>合并只应该发生在 “批量铺出来的平行车道” 上（方向完全一致）；
+     * 以前用 25° 会把以 20° 左右斜着汇入的两条路并成一条来向，
+     * 路口因此不算路口、不画边框和停止线，看起来就是一道接缝。</p>
+     */
+    private static final double MERGE_COS = 0.978D;
 
     /** 路的采样密度：每 0.5 格一个采样点，弯曲的路也能判断“有没有经过这个节点” */
     private static final double PASS_THROUGH_STEP = 0.5D;
@@ -109,6 +115,52 @@ public final class RoadJunctions {
         return List.copyOf(junctions);
     }
 
+    /** 拐角判定：两条路几乎顺着（偏差 5° 以内）时不需要补缝 */
+    private static final double BEND_MIN_TURN_COS = Math.cos(Math.toRadians(5.0D));
+
+    /**
+     * 拐角：只有两个来向的节点。
+     *
+     * <p>两条角度不同的路在端点相接时不是路口（不画停止线 / 红绿灯），
+     * 但两条路的边线各按自己的垂直方向收尾，会在拐角外侧留一个 V 形缺口，
+     * 看起来就是一道接缝。渲染器用这块多边形把缺口补上。</p>
+     *
+     * <p>只有“真的拐了”的节点才算：两条路几乎一条直线（偏差 5° 以内）时不需要补。</p>
+     */
+    public static List<Junction> bends(List<LineSegment> lines) {
+        Map<NodeKey, List<RoadEnd>> ends = new LinkedHashMap<>();
+
+        for (LineSegment line : lines) {
+            collectEnd(ends, line, line.start(), startOutward(line));
+            collectEnd(ends, line, line.end(), endOutward(line));
+        }
+
+        List<Junction> bends = new ArrayList<>();
+
+        for (Map.Entry<NodeKey, List<RoadEnd>> entry : ends.entrySet()) {
+            Map<Integer, Arm> arms = new LinkedHashMap<>();
+
+            for (RoadEnd end : entry.getValue()) {
+                addArm(arms, end.outward(), end.line());
+            }
+
+            if (arms.size() != 2) {
+                continue;
+            }
+
+            List<Arm> pair = new ArrayList<>(arms.values());
+            double turn = pair.get(0).outward().dot(pair.get(1).outward());
+
+            // 几乎一条直线时不需要补缝
+            if (turn <= -BEND_MIN_TURN_COS) {
+                continue;
+            }
+
+            bends.add(new Junction(entry.getValue().get(0).position(), List.copyOf(pair)));
+        }
+
+        return List.copyOf(bends);
+    }
     /**
      * 两条路互相交叉的点。
      *
