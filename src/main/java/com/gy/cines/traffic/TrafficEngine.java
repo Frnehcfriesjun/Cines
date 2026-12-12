@@ -106,6 +106,19 @@ final class TrafficEngine {
     static final int INTEREST_DWELL_STEPS = 100;
 
     /** 超车：前车小于这么近才考虑换道 */
+    /**
+     * 离车道尽头还剩多远才允许开始超车（停止线越长，要求离路口越远）。
+     */
+    static double overtakeMinimumRemaining(double stopDistance) {
+        double base = NO_OVERTAKE_DISTANCE + LANE_SHIFT_DISTANCE;
+        double junction = Math.max(
+                OVERTAKE_JUNCTION_MARGIN,
+                stopDistance + LANE_SHIFT_DISTANCE + 2.0D
+        );
+
+        return Math.max(base, junction);
+    }
+
     static final double OVERTAKE_TRIGGER_GAP = 12.0D;
 
     /** 换道时目标车道前后要空出多少（格） */
@@ -2086,7 +2099,14 @@ final class TrafficEngine {
             double remaining = (1.0D - vehicle.t) * current.length();
 
             // 变道需要 10 格才能滑完，离路口太近就别开始，否则起弯时会被强制掐断而跳一下
-            if (remaining < NO_OVERTAKE_DISTANCE + LANE_SHIFT_DISTANCE) {
+            // 停止线本身可能离路尽头很远（可调到 12 格），所以“离路口太近”要按
+            // 停止线距离一起算，不然会在停止线内侧突然变道、带着横向偏移冲进路口。
+            double junctionMargin = Math.max(
+                    OVERTAKE_JUNCTION_MARGIN,
+                    line.stopDistance() + LANE_SHIFT_DISTANCE + 2.0D
+            );
+
+            if (remaining < Math.max(NO_OVERTAKE_DISTANCE + LANE_SHIFT_DISTANCE, junctionMargin)) {
                 return;
             }
 
@@ -2177,6 +2197,10 @@ final class TrafficEngine {
             }
             vehicle.laneShiftProgress = 0.0D;
             vehicle.laneChangeCooldown = LANE_CHANGE_COOLDOWN_STEPS;
+
+            // 变道之后“我在哪条车道”变了，出口车道也得按新车道重新约束一遍，
+            // 否则会拿着旧车道的走向去转，看起来就是“换错车道然后违规转向”。
+            constrainRouteAhead(vehicle);
         }
 
         /** 变道横移进度按“走过的距离”推进；停着的时候不横移 */
