@@ -10,9 +10,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * 客户端显示开关：是否画道路、是否画交通车辆。
+ * 客户端显示开关：是否画道路、道路附属物（红绿灯等）、是否画交通车辆。
  *
- * 这两个只是画面偏好，不参与服务端数据，也不影响模拟；在编辑器设置（G）里切换，
+ * 这些只是画面偏好，不参与服务端数据，也不影响模拟；在编辑器设置（G）里切换，
  * 点了立即生效，并写入 {@code config/cines-client.json}，下次进游戏还是上次的选择。
  */
 public final class ClientDisplaySettings {
@@ -20,6 +20,7 @@ public final class ClientDisplaySettings {
     private static final String FILE_NAME = "cines-client.json";
 
     private static boolean showRoads = true;
+    private static boolean showSignals = true;
     private static boolean showTraffic = true;
     private static boolean loaded;
 
@@ -38,6 +39,19 @@ public final class ClientDisplaySettings {
         save();
     }
 
+    /** 道路附属物：红绿灯、停止线、人行道、路口箭头与白框 */
+    public static boolean showSignals() {
+        ensureLoaded();
+
+        return showSignals;
+    }
+
+    public static void setShowSignals(boolean value) {
+        ensureLoaded();
+        showSignals = value;
+        save();
+    }
+
     public static boolean showTraffic() {
         ensureLoaded();
 
@@ -53,6 +67,7 @@ public final class ClientDisplaySettings {
     /** 测试 / 退出登录时恢复默认（不会写文件） */
     public static void reset() {
         showRoads = true;
+        showSignals = true;
         showTraffic = true;
     }
 
@@ -76,6 +91,10 @@ public final class ClientDisplaySettings {
                 showRoads = json.get("showRoads").getAsBoolean();
             }
 
+            if (json.has("showSignals")) {
+                showSignals = json.get("showSignals").getAsBoolean();
+            }
+
             if (json.has("showTraffic")) {
                 showTraffic = json.get("showTraffic").getAsBoolean();
             }
@@ -97,6 +116,7 @@ public final class ClientDisplaySettings {
             JsonObject json = new JsonObject();
 
             json.addProperty("showRoads", showRoads);
+            json.addProperty("showSignals", showSignals);
             json.addProperty("showTraffic", showTraffic);
 
             writer.write(json.toString());

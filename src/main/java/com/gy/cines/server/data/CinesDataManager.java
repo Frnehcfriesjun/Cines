@@ -516,6 +516,10 @@ public class CinesDataManager extends SavedData {
             signalTag.putDouble("along", config.alongOffset());
             signalTag.putDouble("pole", config.poleHeight());
             signalTag.putBoolean("flip", config.flipPhases());
+            signalTag.putDouble("stopDistance", config.stopDistance());
+            signalTag.putBoolean("junctionArrows", config.junctionArrows());
+            signalTag.putBoolean("crosswalk", config.crosswalk());
+            signalTag.putDouble("crosswalkWidth", config.crosswalkWidth());
 
             signalList.add(signalTag);
         }
@@ -649,7 +653,15 @@ public class CinesDataManager extends SavedData {
                         entry.getDouble("lateral"),
                         entry.getDouble("along"),
                         entry.getDouble("pole"),
-                        entry.getBoolean("flip")
+                        entry.getBoolean("flip"),
+                        entry.contains("stopDistance")
+                                ? entry.getDouble("stopDistance")
+                                : SignalConfig.DEFAULT.stopDistance(),
+                        !entry.contains("junctionArrows") || entry.getBoolean("junctionArrows"),
+                        !entry.contains("crosswalk") || entry.getBoolean("crosswalk"),
+                        entry.contains("crosswalkWidth")
+                                ? entry.getDouble("crosswalkWidth")
+                                : SignalConfig.DEFAULT.crosswalkWidth()
                 ));
             } catch (IllegalArgumentException ignored) {
                 // 跳过无效的信号灯配置

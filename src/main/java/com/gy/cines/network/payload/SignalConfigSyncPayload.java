@@ -65,6 +65,10 @@ public record SignalConfigSyncPayload(
         ByteBufCodecs.DOUBLE.encode(buffer, config.alongOffset());
         ByteBufCodecs.DOUBLE.encode(buffer, config.poleHeight());
         ByteBufCodecs.BOOL.encode(buffer, config.flipPhases());
+        ByteBufCodecs.DOUBLE.encode(buffer, config.stopDistance());
+        ByteBufCodecs.BOOL.encode(buffer, config.junctionArrows());
+        ByteBufCodecs.BOOL.encode(buffer, config.crosswalk());
+        ByteBufCodecs.DOUBLE.encode(buffer, config.crosswalkWidth());
     }
 
     public static SignalConfig decodeConfig(ByteBuf buffer) {
@@ -75,7 +79,11 @@ public record SignalConfigSyncPayload(
                 ByteBufCodecs.DOUBLE.decode(buffer),
                 ByteBufCodecs.DOUBLE.decode(buffer),
                 ByteBufCodecs.DOUBLE.decode(buffer),
-                ByteBufCodecs.BOOL.decode(buffer)
+                ByteBufCodecs.BOOL.decode(buffer),
+                ByteBufCodecs.DOUBLE.decode(buffer),
+                ByteBufCodecs.BOOL.decode(buffer),
+                ByteBufCodecs.BOOL.decode(buffer),
+                ByteBufCodecs.DOUBLE.decode(buffer)
         );
     }
 

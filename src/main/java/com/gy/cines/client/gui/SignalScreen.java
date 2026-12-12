@@ -24,7 +24,7 @@ import net.minecraft.world.phys.Vec3;
 public final class SignalScreen {
 
     private static final int PANEL_WIDTH = 250;
-    private static final int PANEL_HEIGHT = 232;
+    private static final int PANEL_HEIGHT = 300;
     private static final int LABEL_WIDTH = 70;
     private static final int FIELD_WIDTH = 80;
 
@@ -98,25 +98,54 @@ public final class SignalScreen {
                 SignalConfig.MAX_POLE_HEIGHT
         );
 
+        TextField stop = EditorGui.doubleField(
+                String.format("%.1f", config.stopDistance()),
+                SignalConfig.MIN_STOP_DISTANCE,
+                SignalConfig.MAX_STOP_DISTANCE
+        );
+
+        TextField crosswalkWidth = EditorGui.doubleField(
+                String.format("%.1f", config.crosswalkWidth()),
+                SignalConfig.MIN_CROSSWALK_WIDTH,
+                SignalConfig.MAX_CROSSWALK_WIDTH
+        );
+
         addRow(root, "cines.gui.signal.green", green, 36);
         addRow(root, "cines.gui.signal.yellow", yellow, 56);
         addRow(root, "cines.gui.signal.offset", offset, 76);
         addRow(root, "cines.gui.signal.lateral", lateral, 96);
         addRow(root, "cines.gui.signal.along", along, 116);
         addRow(root, "cines.gui.signal.pole_height", pole, 136);
+        addRow(root, "cines.gui.signal.stop_distance", stop, 156);
+        addRow(root, "cines.gui.signal.crosswalk_width", crosswalkWidth, 176);
 
         boolean[] flip = {config.flipPhases()};
 
         root.addChild(EditorGui.at(
                 EditorGui.toggleButton("cines.gui.signal.flip", flip),
-                8, 158, PANEL_WIDTH - 16, 16
+                8, 198, PANEL_WIDTH - 16, 16
+        ));
+
+        boolean[] junctionArrows = {config.junctionArrows()};
+
+        root.addChild(EditorGui.at(
+                EditorGui.toggleButton("cines.gui.signal.junction_arrows", junctionArrows),
+                8, 218, PANEL_WIDTH - 16, 16
+        ));
+
+        boolean[] crosswalk = {config.crosswalk()};
+
+        root.addChild(EditorGui.at(
+                EditorGui.toggleButton("cines.gui.signal.crosswalk", crosswalk),
+                8, 238, PANEL_WIDTH - 16, 16
         ));
 
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.signal.save", () -> save(
-                        node, config, green, yellow, offset, lateral, along, pole, flip
+                        node, config, green, yellow, offset, lateral, along, pole,
+                        stop, crosswalkWidth, flip, junctionArrows, crosswalk
                 )),
-                8, 180, 72, 16
+                8, 260, 72, 16
         ));
 
         // 恢复默认：把相位 / 位置改回默认值，但灯还在
@@ -128,12 +157,12 @@ public final class SignalScreen {
                     );
                     close();
                 }),
-                86, 180, 72, 16
+                86, 260, 72, 16
         ));
 
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.signal.close", SignalScreen::close),
-                164, 180, 72, 16
+                164, 260, 72, 16
         ));
 
         // 移除红绿灯：把这个节点的灯整个删掉，回到普通无灯路口
@@ -142,7 +171,7 @@ public final class SignalScreen {
                     CinesClientRequests.removeSignal(SignalConfig.keyOf(node));
                     close();
                 }),
-                8, 202, PANEL_WIDTH - 16, 16
+                8, 282, PANEL_WIDTH - 16, 16
         ));
 
         return root;
@@ -168,7 +197,11 @@ public final class SignalScreen {
             TextField lateral,
             TextField along,
             TextField pole,
-            boolean[] flip
+            TextField stop,
+            TextField crosswalkWidth,
+            boolean[] flip,
+            boolean[] junctionArrows,
+            boolean[] crosswalk
     ) {
         SignalConfig updated;
 
@@ -210,7 +243,21 @@ public final class SignalScreen {
                             SignalConfig.MIN_POLE_HEIGHT,
                             SignalConfig.MAX_POLE_HEIGHT
                     ),
-                    flip[0]
+                    flip[0],
+                    EditorGui.parseDouble(
+                            stop.getValue(),
+                            original.stopDistance(),
+                            SignalConfig.MIN_STOP_DISTANCE,
+                            SignalConfig.MAX_STOP_DISTANCE
+                    ),
+                    junctionArrows[0],
+                    crosswalk[0],
+                    EditorGui.parseDouble(
+                            crosswalkWidth.getValue(),
+                            original.crosswalkWidth(),
+                            SignalConfig.MIN_CROSSWALK_WIDTH,
+                            SignalConfig.MAX_CROSSWALK_WIDTH
+                    )
             );
         } catch (IllegalArgumentException ignored) {
             return;

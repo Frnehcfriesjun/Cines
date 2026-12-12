@@ -1,0 +1,269 @@
+package com.gy.cines.data;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * 从道路线段推导路口。
+ *
+ * <p>判据：一个节点上至少有 3 个互不相同的来向才算路口。来向有两个来源：
+ * 端点正好落在节点上的路，以及从节点中间穿过去的路（画路时不一定会在路口断开），
+ * 后者贡献来、回两个方向。同一条路两侧的末端本来就是相反方向，各算一个来向。</p>
+ *
+ * <p>“来向”统一约定成“从节点沿着这条路指向外”的水平单位向量，
+ * 这样路口的方框、停止线、人行道都能直接用它定位。</p>
+ */
+public final class RoadJunctions {
+
+    /** 端点重合的容差：0.01 格 */
+    private static final double QUANTIZE = 100.0D;
+
+    private static final double MIN_DIRECTION_SQR = 1.0E-7D;
+
+    /** 路的采样密度：每 0.5 格一个采样点，弯曲的路也能判断“有没有经过这个节点” */
+    private static final double PASS_THROUGH_STEP = 0.5D;
+
+    /** 一条来向：从节点指向路外的方向，以及这条路在该节点处的宽度 */
+    public record Arm(Vec3 outward, double width) {
+    }
+
+    /** 一个路口：节点位置 + 所有互不相同的来向（按 90° 分箱去重） */
+    public record Junction(Vec3 position, List<Arm> arms) {
+    }
+
+    private RoadJunctions() {
+    }
+
+    public static List<Junction> find(List<LineSegment> lines) {
+        Map<NodeKey, List<RoadEnd>> ends = new LinkedHashMap<>();
+
+        for (LineSegment line : lines) {
+            collectEnd(ends, line, line.start(), startOutward(line));
+            collectEnd(ends, line, line.end(), endOutward(line));
+        }
+
+        List<Junction> junctions = new ArrayList<>();
+
+        // 候选节点：所有道路端点，加上两条路互相交叉的点（画十字路口时经常是两条长线交叉）
+        Map<NodeKey, Vec3> candidates = new LinkedHashMap<>();
+
+        for (List<RoadEnd> group : ends.values()) {
+            Vec3 position = group.get(0).position();
+            candidates.putIfAbsent(NodeKey.of(position), position);
+        }
+
+        for (Vec3 crossing : crossings(lines)) {
+            candidates.putIfAbsent(NodeKey.of(crossing), crossing);
+        }
+
+        for (Map.Entry<NodeKey, Vec3> candidate : candidates.entrySet()) {
+            Vec3 position = candidate.getValue();
+            Map<Integer, Arm> arms = new LinkedHashMap<>();
+
+            for (RoadEnd end : ends.getOrDefault(candidate.getKey(), List.of())) {
+                addArm(arms, end.outward(), end.width());
+            }
+
+            for (LineSegment line : lines) {
+                Vec3 tangent = passingTangent(line, position);
+
+                if (tangent == null) {
+                    continue;
+                }
+
+                addArm(arms, tangent, line.width());
+                addArm(arms, tangent.scale(-1.0D), line.width());
+            }
+
+            if (arms.size() >= 3) {
+                junctions.add(new Junction(position, List.copyOf(arms.values())));
+            }
+        }
+
+        return List.copyOf(junctions);
+    }
+
+    /**
+     * 两条路互相交叉的点。
+     *
+     * 用采样折线近似曲线，只对包围盒相交的线段做求交，路多了也不会太慢。
+     */
+    private static List<Vec3> crossings(List<LineSegment> lines) {
+        List<Vec3> points = new ArrayList<>();
+        Map<NodeKey, Boolean> seen = new LinkedHashMap<>();
+        List<List<Vec3>> paths = new ArrayList<>();
+
+        for (LineSegment line : lines) {
+            int samples = Math.max(4, (int) Math.ceil(line.length() / PASS_THROUGH_STEP));
+            List<Vec3> path = new ArrayList<>(samples + 1);
+
+            for (int i = 0; i <= samples; i++) {
+                path.add(line.pointAt(i / (double) samples));
+            }
+
+            paths.add(path);
+        }
+
+        for (int a = 0; a < paths.size(); a++) {
+            for (int b = a + 1; b < paths.size(); b++) {
+                List<Vec3> first = paths.get(a);
+                List<Vec3> second = paths.get(b);
+
+                for (int i = 0; i + 1 < first.size(); i++) {
+                    for (int j = 0; j + 1 < second.size(); j++) {
+                        Vec3 point = intersectXZ(first.get(i), first.get(i + 1), second.get(j), second.get(j + 1));
+
+                        if (point != null && seen.putIfAbsent(
+                                new NodeKey((int) Math.round(point.x * 2.0D), 0, (int) Math.round(point.z * 2.0D)),
+                                Boolean.TRUE
+                        ) == null) {
+                            points.add(point);
+                        }
+                    }
+                }
+            }
+        }
+
+        return points;
+    }
+
+    private static Vec3 intersectXZ(Vec3 a1, Vec3 a2, Vec3 b1, Vec3 b2) {
+        double rx = a2.x - a1.x;
+        double rz = a2.z - a1.z;
+        double sx = b2.x - b1.x;
+        double sz = b2.z - b1.z;
+        double denominator = rx * sz - rz * sx;
+
+        if (Math.abs(denominator) < 1.0E-9D) {
+            return null;
+        }
+
+        double qx = b1.x - a1.x;
+        double qz = b1.z - a1.z;
+        double t = (qx * sz - qz * sx) / denominator;
+        double u = (qx * rz - qz * rx) / denominator;
+
+        if (t < 0.0D || t > 1.0D || u < 0.0D || u > 1.0D) {
+            return null;
+        }
+
+        return new Vec3(
+                a1.x + t * rx,
+                (a1.y + a2.y + b1.y + b2.y) / 4.0D,
+                a1.z + t * rz
+        );
+    }
+
+    /** 一条路的某个末端 */
+    private record RoadEnd(Vec3 position, Vec3 outward, float width) {
+    }
+
+    private record NodeKey(int x, int y, int z) {
+
+        static NodeKey of(Vec3 position) {
+            return new NodeKey(
+                    (int) Math.round(position.x * QUANTIZE),
+                    (int) Math.round(position.y * QUANTIZE),
+                    (int) Math.round(position.z * QUANTIZE)
+            );
+        }
+    }
+
+    private static void collectEnd(
+            Map<NodeKey, List<RoadEnd>> ends,
+            LineSegment line,
+            Vec3 position,
+            Vec3 outward
+    ) {
+        ends.computeIfAbsent(NodeKey.of(position), key -> new ArrayList<>())
+                .add(new RoadEnd(position, outward, line.width()));
+    }
+
+    private static void addArm(Map<Integer, Arm> arms, Vec3 outward, double width) {
+        Vec3 direction = horizontalUnit(outward);
+
+        if (direction.lengthSqr() < MIN_DIRECTION_SQR) {
+            return;
+        }
+
+        // 按 90° 分箱：同一条路两个末端（方向相反）落进两个箱，绕节点转 90° 的算另一条路
+        int bucket = Math.floorMod(
+                (int) Math.round(Math.atan2(direction.z, direction.x) / (Math.PI / 2.0D)),
+                4
+        );
+        Arm existing = arms.get(bucket);
+
+        if (existing == null) {
+            arms.put(bucket, new Arm(direction, width));
+        } else {
+            arms.put(bucket, new Arm(existing.outward(), Math.max(existing.width(), width)));
+        }
+    }
+
+    /** 从路的起点指向路内的水平单位向量 */
+    private static Vec3 startOutward(LineSegment line) {
+        Vec3 direction = horizontalUnit(line.pointAt(0.02D).subtract(line.start()));
+
+        return direction.lengthSqr() < MIN_DIRECTION_SQR
+                ? horizontalUnit(line.end().subtract(line.start()))
+                : direction;
+    }
+
+    /** 从路的终点指向路内的水平单位向量（即该节点朝路外的方向） */
+    private static Vec3 endOutward(LineSegment line) {
+        Vec3 direction = horizontalUnit(line.pointAt(0.98D).subtract(line.end()));
+
+        return direction.lengthSqr() < MIN_DIRECTION_SQR
+                ? horizontalUnit(line.start().subtract(line.end()))
+                : direction;
+    }
+
+    /**
+     * 如果 position 落在某条路的中间（不在它的两个端点附近），返回该处顺着路的水平切向，否则 null。
+     */
+    private static Vec3 passingTangent(LineSegment line, Vec3 position) {
+        if (position.distanceToSqr(line.start()) < 0.4D * 0.4D
+                || position.distanceToSqr(line.end()) < 0.4D * 0.4D) {
+            return null;
+        }
+
+        int samples = Math.max(8, (int) Math.ceil(line.length() / PASS_THROUGH_STEP));
+        double best = Double.MAX_VALUE;
+        double bestT = -1.0D;
+
+        for (int i = 0; i <= samples; i++) {
+            double t = i / (double) samples;
+            double distance = line.pointAt(t).distanceToSqr(position);
+
+            if (distance < best) {
+                best = distance;
+                bestT = t;
+            }
+        }
+
+        double reach = line.width() / 2.0D + 0.05D;
+
+        if (best > reach * reach || bestT <= 0.0D || bestT >= 1.0D) {
+            return null;
+        }
+
+        Vec3 before = line.pointAt(Math.max(0.0D, bestT - 0.02D));
+        Vec3 after = line.pointAt(Math.min(1.0D, bestT + 0.02D));
+
+        return horizontalUnit(after.subtract(before));
+    }
+
+    private static Vec3 horizontalUnit(Vec3 direction) {
+        double horizontal = Math.sqrt(
+                direction.x * direction.x + direction.z * direction.z
+        );
+
+        return horizontal < 1.0E-6D
+                ? Vec3.ZERO
+                : new Vec3(direction.x / horizontal, 0.0D, direction.z / horizontal);
+    }
+}

@@ -124,7 +124,11 @@ public final class SignalPlacement {
                     0.0D,
                     0.0D,
                     SignalConfig.DEFAULT.poleHeight(),
-                    false
+                    false,
+                    SignalConfig.DEFAULT.stopDistance(),
+                    SignalConfig.DEFAULT.junctionArrows(),
+                    SignalConfig.DEFAULT.crosswalk(),
+                    SignalConfig.DEFAULT.crosswalkWidth()
             );
         } catch (IllegalArgumentException ignored) {
             return SignalConfig.DEFAULT;

@@ -25,7 +25,7 @@ import net.minecraft.network.chat.Component;
 public final class EditSettingsScreen {
 
     private static final int PANEL_WIDTH = 200;
-    private static final int PANEL_HEIGHT = 220;
+    private static final int PANEL_HEIGHT = 238;
     private static final int LABEL_WIDTH = 32;
     private static final int FIELD_WIDTH = 90;
 
@@ -149,6 +149,18 @@ public final class EditSettingsScreen {
                 8, 150, 150, 16
         ));
 
+        // 道路附属物：红绿灯、停止线、人行道、路口箭头
+        boolean[] showSignals = {ClientDisplaySettings.showSignals()};
+
+        root.addChild(EditorGui.at(
+                EditorGui.toggleButton(
+                        "cines.gui.settings.show_signals",
+                        showSignals,
+                        ClientDisplaySettings::setShowSignals
+                ),
+                8, 170, 150, 16
+        ));
+
         boolean[] showTraffic = {ClientDisplaySettings.showTraffic()};
 
         root.addChild(EditorGui.at(
@@ -157,7 +169,7 @@ public final class EditSettingsScreen {
                         showTraffic,
                         ClientDisplaySettings::setShowTraffic
                 ),
-                8, 170, 150, 16
+                8, 190, 150, 16
         ));
 
         // ----- 按钮 -----
@@ -169,11 +181,11 @@ public final class EditSettingsScreen {
                                 centerLine, oneWay, laneChange
                         )
                 ),
-                8, 194, 64, 16
+                8, 212, 64, 16
         ));
         root.addChild(EditorGui.at(
                 EditorGui.button("cines.gui.road.close", EditSettingsScreen::close),
-                78, 194, 64, 16
+                78, 212, 64, 16
         ));
 
         return root;
