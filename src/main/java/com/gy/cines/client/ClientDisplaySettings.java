@@ -26,6 +26,19 @@ public final class ClientDisplaySettings {
     private static boolean showVehiclePaths;
     private static boolean loaded;
 
+    public static final double DEFAULT_PATH_SECONDS = 3.0D;
+    public static final double MIN_PATH_SECONDS = 0.5D;
+    public static final double MAX_PATH_SECONDS = 30.0D;
+
+    public static final double DEFAULT_PATH_STEP = 0.08D;
+    public static final double MIN_PATH_STEP = 0.02D;
+    public static final double MAX_PATH_STEP = 2.0D;
+
+    /** 调试轨迹保留多久（秒）：调大看更长的历史，调小只看最近一小段 */
+    private static double pathSeconds = DEFAULT_PATH_SECONDS;
+    /** 调试轨迹的采样步长（格）：每走过这么远记一个点，越小越密 */
+    private static double pathStep = DEFAULT_PATH_STEP;
+
     private ClientDisplaySettings() {
     }
 
@@ -92,6 +105,49 @@ public final class ClientDisplaySettings {
         save();
     }
 
+    /** 调试轨迹保留时长（秒） */
+    public static double pathSeconds() {
+        ensureLoaded();
+
+        return pathSeconds;
+    }
+
+    public static void setPathSeconds(double value) {
+        ensureLoaded();
+        pathSeconds = clampPathSeconds(value);
+        save();
+    }
+
+    /** 调试轨迹采样步长（格） */
+    public static double pathStep() {
+        ensureLoaded();
+
+        return pathStep;
+    }
+
+    public static void setPathStep(double value) {
+        ensureLoaded();
+        pathStep = clampPathStep(value);
+        save();
+    }
+
+    /** 夹到合法范围；NaN / Infinity 退回默认值 */
+    public static double clampPathSeconds(double value) {
+        if (!Double.isFinite(value)) {
+            return DEFAULT_PATH_SECONDS;
+        }
+
+        return Math.max(MIN_PATH_SECONDS, Math.min(MAX_PATH_SECONDS, value));
+    }
+
+    public static double clampPathStep(double value) {
+        if (!Double.isFinite(value)) {
+            return DEFAULT_PATH_STEP;
+        }
+
+        return Math.max(MIN_PATH_STEP, Math.min(MAX_PATH_STEP, value));
+    }
+
     /** 测试 / 退出登录时恢复默认（不会写文件） */
     public static void reset() {
         showRoads = true;
@@ -99,6 +155,8 @@ public final class ClientDisplaySettings {
         showTraffic = true;
         curvedRoads = true;
         showVehiclePaths = false;
+        pathSeconds = DEFAULT_PATH_SECONDS;
+        pathStep = DEFAULT_PATH_STEP;
     }
 
     private static void ensureLoaded() {
@@ -136,6 +194,14 @@ public final class ClientDisplaySettings {
             if (json.has("showVehiclePaths")) {
                 showVehiclePaths = json.get("showVehiclePaths").getAsBoolean();
             }
+
+            if (json.has("pathSeconds")) {
+                pathSeconds = clampPathSeconds(json.get("pathSeconds").getAsDouble());
+            }
+
+            if (json.has("pathStep")) {
+                pathStep = clampPathStep(json.get("pathStep").getAsDouble());
+            }
         } catch (Exception ignored) {
             // 配置损坏就当没有，下次保存会覆盖成合法内容
         }
@@ -158,6 +224,8 @@ public final class ClientDisplaySettings {
             json.addProperty("showTraffic", showTraffic);
             json.addProperty("curvedRoads", curvedRoads);
             json.addProperty("showVehiclePaths", showVehiclePaths);
+            json.addProperty("pathSeconds", pathSeconds);
+            json.addProperty("pathStep", pathStep);
 
             writer.write(json.toString());
         } catch (Exception ignored) {

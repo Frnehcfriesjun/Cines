@@ -220,8 +220,7 @@ public final class CinesWorldRenderer {
 
     /** 调试轨迹：车辆 id -> 最近走过的位置（最新在队尾） */
     private static final Map<UUID, Deque<TrailPoint>> vehicleTrails = new HashMap<>();
-    private static final double TRAIL_SECONDS = 3.0D;
-    private static final double TRAIL_MIN_STEP = 0.08D;
+
     private static final double TRAIL_OFFSET = 0.05D;
     private static final double TRAIL_HALF_WIDTH = 0.035D;
     private static final int TRAIL_COLOR = 0xFF66E0FF;
@@ -1273,14 +1272,16 @@ public final class CinesWorldRenderer {
         Deque<TrailPoint> trail = vehicleTrails.computeIfAbsent(id, key -> new ArrayDeque<>());
         TrailPoint last = trail.peekLast();
 
-        if (last != null && last.position().distanceToSqr(position) < TRAIL_MIN_STEP * TRAIL_MIN_STEP) {
+        double step = ClientDisplaySettings.pathStep();
+
+        if (last != null && last.position().distanceToSqr(position) < step * step) {
             return;
         }
 
         trail.addLast(new TrailPoint(position, now));
 
-        // 只保留最近 3 秒
-        long cutoff = now - (long) (TRAIL_SECONDS * 1.0E9D);
+        // 只保留最近 pathSeconds 秒（G 面板里可调）
+        long cutoff = now - (long) (ClientDisplaySettings.pathSeconds() * 1.0E9D);
 
         while (!trail.isEmpty() && trail.peekFirst().nanos() < cutoff) {
             trail.removeFirst();

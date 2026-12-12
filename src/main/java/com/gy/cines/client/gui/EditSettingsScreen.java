@@ -28,7 +28,7 @@ import net.minecraft.network.chat.Component;
 public final class EditSettingsScreen {
 
     private static final int PANEL_WIDTH = 416;
-    private static final int PANEL_HEIGHT = 252;
+    private static final int PANEL_HEIGHT = 268;
 
     /** 左列（道路默认值）起点；右列再往右挪一栏 */
     private static final int LEFT_X = 8;
@@ -245,6 +245,52 @@ public final class EditSettingsScreen {
                 RIGHT_X, rightRow, 196, 16
         ));
 
+        // 调试轨迹采样：保留多久、每走多远记一个点（改完立刻生效，并写入客户端配置）
+        TextField pathSecondsField = EditorGui.doubleField(
+                String.format("%.1f", ClientDisplaySettings.pathSeconds()),
+                ClientDisplaySettings.MIN_PATH_SECONDS,
+                ClientDisplaySettings.MAX_PATH_SECONDS
+        );
+        pathSecondsField.setTextResponder(raw -> {
+            try {
+                ClientDisplaySettings.setPathSeconds(Double.parseDouble(raw.trim()));
+            } catch (RuntimeException ignored) {
+                // 输入到一半（比如只有一个减号）时先不生效
+            }
+        });
+
+        rightRow += STEP;
+        root.addChild(EditorGui.at(
+                EditorGui.text("cines.gui.settings.path_seconds"),
+                RIGHT_X, rightRow, 118, ROW
+        ));
+        root.addChild(EditorGui.at(
+                pathSecondsField,
+                RIGHT_X + 122, rightRow - 2, 74, ROW
+        ));
+
+        TextField pathStepField = EditorGui.doubleField(
+                String.format("%.2f", ClientDisplaySettings.pathStep()),
+                ClientDisplaySettings.MIN_PATH_STEP,
+                ClientDisplaySettings.MAX_PATH_STEP
+        );
+        pathStepField.setTextResponder(raw -> {
+            try {
+                ClientDisplaySettings.setPathStep(Double.parseDouble(raw.trim()));
+            } catch (RuntimeException ignored) {
+                // 同上
+            }
+        });
+
+        rightRow += STEP;
+        root.addChild(EditorGui.at(
+                EditorGui.text("cines.gui.settings.path_step"),
+                RIGHT_X, rightRow, 118, ROW
+        ));
+        root.addChild(EditorGui.at(
+                pathStepField,
+                RIGHT_X + 122, rightRow - 2, 74, ROW
+        ));
         // ================= 底部按钮 =================
         int buttonRow = PANEL_HEIGHT - 24;
 
