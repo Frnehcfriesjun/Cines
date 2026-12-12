@@ -219,8 +219,8 @@ public final class CinesWorldRenderer {
     private static final Map<UUID, VehicleInterp> vehicleInterps = new HashMap<>();
 
     /** 调试轨迹：车辆 id -> 最近走过的位置（最新在队尾） */
-    private static final Map<UUID, Deque<Vec3>> vehicleTrails = new HashMap<>();
-    private static final int TRAIL_POINTS = 600;
+    private static final Map<UUID, Deque<TrailPoint>> vehicleTrails = new HashMap<>();
+    private static final double TRAIL_SECONDS = 3.0D;
     private static final double TRAIL_MIN_STEP = 0.08D;
     private static final double TRAIL_OFFSET = 0.05D;
     private static final double TRAIL_HALF_WIDTH = 0.035D;
@@ -1169,7 +1169,7 @@ public final class CinesWorldRenderer {
                     + wrapAngle(interp.toHeading - interp.fromHeading) * progress;
 
             if (ClientDisplaySettings.showVehiclePaths()) {
-                recordVehicleTrail(vehicle.id(), shown);
+                recordVehicleTrail(vehicle.id(), shown, now);
             }
 
             if (!isWithinRenderDistance(camera, shown, 2.0D)) {
@@ -1236,31 +1236,40 @@ public final class CinesWorldRenderer {
 
         return new Vec3(Math.sin(heading), 0.0D, Math.cos(heading));
     }
-    /** 调试轨迹：每辆车最近走过的一串位置，用来判断漂移 / 抽搐发生在哪一段 */
-    private static void recordVehicleTrail(UUID id, Vec3 position) {
-        Deque<Vec3> trail = vehicleTrails.computeIfAbsent(id, key -> new ArrayDeque<>());
-        Vec3 last = trail.peekLast();
+    /** 调试轨迹上的一个点：位置 + 记录时间（只保留最近 3 秒） */
+    private record TrailPoint(Vec3 position, long nanos) {
+    }
 
-        if (last != null && last.distanceToSqr(position) < TRAIL_MIN_STEP * TRAIL_MIN_STEP) {
+    /** 调试轨迹：每辆车最近走过的一串位置，用来判断漂移 / 抽搐发生在哪一段 */
+    private static void recordVehicleTrail(UUID id, Vec3 position, long now) {
+        Deque<TrailPoint> trail = vehicleTrails.computeIfAbsent(id, key -> new ArrayDeque<>());
+        TrailPoint last = trail.peekLast();
+
+        if (last != null && last.position().distanceToSqr(position) < TRAIL_MIN_STEP * TRAIL_MIN_STEP) {
             return;
         }
 
-        trail.addLast(position);
+        trail.addLast(new TrailPoint(position, now));
 
-        while (trail.size() > TRAIL_POINTS) {
+        // 只保留最近 3 秒
+        long cutoff = now - (long) (TRAIL_SECONDS * 1.0E9D);
+
+        while (!trail.isEmpty() && trail.peekFirst().nanos() < cutoff) {
             trail.removeFirst();
         }
     }
 
     private static void renderVehicleTrails(VertexConsumer consumer, Matrix4f matrix) {
-        for (Deque<Vec3> trail : vehicleTrails.values()) {
+        for (Deque<TrailPoint> trail : vehicleTrails.values()) {
             if (trail.size() < 2) {
                 continue;
             }
 
             Vec3 previous = null;
 
-            for (Vec3 point : trail) {
+            for (TrailPoint sample : trail) {
+                Vec3 point = sample.position();
+
                 if (previous != null) {
                     addFlatSegment(
                             consumer,

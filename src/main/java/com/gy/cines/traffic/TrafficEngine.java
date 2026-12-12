@@ -75,10 +75,10 @@ final class TrafficEngine {
     static final double MIN_TURN_SPEED = 3.0D;
 
     /** 离路口还有这么多格就开始拐：曲线长一点，车才是“拐过去”而不是原地瞬转 */
-    static final double TURN_APPROACH = 8.0D;
+    static final double TURN_APPROACH = 12.0D;
 
     /** 转弯曲线拐进新车道后，至少走过这么多格才算挂好 */
-    static final double TURN_EXIT_DISTANCE = 6.0D;
+    static final double TURN_EXIT_DISTANCE = 1.2D;
 
     /** 车头每秒最多转多少度：转弯时像过弯一样慢慢摆过去，不在节点上瞬间调头 */
     static final double TURN_RATE_DEGREES = 140.0D;
@@ -961,7 +961,8 @@ final class TrafficEngine {
             }
 
             Vec3 from = vehicle.lane.pointAt(vehicle.t);
-            double exitT = Math.min(mouthT(next), 0.8D);
+            // 出口就在下一条车道的起点：只往里走 1.2 格，车停在出口处，而不是越过出口再走几格
+            double exitT = Math.min(TURN_EXIT_DISTANCE / Math.max(next.length(), 1.0E-3D), 0.35D);
             Vec3 to = next.pointAt(exitT);
             Vec3 in = vehicle.lane.directionAt(Math.min(0.999D, Math.max(0.0D, vehicle.t)));
             Vec3 out = next.directionAt(exitT);
@@ -1688,9 +1689,9 @@ final class TrafficEngine {
         }
     }
 
-    /** 预测路径每 1.6 格取一点，最多 20 点（够画到下一个路口之后） */
+    /** 预测路径每 1.6 格取一点，最多 7 点（约 10 格，够看出下一步走哪条道） */
     private static final double PATH_SPACING = 1.6D;
-    private static final int MAX_PATH_POINTS = 20;
+    private static final int MAX_PATH_POINTS = 7;
 
     /** 这辆车接下来会经过的路：当前车道剩余 + 路线里的后续车道 */
     private static List<Vec3> buildPath(Vehicle vehicle) {
