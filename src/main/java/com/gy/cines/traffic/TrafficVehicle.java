@@ -25,6 +25,7 @@ public record TrafficVehicle(
         double speed,
         double heading,
         int reason,
+        int linkCount,
         List<Vec3> path
 ) {
 

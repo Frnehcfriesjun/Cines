@@ -1236,14 +1236,20 @@ final class TrafficEngine {
             }
 
             if (shape == null || shape.arms().size() < 3 || fromArm < 0) {
+                vehicle.debugLinks = -1;
+
                 return next;
             }
 
             com.gy.cines.data.Junction data = junctionNear(shape.position());
 
             if (data == null || data.laneLinks().isEmpty()) {
+                vehicle.debugLinks = 0;
+
                 return next;
             }
+
+            vehicle.debugLinks = data.laneLinks().size();
 
             int toArm = armIndex(shape, next.directionAt(0.0D));
 
@@ -1990,6 +1996,7 @@ final class TrafficEngine {
                         vehicle.speed,
                         heading,
                         vehicle.debugReason,
+                        vehicle.debugLinks,
                         buildPath(vehicle)
                 ));
             }
@@ -2046,6 +2053,8 @@ final class TrafficEngine {
         private int ignoreBlockSteps;
         /** 调试用：这一帧为什么停着 */
         private int debugReason;
+        /** 调试用：过路口时找到的走向表条数（-2 还没过路口，-1 没找到路口，0 没有走向表） */
+        private int debugLinks = -2;
 
         /** 平滑后的车头朝向（弧度，绕 Y 轴，0 = +Z）；发快照时用它 */
         private double heading;

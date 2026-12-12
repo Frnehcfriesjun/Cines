@@ -442,30 +442,16 @@ public final class CinesWorldRenderer {
                 continue;
             }
 
-            poseStack.pushPose();
-            poseStack.translate(label.position().x, label.position().y, label.position().z);
-            // 用相机的完整朝向做 billboard：只绕 Y 转的话，视线压低 / 抬高时字会被压扁，
-            // 而且转过 90° 后四边形背面朝外，会被剔掉一半（看起来就是“一侧亮、一侧黑”）。
-            poseStack.mulPose(minecraft.gameRenderer.getMainCamera().rotation());
-            poseStack.scale(-0.04F, -0.04F, 0.04F);
-
-            Matrix4f labelMatrix = poseStack.last().pose();
-            float width = minecraft.font.width(label.text());
-
-            minecraft.font.drawInBatch(
-                    label.text(),
-                    -width / 2.0F,
-                    0.0F,
-                    0xFFFFE066,
-                    true,
-                    labelMatrix,
-                    buffers,
-                    Font.DisplayMode.SEE_THROUGH,
-                    0x88000000,
-                    0xF000F0
-            );
-
-            poseStack.popPose();
+            for (int face = 0; face < 2; face++) {
+                poseStack.pushPose();
+                poseStack.translate(label.position().x, label.position().y, label.position().z);
+                poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-cameraYaw));
+                poseStack.scale(-0.04F, -0.04F, face == 0 ? 0.04F : -0.04F);
+                Matrix4f labelMatrix = poseStack.last().pose();
+                float width = minecraft.font.width(label.text());
+                minecraft.font.drawInBatch(label.text(), -width / 2.0F, 0.0F, 0xFFFFE066, true, labelMatrix, buffers, Font.DisplayMode.SEE_THROUGH, 0x88000000, 0xF000F0);
+                poseStack.popPose();
+            }
         }
     }
 
@@ -493,34 +479,20 @@ public final class CinesWorldRenderer {
                     ? poi.label() + " (" + people + ")"
                     : poi.label();
 
-            poseStack.pushPose();
-            poseStack.translate(
-                    poi.position().x,
-                    poi.position().y + POI_ICON_HEIGHT + 0.55D,
-                    poi.position().z
-            );
-            // 用相机的完整朝向做 billboard：只绕 Y 转的话，视线压低 / 抬高时字会被压扁，
-            // 而且转过 90° 后四边形背面朝外，会被剔掉一半（看起来就是“一侧亮、一侧黑”）。
-            poseStack.mulPose(minecraft.gameRenderer.getMainCamera().rotation());
-            poseStack.scale(-0.04F, -0.04F, 0.04F);
-
-            Matrix4f labelMatrix = poseStack.last().pose();
-            float width = minecraft.font.width(text);
-
-            minecraft.font.drawInBatch(
-                    text,
-                    -width / 2.0F,
-                    0.0F,
-                    0xFFFFFFFF,
-                    true,
-                    labelMatrix,
-                    buffers,
-                    Font.DisplayMode.SEE_THROUGH,
-                    0x66000000,
-                    0xF000F0
-            );
-
-            poseStack.popPose();
+            for (int face = 0; face < 2; face++) {
+                poseStack.pushPose();
+                poseStack.translate(
+                        poi.position().x,
+                        poi.position().y + POI_ICON_HEIGHT + 0.55D,
+                        poi.position().z
+                );
+                poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-cameraYaw));
+                poseStack.scale(-0.04F, -0.04F, face == 0 ? 0.04F : -0.04F);
+                Matrix4f labelMatrix = poseStack.last().pose();
+                float width = minecraft.font.width(text);
+                minecraft.font.drawInBatch(text, -width / 2.0F, 0.0F, 0xFFFFFFFF, true, labelMatrix, buffers, Font.DisplayMode.SEE_THROUGH, 0x66000000, 0xF000F0);
+                poseStack.popPose();
+            }
         }
     }
 
@@ -1235,7 +1207,8 @@ public final class CinesWorldRenderer {
 
             if (ClientDisplaySettings.showVehicleDebug()) {
                 String reason = TrafficVehicle.reasonLabel(vehicle.reason());
-                String text = String.format("v=%.1f %s", vehicle.speed(), reason);
+                String links = vehicle.linkCount() >= -1 ? " L=" + vehicle.linkCount() : "";
+                String text = String.format("v=%.1f %s%s", vehicle.speed(), reason, links);
 
                 vehicleDebugLabels.add(new VehicleDebugLabel(
                         shown.add(0.0D, 2.0D, 0.0D),
