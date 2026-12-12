@@ -103,11 +103,11 @@ final class TrafficEngine {
     static final double OVERTAKE_TRIGGER_GAP = 8.0D;
 
     /** 换道时目标车道前后要空出多少（格） */
-    static final double OVERTAKE_CLEAR_AHEAD = 8.0D;
+    static final double OVERTAKE_CLEAR_AHEAD = 10.0D;
     static final double OVERTAKE_CLEAR_BEHIND = 4.0D;
 
     /** 换道后的冷却步数（40 步 = 2 秒），避免来回横跳 */
-    static final int LANE_CHANGE_COOLDOWN_STEPS = 40;
+    static final int LANE_CHANGE_COOLDOWN_STEPS = 60;
 
     /** 离路口这么近就不再换道 */
     static final double NO_OVERTAKE_DISTANCE = 3.0D;
@@ -1675,6 +1675,13 @@ final class TrafficEngine {
 
             // 前车还远、自己也没被压慢，就不用折腾
             if (gap > OVERTAKE_TRIGGER_GAP || vehicle.speed > vehicle.cruiseSpeed * 0.9D) {
+                return;
+            }
+
+            // 前车只是稍微慢一点就别变道了：只有它明显更慢（或者停着）才值得超
+            Vehicle leader = leaderAhead(vehicle);
+
+            if (leader != null && leader.speed > vehicle.cruiseSpeed * 0.55D) {
                 return;
             }
 

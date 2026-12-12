@@ -1223,7 +1223,23 @@ public final class CinesWorldRenderer {
         Vec3 previous = base;
         double walked = 0.0D;
 
-        for (Vec3 point : vehicle.path()) {
+        // 服务端路径的第一个点是它自己算出来的位置，和客户端插值出来的车位置会差一截；
+        // 直接用会把线画到车后面。这里从“离车最近的那个路径点”往后走。
+        List<Vec3> path = vehicle.path();
+        int startIndex = 0;
+        double nearest = Double.MAX_VALUE;
+
+        for (int i = 0; i < path.size(); i++) {
+            double distance = path.get(i).distanceToSqr(position);
+
+            if (distance < nearest) {
+                nearest = distance;
+                startIndex = i;
+            }
+        }
+
+        for (int i = startIndex; i < path.size(); i++) {
+            Vec3 point = path.get(i);
             Vec3 next = point.add(0.0D, TRAIL_OFFSET + 0.01D, 0.0D);
 
             addFlatSegment(consumer, matrix, previous, next, TRAIL_HALF_WIDTH, TRAIL_HEADING_COLOR);
