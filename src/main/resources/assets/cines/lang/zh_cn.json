@@ -66,7 +66,7 @@
   "cines.gui.junction.title": "路口属性",
   "cines.gui.junction.furniture": "路口附属物",
   "cines.gui.junction.crosswalk_width": "人行道宽度（格）",
-  "cines.gui.junction.crosswalk": "画人行道",
+  "cines.gui.junction.crosswalk": "画人行道(不要启用)",
   "cines.gui.junction.arrows": "画路口走向标",
   "cines.gui.junction.links": "走向配置",
   "cines.gui.junction.links_title": "车道走向矩阵（行 = 进口车道，列 = 出口车道）",

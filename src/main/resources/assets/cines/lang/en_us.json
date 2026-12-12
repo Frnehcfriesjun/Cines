@@ -66,7 +66,7 @@
   "cines.gui.junction.title": "Intersection",
   "cines.gui.junction.furniture": "Furniture",
   "cines.gui.junction.crosswalk_width": "Crosswalk width (blocks)",
-  "cines.gui.junction.crosswalk": "Draw crosswalk",
+  "cines.gui.junction.crosswalk": "Draw crosswalk(DONOT Use)",
   "cines.gui.junction.arrows": "Draw junction arrows",
   "cines.gui.junction.signal_section": "Traffic light",
   "cines.gui.junction.signal_add": "Add traffic light",
