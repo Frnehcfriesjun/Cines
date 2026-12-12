@@ -856,6 +856,10 @@ final class TrafficEngine {
             // 被前车挡住时尝试换到相邻车道超车
             maybeOvertake(vehicle);
 
+            // 进路口前就把走向约束套到路线头上：
+            // 这样 L 在停止线之前就能算出来，不会出现“进路口才 L=2、而且已经转了不该转的方向”。
+            constrainRouteAhead(vehicle);
+
             // 道路限速优先：设了限速就按限速开，没设才用车辆自己的速度
             float roadLimit = vehicle.lane.line().speedLimit();
             double desired = roadLimit > 0.0F ? roadLimit : vehicle.cruiseSpeed;
@@ -1266,6 +1270,33 @@ final class TrafficEngine {
          * 就会和箭头对不上。这里把它改成同一条出口路上“被允许且最接近原选择”的车道；
          * 没有配置走向的路口（laneLinks 为空）完全不受影响。
          */
+        /**
+         * 把路线里“下一条车道”提前按路口走向约束一遍。
+         *
+         * <p>以前只在停止线 / 节点上才调用 {@link #constrainJunctionLane}，
+         * 所以路线头如果是未规划过的车道，车会先拐进去、到路口里才被发现不允许。
+         * 这里在每步推进前先约束路线头，既能让调试 L 值提前显示，也能保证转弯用的就是允许的那条。</p>
+         */
+        private void constrainRouteAhead(Vehicle vehicle) {
+            if (vehicle.lane == null || vehicle.route.isEmpty()) {
+                return;
+            }
+
+            TrafficNetwork.Lane next = vehicle.route.peekFirst();
+
+            if (next == null || next.from() != vehicle.lane.to()) {
+                return;
+            }
+
+            Vec3 in = vehicle.lane.directionAt(0.99D);
+            TrafficNetwork.Lane constrained = constrainJunctionLane(vehicle, vehicle.lane, next, in);
+
+            if (constrained != null && constrained != next) {
+                vehicle.route.removeFirst();
+                vehicle.route.addFirst(constrained);
+            }
+        }
+
         private TrafficNetwork.Lane constrainJunctionLane(
                 Vehicle vehicle,
                 TrafficNetwork.Lane current,
