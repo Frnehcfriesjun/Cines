@@ -2447,13 +2447,11 @@ public final class CinesWorldRenderer {
         Vec3 start = incoming.lanePoint(fromLane, true);
         Vec3 end = outgoing.lanePoint(toLane, false);
 
-        Vec3 control = intersectLines(start, inTravel, end, outTravel.scale(-1.0D));
-
-        if (control == null) {
-            control = start.add(end).scale(0.5D);
-        }
-
-        end = end.subtract(outTravel.scale(0.1D));
+        // 三次贝塞尔：两端切线分别沿“驶入方向 / 驶出方向”，
+        // 把手长度按两点距离取，避免控制点落到很远的地方把弧线拉出折角。
+        double handle = Math.max(0.5D, Math.min(4.0D, start.distanceTo(end) * 0.55D));
+        Vec3 control1 = start.add(inTravel.scale(handle));
+        Vec3 control2 = end.subtract(outTravel.scale(handle));
 
         int steps = 10;
         Vec3 previous = start;
@@ -2461,10 +2459,10 @@ public final class CinesWorldRenderer {
 
         for (int i = 1; i <= steps; i++) {
             double t = i / (double) steps;
-            Vec3 point = bezier(start, control, end, t);
+            Vec3 point = cubic(start, control1, control2, end, t);
             Vec3 tangent = horizontalUnit(
-                    bezier(start, control, end, Math.min(1.0D, t + 0.02D))
-                            .subtract(bezier(start, control, end, Math.max(0.0D, t - 0.02D)))
+                    cubic(start, control1, control2, end, Math.min(1.0D, t + 0.02D))
+                            .subtract(cubic(start, control1, control2, end, Math.max(0.0D, t - 0.02D)))
             );
 
             if (tangent.lengthSqr() < 1.0E-7D) {
@@ -2510,6 +2508,15 @@ public final class CinesWorldRenderer {
         );
     }
 
+    /** 三次贝塞尔，转弯弧线用（两端切线可控，不会出现折角） */
+    private static Vec3 cubic(Vec3 p0, Vec3 c1, Vec3 c2, Vec3 p1, double t) {
+        double u = 1.0D - t;
+
+        return p0.scale(u * u * u)
+                .add(c1.scale(3.0D * u * u * t))
+                .add(c2.scale(3.0D * u * t * t))
+                .add(p1.scale(t * t * t));
+    }
     private static Vec3 bezier(Vec3 start, Vec3 control, Vec3 end, double t) {
         double u = 1.0D - t;
 

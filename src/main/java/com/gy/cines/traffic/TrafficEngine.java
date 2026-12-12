@@ -2,6 +2,7 @@ package com.gy.cines.traffic;
 
 import com.gy.cines.data.LineSegment;
 import com.gy.cines.data.Poi;
+import com.gy.cines.data.RoadJunctions;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 
@@ -9,9 +10,11 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -325,6 +328,8 @@ final class TrafficEngine {
 
         /** 每个路口自己的数据（含可选红绿灯），key 是量化后的节点坐标 */
         private final Map<String, com.gy.cines.data.Junction> junctions = new HashMap<>();
+        /** 路口几何形状（用来把车辆转向对到画出来的车道走向上），按需算一次 */
+        private List<RoadJunctions.Junction> cachedShapes;
 
         /** 两条路交叉形成的路口（没有节点）上的红绿灯：按车道预存车辆该在哪个 t 停 */
         private final Map<TrafficNetwork.Lane, List<CrossingStop>> crossingStops = new HashMap<>();
@@ -1094,6 +1099,11 @@ final class TrafficEngine {
                 TrafficNetwork.Lane current,
                 TrafficNetwork.Lane next
         ) {
+            Vec3 in = current.directionAt(0.99D);
+
+            // 路口画了“车道走向”的话，车辆必须在允许的车道里转，不能随便挑一条
+            next = constrainJunctionLane(current, next, in);
+
             Vec3 from = current.pointAt(1.0D);
             // 终点落在新路自己的停止线上，弧线跨过整个路口，又不会冲过出口
             double exitT = Math.min(next.line().stopDistance() / Math.max(next.length(), 1.0E-3D), 0.3D);
@@ -1103,7 +1113,6 @@ final class TrafficEngine {
                 return false;
             }
 
-            Vec3 in = current.directionAt(0.99D);
             Vec3 out = next.directionAt(exitT);
 
             if (in.lengthSqr() < 1.0E-7D || out.lengthSqr() < 1.0E-7D) {
@@ -1148,6 +1157,120 @@ final class TrafficEngine {
             }
 
             return true;
+        }
+
+        /**
+         * 按路口的“车道走向”（laneLinks）修正出口车道。
+         *
+         * <p>画出来的箭头是 (进口臂, 进口车道) → (出口臂, 出口车道)，车辆如果选了没画线的车道，
+         * 就会和箭头对不上。这里把它改成同一条出口路上“被允许且最接近原选择”的车道；
+         * 没有配置走向的路口（laneLinks 为空）完全不受影响。
+         */
+        private TrafficNetwork.Lane constrainJunctionLane(
+                TrafficNetwork.Lane current,
+                TrafficNetwork.Lane next,
+                Vec3 in
+        ) {
+            com.gy.cines.data.Junction data = junctions.get(
+                    com.gy.cines.data.Junction.keyOf(network.node(current.to()))
+            );
+
+            if (data == null || data.laneLinks().isEmpty()) {
+                return next;
+            }
+
+            List<RoadJunctions.Junction> shapes = junctionShapes();
+
+            if (shapes.isEmpty()) {
+                return next;
+            }
+
+            Vec3 node = network.node(current.to());
+            RoadJunctions.Junction shape = null;
+
+            for (RoadJunctions.Junction candidate : shapes) {
+                if (candidate.position().distanceToSqr(node) < 0.36D) {
+                    shape = candidate;
+                    break;
+                }
+            }
+
+            if (shape == null || shape.arms().size() < 3) {
+                return next;
+            }
+
+            int fromArm = armIndex(shape, in.scale(-1.0D));
+            int toArm = armIndex(shape, next.directionAt(0.0D));
+
+            if (fromArm < 0 || toArm < 0 || fromArm == toArm) {
+                return next;
+            }
+
+            if (data.isLinkAllowed(fromArm, current.laneIndex(), toArm, next.laneIndex())) {
+                return next;
+            }
+
+            int best = -1;
+            double bestDistance = Double.MAX_VALUE;
+
+            for (int lane = 0; lane < LineSegment.MAX_LANES_PER_DIRECTION; lane++) {
+                if (!data.isLinkAllowed(fromArm, current.laneIndex(), toArm, lane)) {
+                    continue;
+                }
+
+                double distance = Math.abs(lane - next.laneIndex());
+
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    best = lane;
+                }
+            }
+
+            if (best < 0) {
+                // 这个进口车道一条线都没画，宁可保持原样也不要卡住车
+                return next;
+            }
+
+            for (TrafficNetwork.Lane candidate : network.lanes()) {
+                if (candidate.laneIndex() == best
+                        && candidate.forward() == next.forward()
+                        && candidate.line() == next.line()) {
+                    return candidate;
+                }
+            }
+
+            return next;
+        }
+
+        /** 端点方向最贴近 dir 的那条来向/去向臂的序号（没有返回 -1） */
+        private int armIndex(RoadJunctions.Junction shape, Vec3 dir) {
+            int best = -1;
+            double bestDot = 0.7D;
+
+            for (int i = 0; i < shape.arms().size(); i++) {
+                double dot = shape.arms().get(i).outward().dot(dir);
+
+                if (dot > bestDot) {
+                    bestDot = dot;
+                    best = i;
+                }
+            }
+
+            return best;
+        }
+
+        private List<RoadJunctions.Junction> junctionShapes() {
+            if (cachedShapes == null) {
+                Set<LineSegment> unique = new LinkedHashSet<>();
+
+                for (TrafficNetwork.Lane lane : network.lanes()) {
+                    unique.add(lane.line());
+                }
+
+                cachedShapes = RoadJunctions.find(new ArrayList<>(unique));
+            }
+
+            return cachedShapes;
         }
 
         /** 转弯过渡的当前进度（0..1），没有过渡时返回 -1 */
