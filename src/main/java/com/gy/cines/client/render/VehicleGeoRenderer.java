@@ -49,9 +49,7 @@ public final class VehicleGeoRenderer extends GeoObjectRenderer<VehicleRenderSta
         poseStack.pushPose();
         poseStack.translate(position.x, position.y, position.z);
         poseStack.mulPose(Axis.YP.rotationDegrees(state.yawDegrees() + 180.0F));
-        // GeckoLib 的几何坐标单位是 1/16 格；模型是按“格”写的，所以要乘 16，
-        // 否则车只有 0.1 格宽。
-        float scale = state.scale() * 16.0F;
+        float scale = state.scale();
         poseStack.scale(scale, scale, scale);
         RenderType renderType = RenderType.entityCutoutNoCull(VehicleGeoModel.TEXTURE);
         com.mojang.blaze3d.vertex.VertexConsumer buffer = bufferSource.getBuffer(renderType);
