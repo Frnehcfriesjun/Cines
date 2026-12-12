@@ -1338,6 +1338,23 @@ final class TrafficEngine {
                 }
             }
 
+            if (best >= 0) {
+                return best;
+            }
+
+            // 兜底：弯道入口 / 短车道的方向会偏，0.7 太严会直接判成“没这个来向”。
+            // 退一步只要方向大致朝外就认，取最接近的那个。
+            bestDot = 0.15D;
+
+            for (int i = 0; i < shape.arms().size(); i++) {
+                double dot = shape.arms().get(i).outward().dot(dir);
+
+                if (dot > bestDot) {
+                    bestDot = dot;
+                    best = i;
+                }
+            }
+
             return best;
         }
 
