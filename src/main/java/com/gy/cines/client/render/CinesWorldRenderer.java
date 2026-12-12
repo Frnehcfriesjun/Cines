@@ -1759,6 +1759,29 @@ public final class CinesWorldRenderer {
         return cachedJunctionShapes;
     }
 
+    /**
+     * 这个节点是不是真正的路口（至少三条来路交汇）。
+     *
+     * <p>两个来向的“路口”其实是拐角 / 接缝，没有灯头可立，配置器不该允许在上面加红绿灯。
+     */
+    public static boolean isRealJunction(Vec3 node) {
+        for (JunctionShape shape : cachedJunctionShapes) {
+            int inlets = 0;
+
+            for (ArmMark arm : shape.arms()) {
+                if (arm.inlet()) {
+                    inlets++;
+                }
+            }
+
+            if (inlets >= 3 && shape.center().distanceTo(node) < 1.5D) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** 一个车道口：来向 + 车道 + 进 / 出 */
     public record LaneMouth(JunctionShape shape, ArmMark arm, int lane, boolean entering) {
         public Vec3 point() {

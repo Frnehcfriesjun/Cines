@@ -93,6 +93,7 @@
 
   "cines.poi.no_node": "No road node nearby",
   "cines.junction.no_node": "No intersection nearby, stand closer",
+  "cines.junction.not_a_junction": "Not a junction (needs at least 3 roads)",
   "cines.junction.link.selected": "Lane mouth selected - click another lane mouth to draw the link",
   "cines.junction.link.need_inlet": "Pick an entering lane mouth first",
   "cines.junction.link.need_outlet": "Now pick an exiting lane mouth",

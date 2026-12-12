@@ -2,6 +2,7 @@ package com.gy.cines.client;
 
 import com.gy.cines.Cines;
 import com.gy.cines.client.gui.JunctionScreen;
+import com.gy.cines.client.render.CinesWorldRenderer;
 import com.gy.cines.client.render.ClientDataCache;
 import com.gy.cines.client.render.ClientJunctionCache;
 import com.gy.cines.client.render.ClientTrafficCache;
@@ -42,6 +43,13 @@ public final class JunctionPlacement {
     private JunctionPlacement() {
     }
 
+    /**
+     * 只有真正三条及以上道路交汇的路口才允许配置。
+     *
+     * <p>两个来向的“路口”其实是拐角 / 接缝，红绿灯没有灯头可立，误加会变成一条
+     * 永远不显示的灯数据，所以这里直接拒绝。
+     */
+
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         tick(Minecraft.getInstance());
@@ -80,6 +88,15 @@ public final class JunctionPlacement {
                         true
                 );
             }
+
+            return;
+        }
+
+        if (!CinesWorldRenderer.isRealJunction(node)) {
+            minecraft.player.displayClientMessage(
+                    Component.translatable("cines.junction.not_a_junction"),
+                    true
+            );
 
             return;
         }

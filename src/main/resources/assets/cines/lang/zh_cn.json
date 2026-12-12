@@ -93,6 +93,7 @@
 
   "cines.poi.no_node": "附近没有道路节点",
   "cines.junction.no_node": "附近没有路口，站近一点再右键",
+  "cines.junction.not_a_junction": "这里不是路口（至少三条路交汇）",
   "cines.junction.link.selected": "已选中车道口，再点另一条车道的车道口划线连接",
   "cines.junction.link.need_inlet": "先点一条驶入路口的车道口",
   "cines.junction.link.need_outlet": "再点一条驶出路口的车道口",

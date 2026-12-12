@@ -1215,33 +1215,36 @@ final class TrafficEngine {
                 TrafficNetwork.Lane next,
                 Vec3 in
         ) {
-            com.gy.cines.data.Junction data = junctionAt(network.node(current.to()));
+            // 用“这条车道属于哪条路”来认来向，而不是用节点坐标去凑。
+            // 立交 / 斜交路口的节点和路口中心经常差出好几格，按坐标找会直接找不到路口，
+            // 表现就是“画了走向箭头但车不遵守”。
+            RoadJunctions.Junction shape = null;
+            int fromArm = -1;
+
+            for (RoadJunctions.Junction candidate : junctionShapes()) {
+                for (int i = 0; i < candidate.arms().size(); i++) {
+                    if (candidate.arms().get(i).sources().contains(current.line())) {
+                        shape = candidate;
+                        fromArm = i;
+                        break;
+                    }
+                }
+
+                if (shape != null) {
+                    break;
+                }
+            }
+
+            if (shape == null || shape.arms().size() < 3 || fromArm < 0) {
+                return next;
+            }
+
+            com.gy.cines.data.Junction data = junctionNear(shape.position());
 
             if (data == null || data.laneLinks().isEmpty()) {
                 return next;
             }
 
-            List<RoadJunctions.Junction> shapes = junctionShapes();
-
-            if (shapes.isEmpty()) {
-                return next;
-            }
-
-            Vec3 node = network.node(current.to());
-            RoadJunctions.Junction shape = null;
-
-            for (RoadJunctions.Junction candidate : shapes) {
-                if (candidate.position().distanceToSqr(node) < 0.36D) {
-                    shape = candidate;
-                    break;
-                }
-            }
-
-            if (shape == null || shape.arms().size() < 3) {
-                return next;
-            }
-
-            int fromArm = armIndex(shape, in.scale(-1.0D));
             int toArm = armIndex(shape, next.directionAt(0.0D));
 
             if (fromArm < 0 || toArm < 0 || fromArm == toArm) {
@@ -1314,6 +1317,28 @@ final class TrafficEngine {
          * <p>正常情况下按坐标字符串直接命中；但对不上的时候（老存档、坐标量化差异）
          * 退化成按距离找，避免“明明放了路口却没生效”。
          */
+        private com.gy.cines.data.Junction junctionNear(Vec3 position) {
+            com.gy.cines.data.Junction direct = junctions.get(com.gy.cines.data.Junction.keyOf(position));
+
+            if (direct != null) {
+                return direct;
+            }
+
+            double best = Double.MAX_VALUE;
+            com.gy.cines.data.Junction found = null;
+
+            for (com.gy.cines.data.Junction candidate : junctions.values()) {
+                double distance = candidate.position().distanceToSqr(position);
+
+                if (distance < 4.0D && distance < best) {
+                    best = distance;
+                    found = candidate;
+                }
+            }
+
+            return found;
+        }
+
         private com.gy.cines.data.Junction junctionAt(Vec3 node) {
             com.gy.cines.data.Junction direct = junctions.get(
                     com.gy.cines.data.Junction.keyOf(node)
