@@ -1240,21 +1240,25 @@ final class TrafficEngine {
             RoadJunctions.Junction shape = null;
             int fromArm = -1;
 
-            for (RoadJunctions.Junction candidate : junctionShapes()) {
-                if (candidate.arms().size() < 3) {
-                    continue;
-                }
+            // 两轮：先只认真地路口（>=3 来向），找不到再退到拐角/接缝的两臂几何。
+            // 反过来会让“两臂接缝先命中 → arms<3 早退”，车就按原路线违规转弯。
+            for (int pass = 0; pass < 2 && shape == null; pass++) {
+                for (RoadJunctions.Junction candidate : junctionShapes()) {
+                    if (pass == 0 && candidate.arms().size() < 3) {
+                        continue;
+                    }
 
-                for (int i = 0; i < candidate.arms().size(); i++) {
-                    if (candidate.arms().get(i).sources().contains(current.line())) {
-                        shape = candidate;
-                        fromArm = i;
+                    for (int i = 0; i < candidate.arms().size(); i++) {
+                        if (candidate.arms().get(i).sources().contains(current.line())) {
+                            shape = candidate;
+                            fromArm = i;
+                            break;
+                        }
+                    }
+
+                    if (shape != null) {
                         break;
                     }
-                }
-
-                if (shape != null) {
-                    break;
                 }
             }
 
@@ -1278,16 +1282,18 @@ final class TrafficEngine {
                 Vec3 mouth = current.pointAt(1.0D);
                 double best = Double.MAX_VALUE;
 
-                for (RoadJunctions.Junction candidate : allShapes) {
-                    if (candidate.arms().size() < 3) {
-                        continue;
-                    }
+                for (int pass = 0; pass < 2 && shape == null; pass++) {
+                    for (RoadJunctions.Junction candidate : allShapes) {
+                        if (pass == 0 && candidate.arms().size() < 3) {
+                            continue;
+                        }
 
-                    double distance = candidate.position().distanceToSqr(mouth);
+                        double distance = candidate.position().distanceToSqr(mouth);
 
-                    if (distance < best) {
-                        best = distance;
-                        shape = candidate;
+                        if (distance < best) {
+                            best = distance;
+                            shape = candidate;
+                        }
                     }
                 }
 
