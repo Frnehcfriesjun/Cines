@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "cines:item/signal_tool"
+    "layer0": "cines:item/junction_tool"
   }
 }

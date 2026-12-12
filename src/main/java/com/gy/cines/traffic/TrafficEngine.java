@@ -257,7 +257,7 @@ final class TrafficEngine {
                     snapshot.dimension(),
                     network,
                     snapshot.pois(),
-                    snapshot.signals()
+                    snapshot.junctions()
             );
             Dimension old = previous.get(snapshot.dimension());
 
@@ -297,8 +297,8 @@ final class TrafficEngine {
         /** 这个维度的 POI，按 ID 查（停靠点用 ID 记，方便算“里面有多少人”） */
         private final Map<UUID, Poi> poisById = new HashMap<>();
 
-        /** 每个路口自己的信号灯配置，key 是量化后的节点坐标 */
-        private final Map<String, SignalConfig> signals = new HashMap<>();
+        /** 每个路口自己的数据（含可选红绿灯），key 是量化后的节点坐标 */
+        private final Map<String, com.gy.cines.data.Junction> junctions = new HashMap<>();
 
         /** 当前已经出门、还在路上的居民 key */
         private final java.util.Set<String> residentsAway = new java.util.HashSet<>();
@@ -307,11 +307,11 @@ final class TrafficEngine {
                 ResourceLocation id,
                 TrafficNetwork network,
                 List<Poi> pois,
-                Map<String, SignalConfig> signals
+                Map<String, com.gy.cines.data.Junction> junctions
         ) {
             this.id = id;
             this.network = network;
-            this.signals.putAll(signals);
+            this.junctions.putAll(junctions);
             this.totalLength = network.totalLength();
 
             List<Poi> homeList = new ArrayList<>();
@@ -813,16 +813,17 @@ final class TrafficEngine {
         private double signalStopT(Vehicle vehicle, double clock) {
             Vec3 node = network.node(vehicle.lane.to());
 
-            // 只有玩家用信号灯配置器手动放过的节点才有红绿灯；
-            // 没放过灯的路口就是普通让行路口，不会莫名停车。
-            SignalConfig config = signals.get(SignalConfig.keyOf(node));
+            // 只有玩家放过的路口才有数据；没有数据的是普通节点，不会莫名停车。
+            // 路口有数据但没有红绿灯时同样不停车——附属物（停止线、斑马线）跟灯无关。
+            com.gy.cines.data.Junction junction =
+                    junctions.get(com.gy.cines.data.Junction.keyOf(node));
 
-            if (config == null) {
+            if (junction == null || !junction.hasSignal()) {
                 return -1.0D;
             }
 
             double length = vehicle.lane.length();
-            double stopT = 1.0D - config.stopDistance() / length;
+            double stopT = 1.0D - junction.stopDistance() / length;
 
             if (stopT <= 0.0D || vehicle.t >= stopT) {
                 return -1.0D;
@@ -836,7 +837,7 @@ final class TrafficEngine {
                     node,
                     vehicle.lane.directionAt(0.99D),
                     clock,
-                    config
+                    junction.signal()
             );
 
             if (state == TrafficSignals.RED) {

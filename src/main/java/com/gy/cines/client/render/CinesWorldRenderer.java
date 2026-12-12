@@ -3,6 +3,7 @@ package com.gy.cines.client.render;
 import com.gy.cines.Cines;
 import com.gy.cines.client.ClientDisplaySettings;
 import com.gy.cines.client.Navigation;
+import com.gy.cines.data.Junction;
 import com.gy.cines.data.LineSegment;
 import com.gy.cines.data.Poi;
 import com.gy.cines.item.ModItems;
@@ -115,12 +116,12 @@ public final class CinesWorldRenderer {
     private static final double JUNCTION_MARGIN = 0.6D;
 
     /** 白框线宽（格） */
-    private static final double JUNCTION_BORDER_WIDTH = 0.10D;
+    private static final double JUNCTION_BORDER_WIDTH = 0.06D;
 
     /** 白框颜色：纯白 */
     private static final int JUNCTION_BORDER_COLOR = 0xFFFFFFFF;
 
-    private static List<LineSegment> cachedJunctionLines;
+    private static long cachedJunctionSignature = -1L;
     private static List<JunctionBorder> cachedJunctionBorders = List.of();
 
     /** 拖拽中的预览道路（单条拖拽是 1 条，批量 / 车道是一整组），空表示没在拖 */
@@ -290,6 +291,9 @@ public final class CinesWorldRenderer {
                     renderJunctionBorder(consumer, matrix, border);
                 }
             }
+
+            // 路口走向标属于路口本身，跟道路开关一起显示
+            renderJunctionArrows(consumer, matrix, lines, camera, dimension);
         }
 
         // 车辆：服务端模拟出来的位置，客户端只画一个小盒子
@@ -297,7 +301,7 @@ public final class CinesWorldRenderer {
             renderVehicles(consumer, matrix, vehicles, camera);
         }
 
-        // 路口附属物（红绿灯、停止线、人行道、路口箭头、路口边框）单独一个开关
+        // 红绿灯、停止线、人行道：路口附属物单独一个开关
         if (showSignals) {
             renderSignals(
                     consumer, matrix, lines, camera,
@@ -507,11 +511,13 @@ public final class CinesWorldRenderer {
      * 所以斜着交叉的路口也能贴合。
      */
     private static List<JunctionBorder> junctionBorders(List<LineSegment> lines) {
-        if (lines == cachedJunctionLines) {
+        long signature = roadSignature(lines);
+
+        if (signature == cachedJunctionSignature) {
             return cachedJunctionBorders;
         }
 
-        cachedJunctionLines = lines;
+        cachedJunctionSignature = signature;
 
         List<JunctionBorder> borders = new ArrayList<>();
 
@@ -646,13 +652,16 @@ public final class CinesWorldRenderer {
 
     // -------------------- 线段主体 --------------------
 
+    /** 道路标线统一用白色，跟路面颜色无关 */
+    private static final int ROAD_INK = 0xFFFFFFFF;
+
     /** 道路边线的一半粗细（比车道中心虚线粗） */
-    private static final double EDGE_LINE_HALF_WIDTH = 0.07D;
+    private static final double EDGE_LINE_HALF_WIDTH = 0.045D;
 
     /** 边线内侧小三角：沿路间隔、长度、底边半宽（格） */
     private static final double TRIANGLE_SPACING = 1.0D;
-    private static final double TRIANGLE_LENGTH = 0.32D;
-    private static final double TRIANGLE_HALF_BASE = 0.13D;
+    private static final double TRIANGLE_LENGTH = 0.28D;
+    private static final double TRIANGLE_HALF_BASE = 0.10D;
 
     /** 三角底边离边线中心往里收多少，避免和边线糊在一起 */
     private static final double TRIANGLE_BASE_INSET = 0.02D;
@@ -660,10 +669,10 @@ public final class CinesWorldRenderer {
     /** 车道中心虚线：虚线长度、间隔、一半粗细（比边线细） */
     private static final double LANE_CENTER_DASH_LENGTH = 1.2D;
     private static final double LANE_CENTER_DASH_GAP = 1.2D;
-    private static final double LANE_CENTER_HALF_WIDTH = 0.035D;
+    private static final double LANE_CENTER_HALF_WIDTH = 0.022D;
 
     /** 双向路中线的粗细（实线，用来和单向路区分） */
-    private static final double TWO_WAY_CENTER_HALF_WIDTH = 0.06D;
+    private static final double TWO_WAY_CENTER_HALF_WIDTH = 0.04D;
 
     /** 实线按多长一段拆成小四边形，弯道才贴得住曲线 */
     private static final double SOLID_LINE_STEP = 0.75D;
@@ -699,7 +708,7 @@ public final class CinesWorldRenderer {
             return;
         }
 
-        int ink = arrowColor(color);
+        int ink = ROAD_INK;
         double halfWidth = line.width() / 2.0D;
         double edgeOffset = Math.max(0.0D, halfWidth - EDGE_LINE_HALF_WIDTH);
         double laneWidth = line.laneWidth();
@@ -1422,31 +1431,208 @@ public final class CinesWorldRenderer {
     private static final int SIGNAL_YELLOW_OFF_COLOR = 0xFF4A3C10;
     private static final int SIGNAL_GREEN_OFF_COLOR = 0xFF12401C;
 
-    /** 信号灯列表跟道路数据 / 信号灯配置走，没变就不重算 */
-    private static List<TrafficSignals.Lamp> cachedLamps = List.of();
-    private static List<LineSegment> cachedLampsSource;
-    private static long cachedSignalsVersion = -1L;
-
-    private static List<TrafficSignals.Lamp> lampsOf(
-            List<LineSegment> lines,
-            java.util.Set<String> signalKeys,
-            long signalsVersion
+    /** 一条来向在停止线处的定位 */
+    private record ArmMark(
+            Vec3 direction,
+            Vec3 stopPoint,
+            Vec3 stopTangent,
+            double halfWidth
     ) {
-        if (lines != cachedLampsSource || signalsVersion != cachedSignalsVersion) {
-            cachedLampsSource = lines;
-            cachedSignalsVersion = signalsVersion;
-            cachedLamps = TrafficSignals.lamps(lines, signalKeys);
+    }
+
+    /** 一个路口需要的全部几何 + 数据 */
+    private record JunctionShape(Vec3 center, List<ArmMark> arms, Junction data) {
+    }
+
+    private record StopMark(Vec3 point, Vec3 tangent) {
+    }
+
+    private static List<JunctionShape> cachedJunctionShapes = List.of();
+    private static long cachedJunctionShapeRoads = -1L;
+    private static long cachedJunctionShapeData = -1L;
+
+    /**
+     * 把道路网络整理成“路口 + 每个来向的停止线位置”。
+     *
+     * 路口数据（停止线距离、人行道、箭头、红绿灯）只挂在路口上，跟随
+     * {@link ClientJunctionCache} 的版本号刷新；新增 / 删除道路时道路签名会变，
+     * 走向标和边框不会再留在旧位置。
+     */
+    private static List<JunctionShape> junctionShapes(
+            List<LineSegment> lines,
+            net.minecraft.resources.ResourceLocation dimension
+    ) {
+        long roads = roadSignature(lines);
+        long data = ClientJunctionCache.version();
+
+        if (roads == cachedJunctionShapeRoads && data == cachedJunctionShapeData) {
+            return cachedJunctionShapes;
         }
 
-        return cachedLamps;
+        cachedJunctionShapeRoads = roads;
+        cachedJunctionShapeData = data;
+
+        List<JunctionShape> shapes = new ArrayList<>();
+
+        for (com.gy.cines.data.RoadJunctions.Junction node : com.gy.cines.data.RoadJunctions.find(lines)) {
+            Junction junction = ClientJunctionCache.get(dimension, node.position());
+
+            if (junction == null) {
+                junction = Junction.create(node.position());
+            }
+
+            List<ArmMark> arms = new ArrayList<>();
+
+            for (com.gy.cines.data.RoadJunctions.Arm arm : node.arms()) {
+                Vec3 direction = arm.outward();
+                StopMark stop = stopMark(node.position(), direction, lines, junction.stopDistance());
+
+                arms.add(new ArmMark(
+                        direction,
+                        stop.point(),
+                        stop.tangent(),
+                        arm.width() / 2.0D
+                ));
+            }
+
+            shapes.add(new JunctionShape(
+                    node.position().add(0.0D, SURFACE_OFFSET + 0.006D, 0.0D),
+                    List.copyOf(arms),
+                    junction
+            ));
+        }
+
+        cachedJunctionShapes = List.copyOf(shapes);
+
+        return cachedJunctionShapes;
+    }
+
+    /** 道路签名：数量、id、宽度、车道数，任何增删改都会变 */
+    private static long roadSignature(List<LineSegment> lines) {
+        long signature = lines.size() * 1_000_003L;
+
+        for (LineSegment line : lines) {
+            signature = signature * 31L + line.id().hashCode();
+            signature = signature * 31L + Double.hashCode(line.width());
+            signature = signature * 31L + line.lanesPerDirection();
+        }
+
+        return signature;
     }
 
     /**
-     * 每个路口每个来向画一根真实的信号灯：灯杆 + 灯头 + 红黄绿三个灯，
-     * 当前灯色亮起、其余两个变暗。灯头正对着来车方向。
+     * 停止线要贴着弯道：从路口中心沿这条路往回走指定距离，取那里的点和切向。
      *
-     * 顺带画这个路口自己的附属物：按配置距离放置的停止线、人行道（斑马线）、
-     * 以及路口中央指向各出口的方向箭头。附属物和灯用同一个开关。
+     * 找不到合适的路时退化成“沿来向往回退”，保证停止线总能画出来。
+     */
+    private static StopMark stopMark(
+            Vec3 node,
+            Vec3 outward,
+            List<LineSegment> lines,
+            double distance
+    ) {
+        LineSegment bestLine = null;
+        double bestT = 0.0D;
+        int bestSign = 1;
+        double bestCost = Double.MAX_VALUE;
+
+        for (LineSegment line : lines) {
+            double length = line.length();
+
+            if (length < 0.2D) {
+                continue;
+            }
+
+            int samples = Math.max(8, (int) Math.ceil(length / 0.25D));
+
+            for (int s = 0; s <= samples; s++) {
+                double t = (double) s / samples;
+                double cost = line.pointAt(t).distanceToSqr(node);
+
+                // 只认 0.5 格以内的采样点，且这条路在这一点上确实朝着来向
+                if (cost > 0.25D || cost >= bestCost) {
+                    continue;
+                }
+
+                Vec3 tangent = tangentAt(line, t);
+                double dot = tangent.dot(outward);
+
+                if (Math.abs(dot) < 0.5D) {
+                    continue;
+                }
+
+                bestCost = cost;
+                bestLine = line;
+                bestT = t;
+                bestSign = dot > 0.0D ? 1 : -1;
+            }
+        }
+
+        if (bestLine == null) {
+            return new StopMark(
+                    node.subtract(outward.scale(distance)).add(0.0D, SURFACE_OFFSET + 0.006D, 0.0D),
+                    perpendicular(outward)
+            );
+        }
+
+        return walkBack(bestLine, bestT, bestSign, distance);
+    }
+
+    private static StopMark walkBack(LineSegment line, double startT, int sign, double distance) {
+        double length = line.length();
+        double travelled = 0.0D;
+        double t = startT;
+        Vec3 previous = line.pointAt(t);
+        Vec3 tangent = tangentAt(line, t);
+
+        while (travelled < distance) {
+            double next = t + sign * 0.25D / length;
+
+            if (next < 0.0D || next > 1.0D) {
+                break;
+            }
+
+            Vec3 point = line.pointAt(next);
+            double segment = previous.distanceTo(point);
+            Vec3 segmentTangent = point.subtract(previous).normalize();
+
+            if (travelled + segment >= distance) {
+                double fraction = segment < 1.0E-6D ? 0.0D : (distance - travelled) / segment;
+                Vec3 stop = previous.add(point.subtract(previous).scale(fraction));
+
+                return new StopMark(
+                        stop.add(0.0D, SURFACE_OFFSET + 0.006D, 0.0D),
+                        segmentTangent
+                );
+            }
+
+            travelled += segment;
+            previous = point;
+            tangent = segmentTangent;
+            t = next;
+        }
+
+        return new StopMark(
+                previous.add(0.0D, SURFACE_OFFSET + 0.006D, 0.0D),
+                tangent
+        );
+    }
+
+    /** 曲线在 t 处的水平切向 */
+    private static Vec3 tangentAt(LineSegment line, double t) {
+        double delta = 0.01D;
+        Vec3 before = line.pointAt(Math.max(0.0D, t - delta));
+        Vec3 after = line.pointAt(Math.min(1.0D, t + delta));
+        Vec3 tangent = horizontalUnit(after.subtract(before));
+
+        return tangent.lengthSqr() < 1.0E-7D ? Vec3.ZERO : tangent;
+    }
+
+    /**
+     * 路口附属物 + 红绿灯（跟随“显示红绿灯”开关）：
+     * - 每个来向一条沿弯道走的停止线，位置取路口数据里的 stopDistance；
+     * - 数据里开了人行道就画斑马线，宽度取 crosswalkWidth；
+     * - 数据里带了红绿灯才画灯杆、灯头和三个灯面。
      */
     private static void renderSignals(
             VertexConsumer consumer,
@@ -1458,291 +1644,219 @@ public final class CinesWorldRenderer {
             double yellowSeconds,
             net.minecraft.resources.ResourceLocation dimension
     ) {
-        java.util.Set<String> signalKeys = ClientSignalCache.keys(dimension);
-        long signalsVersion = ClientSignalCache.version();
-        List<TrafficSignals.Lamp> lamps = lampsOf(lines, signalKeys, signalsVersion);
+        Vec3 up = new Vec3(0.0D, 1.0D, 0.0D);
 
-        for (TrafficSignals.Lamp lamp : lamps) {
-            if (!isWithinRenderDistance(camera, lamp.node(), 3.0D)) {
+        for (JunctionShape shape : junctionShapes(lines, dimension)) {
+            if (!isWithinRenderDistance(camera, shape.center(), 4.0D)) {
                 continue;
             }
 
-            Vec3 approach = lamp.approach();
-            Vec3 right = new Vec3(-approach.z, 0.0D, approach.x);
-            Vec3 up = new Vec3(0.0D, 1.0D, 0.0D);
+            Junction data = shape.data();
 
-            // 这个路口自己的配置：没单独配过就用服务端下发的全局绿灯 / 黄灯时长，
-            // 但停止线距离、人行道这些附属物仍然按默认值画
-            SignalConfig custom = ClientSignalCache.get(dimension, lamp.node());
-            SignalConfig config = custom.isDefault()
+            for (ArmMark arm : shape.arms()) {
+                renderStopLine(consumer, matrix, arm);
+
+                if (data.crosswalk()) {
+                    renderCrosswalk(consumer, matrix, arm, data.crosswalkWidth());
+                }
+            }
+
+            SignalConfig signal = data.signal();
+
+            if (signal == null) {
+                continue;
+            }
+
+            // 没单独配过时长就用服务端下发的全局绿灯 / 黄灯
+            SignalConfig effective = signal.isDefault()
                     ? new SignalConfig(
                             greenSeconds,
                             yellowSeconds,
-                            0.0D,
-                            0.0D,
-                            0.0D,
-                            custom.poleHeight(),
-                            false,
-                            custom.stopDistance(),
-                            custom.junctionArrows(),
-                            custom.crosswalk(),
-                            custom.crosswalkWidth()
+                            signal.offsetSeconds(),
+                            signal.lateralOffset(),
+                            signal.alongOffset(),
+                            signal.poleHeight(),
+                            signal.flipPhases()
                     )
-                    : custom;
+                    : signal;
 
-            Vec3 base = lamp.node()
-                    .add(right.scale(SIGNAL_LAMP_SIDE_OFFSET + config.lateralOffset()))
-                    .subtract(approach.scale(config.alongOffset()));
-
-            double poleHeight = config.poleHeight();
-            double headHeight = poleHeight + SIGNAL_HEAD_OFFSET;
-
-            // 停止线：画在车辆真正会停下的位置，深浅跟路面反着来
-            Vec3 stopCenter = lamp.node()
-                    .subtract(approach.scale(config.stopDistance()))
-                    .add(right.scale(lamp.lateralOffset()))
-                    .add(0.0D, SURFACE_OFFSET + 0.006D, 0.0D);
-
-            Vec3 stopHalfAcross = right.scale(lamp.halfWidth());
-            Vec3 stopHalfAlong = approach.scale(0.15D);
-
-            addQuadBothWays(
-                    consumer, matrix,
-                    stopCenter.subtract(stopHalfAcross).subtract(stopHalfAlong),
-                    stopCenter.add(stopHalfAcross).subtract(stopHalfAlong),
-                    stopCenter.add(stopHalfAcross).add(stopHalfAlong),
-                    stopCenter.subtract(stopHalfAcross).add(stopHalfAlong),
-                    arrowColor(lamp.roadColor())
-            );
-
-            // 灯杆
-            addOrientedBox(
-                    consumer, matrix,
-                    base.add(up.scale(poleHeight / 2.0D)),
-                    approach, right, up,
-                    0.06D, 0.06D, poleHeight / 2.0D,
-                    SIGNAL_POLE_COLOR
-            );
-
-            // 灯头
-            Vec3 headCenter = base.add(up.scale(headHeight));
-
-            addOrientedBox(
-                    consumer, matrix,
-                    headCenter,
-                    approach, right, up,
-                    SIGNAL_HEAD_HALF_DEPTH, SIGNAL_HEAD_HALF_WIDTH, SIGNAL_HEAD_HALF_HEIGHT,
-                    SIGNAL_HEAD_COLOR
-            );
-
-            int state = TrafficSignals.state(lamp.node(), approach, timeSeconds, config);
-
-            // 三个灯面贴在灯头朝向车流的那一面
-            Vec3 face = headCenter.subtract(approach.scale(SIGNAL_HEAD_HALF_DEPTH + 0.01D));
-            Vec3 halfAcross = right.scale(SIGNAL_LAMP_HALF);
-            Vec3 halfUp = up.scale(SIGNAL_LAMP_HALF);
-
-            addSmallFace(
-                    consumer, matrix,
-                    face.add(up.scale(SIGNAL_LAMP_SPACING)),
-                    halfAcross, halfUp,
-                    state == TrafficSignals.RED ? SIGNAL_RED_COLOR : SIGNAL_RED_OFF_COLOR
-            );
-
-            addSmallFace(
-                    consumer, matrix,
-                    face,
-                    halfAcross, halfUp,
-                    state == TrafficSignals.YELLOW ? SIGNAL_YELLOW_COLOR : SIGNAL_YELLOW_OFF_COLOR
-            );
-
-            addSmallFace(
-                    consumer, matrix,
-                    face.subtract(up.scale(SIGNAL_LAMP_SPACING)),
-                    halfAcross, halfUp,
-                    state == TrafficSignals.GREEN ? SIGNAL_GREEN_COLOR : SIGNAL_GREEN_OFF_COLOR
-            );
-        }
-
-        renderJunctionFurniture(
-                consumer, matrix, lines, camera, dimension, signalsVersion
-    );
-    }
-
-    /** 一个路口画附属物需要的全部信息 */
-    private record JunctionView(
-            Vec3 center,
-            List<ApproachView> approaches,
-            boolean anyArrow,
-            double crosswalkWidth
-    ) {
-    }
-
-    private record ApproachView(
-            Vec3 direction,
-            Vec3 tangent,
-            double halfWidth,
-            double stopDistance,
-            boolean crosswalk
-    ) {
-    }
-
-    private static List<JunctionView> cachedJunctionViews = List.of();
-    private static List<LineSegment> cachedJunctionViewSource;
-    private static long cachedJunctionViewVersion = -1L;
-
-    /**
-     * 把道路网络整理成“路口 -> 来向”：节点上至少 3 个互不相同的来向才算路口。
-     *
-     * 来向按 90° 分箱去重（同一条路两侧的末端只算一个来向），宽度取该来向里最宽的那条路。
-     */
-    private static List<JunctionView> junctionViews(
-            List<LineSegment> lines,
-            net.minecraft.resources.ResourceLocation dimension,
-            long signalsVersion
-    ) {
-        if (lines == cachedJunctionViewSource && signalsVersion == cachedJunctionViewVersion) {
-            return cachedJunctionViews;
-        }
-
-        cachedJunctionViewSource = lines;
-        cachedJunctionViewVersion = signalsVersion;
-
-        List<JunctionView> views = new ArrayList<>();
-
-        for (com.gy.cines.data.RoadJunctions.Junction node : com.gy.cines.data.RoadJunctions.find(lines)) {
-            Vec3 nodePosition = node.position();
-            Vec3 center = nodePosition.add(0.0D, SURFACE_OFFSET + 0.006D, 0.0D);
-            SignalConfig config = ClientSignalCache.get(dimension, nodePosition);
-            List<ApproachView> approaches = new ArrayList<>();
-
-            for (com.gy.cines.data.RoadJunctions.Arm arm : node.arms()) {
-                Vec3 direction = arm.outward();
-
-                approaches.add(new ApproachView(
-                        direction,
-                        new Vec3(-direction.z, 0.0D, direction.x),
-                        arm.width() / 2.0D,
-                        config.stopDistance(),
-                        config.crosswalk()
-                ));
+            for (ArmMark arm : shape.arms()) {
+                renderSignal(consumer, matrix, shape.center(), arm, effective, timeSeconds, up);
             }
-
-            views.add(new JunctionView(
-                    center,
-                    List.copyOf(approaches),
-                    config.junctionArrows(),
-                    config.crosswalkWidth()
-            ));
         }
-
-        cachedJunctionViews = List.copyOf(views);
-
-        return cachedJunctionViews;
     }
 
-    /**
-     * 路口附属物：
-     * - 每个来向在人行道位置画一条斑马线（条纹方向随来车方向）；
-     * - 路口中央给每个出口画一个方向箭头。
-     */
-    private static void renderJunctionFurniture(
+    /** 停止线：贴着路面、横跨整条路，沿曲线方向摆放 */
+    private static void renderStopLine(VertexConsumer consumer, Matrix4f matrix, ArmMark arm) {
+        Vec3 across = perpendicular(arm.stopTangent()).scale(arm.halfWidth() * 0.98D);
+        Vec3 along = arm.stopTangent().scale(0.10D);
+        Vec3 center = arm.stopPoint();
+
+        addQuadBothWays(
+                consumer, matrix,
+                center.subtract(across).subtract(along),
+                center.add(across).subtract(along),
+                center.add(across).add(along),
+                center.subtract(across).add(along),
+                ROAD_INK
+        );
+    }
+
+    /** 一根信号灯：灯杆 + 灯头 + 红黄绿三灯，灯头正对着来车方向 */
+    private static void renderSignal(
             VertexConsumer consumer,
             Matrix4f matrix,
-            List<LineSegment> lines,
-            Vec3 camera,
-            net.minecraft.resources.ResourceLocation dimension,
-            long signalsVersion
+            Vec3 center,
+            ArmMark arm,
+            SignalConfig config,
+            double timeSeconds,
+            Vec3 up
     ) {
-        List<JunctionView> views = junctionViews(lines, dimension, signalsVersion);
+        Vec3 approach = arm.direction();
+        Vec3 right = perpendicular(approach);
+        Vec3 base = center
+                .add(right.scale(SIGNAL_LAMP_SIDE_OFFSET + config.lateralOffset()))
+                .subtract(approach.scale(config.alongOffset()));
 
-        for (JunctionView view : views) {
-            if (!isWithinRenderDistance(camera, view.center(), 4.0D)) {
-                continue;
-            }
+        double poleHeight = config.poleHeight();
+        double headHeight = poleHeight + SIGNAL_HEAD_OFFSET;
 
-            for (ApproachView approach : view.approaches()) {
-                if (!approach.crosswalk()) {
-                    continue;
-                }
+        addOrientedBox(
+                consumer, matrix,
+                base.add(up.scale(poleHeight / 2.0D)),
+                approach, right, up,
+                0.06D, 0.06D, poleHeight / 2.0D,
+                SIGNAL_POLE_COLOR
+        );
 
-                renderCrosswalk(consumer, matrix, view, approach);
-            }
+        Vec3 headCenter = base.add(up.scale(headHeight));
 
-            if (view.anyArrow() && view.approaches().size() >= 3) {
-                for (ApproachView approach : view.approaches()) {
-                    renderJunctionArrow(consumer, matrix, view.center(), approach);
-                }
-            }
-        }
+        addOrientedBox(
+                consumer, matrix,
+                headCenter,
+                approach, right, up,
+                SIGNAL_HEAD_HALF_DEPTH, SIGNAL_HEAD_HALF_WIDTH, SIGNAL_HEAD_HALF_HEIGHT,
+                SIGNAL_HEAD_COLOR
+        );
+
+        int state = TrafficSignals.state(
+                center.subtract(0.0D, SURFACE_OFFSET + 0.006D, 0.0D),
+                approach,
+                timeSeconds,
+                config
+        );
+
+        // 三个灯面贴在灯头朝向车流的那一面
+        Vec3 face = headCenter.subtract(approach.scale(SIGNAL_HEAD_HALF_DEPTH + 0.01D));
+        Vec3 halfAcross = right.scale(SIGNAL_LAMP_HALF);
+        Vec3 halfUp = up.scale(SIGNAL_LAMP_HALF);
+
+        addSmallFace(
+                consumer, matrix,
+                face.add(up.scale(SIGNAL_LAMP_SPACING)),
+                halfAcross, halfUp,
+                state == TrafficSignals.RED ? SIGNAL_RED_COLOR : SIGNAL_RED_OFF_COLOR
+        );
+
+        addSmallFace(
+                consumer, matrix,
+                face,
+                halfAcross, halfUp,
+                state == TrafficSignals.YELLOW ? SIGNAL_YELLOW_COLOR : SIGNAL_YELLOW_OFF_COLOR
+        );
+
+        addSmallFace(
+                consumer, matrix,
+                face.subtract(up.scale(SIGNAL_LAMP_SPACING)),
+                halfAcross, halfUp,
+                state == TrafficSignals.GREEN ? SIGNAL_GREEN_COLOR : SIGNAL_GREEN_OFF_COLOR
+        );
     }
 
     /**
      * 斑马线：横跨来向车道的若干条白条，条带沿行驶方向，条纹沿横向铺开。
+     *
+     * 位置沿曲线往路口外退：停止线外侧半个斑马线宽 + 0.35 格。
      */
     private static void renderCrosswalk(
             VertexConsumer consumer,
             Matrix4f matrix,
-            JunctionView view,
-            ApproachView approach
+            ArmMark arm,
+            double width
     ) {
-        double width = view.crosswalkWidth();
-
         if (width <= 0.0D) {
             return;
         }
 
-        // 斑马线放在停止线外侧一点，不压住停止线；路口太宽时至少要到路口框外面
-        double roadEdge = approach.halfWidth() + JUNCTION_MARGIN + 0.1D;
-        double stopLine = Math.max(approach.stopDistance(), roadEdge);
-
-        Vec3 center = view.center()
-                .subtract(approach.direction().scale(stopLine + width / 2.0D + 0.35D));
+        Vec3 outward = arm.stopTangent().scale(-1.0D);
+        Vec3 base = arm.stopPoint().add(outward.scale(width / 2.0D + 0.35D));
+        Vec3 across = perpendicular(arm.stopTangent());
 
         double stripe = 0.42D;
         double gap = 0.42D;
-        double across = approach.halfWidth() * 2.0D;
-        int count = Math.max(1, (int) Math.floor(across / (stripe + gap)));
-
-        int color = 0xFFE8E8E8;
+        double acrossHalf = arm.halfWidth() * 0.98D;
+        int count = Math.max(1, (int) Math.floor(acrossHalf * 2.0D / (stripe + gap)));
 
         for (int i = 0; i < count; i++) {
-            double offset = -approach.halfWidth() + (i + 0.5D) * (stripe + gap);
-            Vec3 stripeCenter = center.add(approach.tangent().scale(offset));
-            Vec3 halfAlong = approach.direction().scale(width / 2.0D);
-            Vec3 halfAcross = approach.tangent().scale(stripe / 2.0D);
+            double offset = -acrossHalf + (i + 0.5D) * (stripe + gap);
+            Vec3 center = base.add(across.scale(offset));
+            Vec3 halfAlong = arm.stopTangent().scale(width / 2.0D);
+            Vec3 halfAcross = across.scale(stripe / 2.0D);
 
             addQuadBothWays(
                     consumer, matrix,
-                    stripeCenter.subtract(halfAlong).subtract(halfAcross),
-                    stripeCenter.subtract(halfAlong).add(halfAcross),
-                    stripeCenter.add(halfAlong).add(halfAcross),
-                    stripeCenter.add(halfAlong).subtract(halfAcross),
-                    color
+                    center.subtract(halfAlong).subtract(halfAcross),
+                    center.subtract(halfAlong).add(halfAcross),
+                    center.add(halfAlong).add(halfAcross),
+                    center.add(halfAlong).subtract(halfAcross),
+                    ROAD_INK
             );
         }
     }
 
     /**
-     * 路口中央指向这个出口的方向箭头：一根粗杆 + 一个三角头。
-     *
-     * 平时车道上的箭头是那种实心大箭头；这里刻意换成细箭头，避免路口被黑块糊住。
+     * 路口中央指向各出口的方向箭头。它描述的是“路口”本身，不是红绿灯，
+     * 所以跟道路开关一起显示；路口的来向变了它也跟着重算。
+     */
+    private static void renderJunctionArrows(
+            VertexConsumer consumer,
+            Matrix4f matrix,
+            List<LineSegment> lines,
+            Vec3 camera,
+            net.minecraft.resources.ResourceLocation dimension
+    ) {
+        for (JunctionShape shape : junctionShapes(lines, dimension)) {
+            if (!isWithinRenderDistance(camera, shape.center(), 4.0D)) {
+                continue;
+            }
+
+            if (!shape.data().junctionArrows() || shape.arms().size() < 3) {
+                continue;
+            }
+
+            for (ArmMark arm : shape.arms()) {
+                renderJunctionArrow(consumer, matrix, shape.center(), arm);
+            }
+        }
+    }
+
+    /**
+     * 路口中央指向这个出口的方向箭头：一根细杆 + 一个三角头。
      */
     private static void renderJunctionArrow(
             VertexConsumer consumer,
             Matrix4f matrix,
             Vec3 center,
-            ApproachView approach
+            ArmMark arm
     ) {
-        Vec3 direction = approach.direction();
-        Vec3 tangent = approach.tangent();
+        Vec3 direction = arm.direction();
+        Vec3 tangent = perpendicular(direction);
         Vec3 start = center.add(direction.scale(0.55D));
 
         double shaftLength = 1.0D;
         double shaftHalf = 0.10D;
         double headLength = 0.42D;
         double headHalf = 0.30D;
-        int color = 0xFFF0F0F0;
 
         Vec3 shaftEnd = start.add(direction.scale(shaftLength));
 
@@ -1752,7 +1866,7 @@ public final class CinesWorldRenderer {
                 start.add(tangent.scale(shaftHalf)),
                 shaftEnd.add(tangent.scale(shaftHalf)),
                 shaftEnd.subtract(tangent.scale(shaftHalf)),
-                color
+                ROAD_INK
         );
 
         Vec3 tip = shaftEnd.add(direction.scale(headLength));
@@ -1762,7 +1876,7 @@ public final class CinesWorldRenderer {
                 shaftEnd.add(tangent.scale(headHalf)),
                 shaftEnd.subtract(tangent.scale(headHalf)),
                 tip, tip,
-                color
+                ROAD_INK
         );
     }
 

@@ -18,7 +18,7 @@ public class ClientCacheEvents {
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         ClientDataCache.clear();
         ClientTrafficCache.clear();
-        com.gy.cines.client.render.ClientSignalCache.clear();
+        com.gy.cines.client.render.ClientJunctionCache.clear();
         // 默认设置也是服务端下发的，退出时恢复成初始值
         ClientEditDefaults.reset();
     }

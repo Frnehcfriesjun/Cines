@@ -30,11 +30,11 @@ public final class ClientPayloadHandler {
         );
     }
 
-    public static void handleSignalSync(
-            com.gy.cines.network.payload.SignalConfigSyncPayload payload,
+    public static void handleJunctionSync(
+            com.gy.cines.network.payload.JunctionSyncPayload payload,
             IPayloadContext context
     ) {
-        com.gy.cines.client.render.ClientSignalCache.replace(
+        com.gy.cines.client.render.ClientJunctionCache.replace(
                 payload.dimension(),
                 payload.entries()
         );

@@ -1,5 +1,6 @@
 package com.gy.cines.traffic;
 
+import com.gy.cines.data.Junction;
 import com.gy.cines.data.LineSegment;
 import com.gy.cines.data.Poi;
 import net.minecraft.resources.ResourceLocation;
@@ -17,22 +18,22 @@ import java.util.Map;
  * @param dimension 维度
  * @param lines     这个维度的全部道路
  * @param pois      这个维度的全部 POI
- * @param signals   每个路口自己的信号灯配置（key 是 {@link SignalConfig#keyOf}）
+ * @param junctions 每个路口的数据（key 是 {@link Junction#keyOf}）
  */
 public record TrafficSnapshot(
         ResourceLocation dimension,
         List<LineSegment> lines,
         List<Poi> pois,
-        Map<String, SignalConfig> signals
+        Map<String, Junction> junctions
 ) {
 
     public TrafficSnapshot {
         lines = List.copyOf(lines);
         pois = List.copyOf(pois);
-        signals = Map.copyOf(signals);
+        junctions = Map.copyOf(junctions);
     }
 
-    /** 没有自定义信号灯配置的快照 */
+    /** 没有任何路口数据的快照 */
     public TrafficSnapshot(ResourceLocation dimension, List<LineSegment> lines, List<Poi> pois) {
         this(dimension, lines, pois, Map.of());
     }

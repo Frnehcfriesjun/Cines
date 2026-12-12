@@ -56,6 +56,12 @@ public final class PathGraph {
     private static final double LANE_CHANGE_MIN_DOT =
             Math.cos(Math.toRadians(20.0D));
 
+    /** 锚点吸附到曲线上时每多少格采样一次 */
+    private static final double ANCHOR_STEP = 0.25D;
+
+    /** 吸附点离端点比这还近时直接复用端点节点，不再切新节点 */
+    private static final double ANCHOR_MERGE_DISTANCE = 0.05D;
+
     private final List<Vec3> positions;
     private final List<List<PathEdge>> edges;
 
@@ -82,14 +88,31 @@ public final class PathGraph {
 
     /** 从当前维度的线段构建整张图；没有任何线段时是一张空图 */
     public static PathGraph fromLines(List<LineSegment> lines) {
+        return fromLinesWithAnchors(lines, List.of());
+    }
+
+    /**
+     * 带 “路边开口” 建图：把每个锚点吸附到最近的道路曲线上，并在那里加一个虚拟节点。
+     *
+     * 导航起终点用这个就不必先跳到最近的端点：人站在路中间时，路线从脚下那条路
+     * 直接开始，而不是先拉一段回到节点；POI 在路边时同理。
+     *
+     * @param anchors 需要吸附的点，按顺序加在图末尾；吸附点重合于已有节点时直接复用
+     */
+    public static PathGraph fromLinesWithAnchors(List<LineSegment> lines, List<Vec3> anchors) {
         List<Vec3> positions = new ArrayList<>();
         List<List<PathEdge>> edges = new ArrayList<>();
         Map<PositionKey, Integer> index = new HashMap<>();
         List<Endpoint> endpoints = new ArrayList<>();
+        List<int[]> lineNodes = new ArrayList<>(lines.size());
 
         for (LineSegment line : lines) {
             int start = indexOf(index, positions, edges, line.start());
             int end = indexOf(index, positions, edges, line.end());
+
+            lineNodes.add(new int[]{start, end});
+            endpoints.add(new Endpoint(start, line.start(), line));
+            endpoints.add(new Endpoint(end, line.end(), line));
 
             // 端点重合的线段没有可走的方向
             if (start == end) {
@@ -105,14 +128,100 @@ public final class PathGraph {
             if (!line.isOneWay()) {
                 edges.get(end).add(new PathEdge(start, cost, line, false, false));
             }
+        }
 
-            endpoints.add(new Endpoint(start, line.start(), line));
-            endpoints.add(new Endpoint(end, line.end(), line));
+        for (Vec3 anchor : anchors) {
+            addAnchor(lines, lineNodes, positions, edges, anchor);
         }
 
         addLaneChanges(endpoints, edges);
 
         return new PathGraph(positions, edges);
+    }
+
+    /** 把一个锚点接到离它最近的那条路上，作为图里的一个新节点 */
+    private static void addAnchor(
+            List<LineSegment> lines,
+            List<int[]> lineNodes,
+            List<Vec3> positions,
+            List<List<PathEdge>> edges,
+            Vec3 anchor
+    ) {
+        LineSegment bestLine = null;
+        int bestStart = -1;
+        int bestEnd = -1;
+        double bestT = 0.0D;
+        double bestDistance = Double.MAX_VALUE;
+        double bestLength = 1.0D;
+
+        for (int i = 0; i < lines.size(); i++) {
+            LineSegment line = lines.get(i);
+            int[] nodes = lineNodes.get(i);
+
+            if (nodes[0] == nodes[1]) {
+                continue;
+            }
+
+            int samples = Math.max(4, (int) Math.ceil(line.length() / ANCHOR_STEP));
+
+            for (int s = 0; s <= samples; s++) {
+                double t = (double) s / samples;
+                double distance = line.pointAt(t).distanceToSqr(anchor);
+
+                if (distance < bestDistance) {
+                    bestDistance = distance;
+                    bestLine = line;
+                    bestStart = nodes[0];
+                    bestEnd = nodes[1];
+                    bestT = t;
+                }
+            }
+        }
+
+        if (bestLine == null) {
+            return;
+        }
+
+        double length = bestLine.length();
+
+        // 吸附点几乎就在端点上：不要再切一个重复节点出来
+        if (length <= 0.0D) {
+            return;
+        }
+
+        if (bestT * length < ANCHOR_MERGE_DISTANCE) {
+            positions.add(positions.get(bestStart));
+            edges.add(new ArrayList<>());
+            return;
+        }
+
+        if ((1.0D - bestT) * length < ANCHOR_MERGE_DISTANCE) {
+            positions.add(positions.get(bestEnd));
+            edges.add(new ArrayList<>());
+            return;
+        }
+
+        int node = positions.size();
+        positions.add(bestLine.pointAt(bestT));
+        edges.add(new ArrayList<>());
+
+        double toStart = bestT * length;
+        double toEnd = (1.0D - bestT) * length;
+
+        // 从吸附点往前走：单向 / 双向都能走到 end
+        edges.get(node).add(new PathEdge(bestEnd, toEnd, bestLine, true, false));
+
+        // 从吸附点往回走：只有双向路允许
+        if (!bestLine.isOneWay()) {
+            edges.get(node).add(new PathEdge(bestStart, toStart, bestLine, false, false));
+        }
+
+        // 从端点走到吸附点：起点方向总能过来；终点方向只有双向路能掉头过来
+        edges.get(bestStart).add(new PathEdge(node, toStart, bestLine, true, false));
+
+        if (!bestLine.isOneWay()) {
+            edges.get(bestEnd).add(new PathEdge(node, toEnd, bestLine, false, false));
+        }
     }
 
     private static int indexOf(

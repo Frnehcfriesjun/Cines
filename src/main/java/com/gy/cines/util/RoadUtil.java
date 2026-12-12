@@ -25,8 +25,14 @@ import java.util.UUID;
  */
 public final class RoadUtil {
 
-    /** 单条 LineSegment 的最大长度（格）。长路切段，短的一步到位 */
-    public static final double MAX_SEGMENT_LENGTH = 8.0D;
+    /**
+     * 单条 LineSegment 的最大长度（格）。
+     *
+     * 现在一次拖拽只生成一条线段：节点越多，路口判定、寻路和渲染缓存都越碎，
+     * 而渲染本来就是按弧长采样的，长曲线一样圆滑。只有极端长（上千格）的
+     * 路才会被切开，避免单条曲线的数值精度变差。
+     */
+    public static final double MAX_SEGMENT_LENGTH = 256.0D;
 
     /** 每侧默认车道数（1 = 中间一条 + 两侧各一条，共 3 条） */
     public static final int DEFAULT_LANES_PER_SIDE = 1;

@@ -59,11 +59,11 @@ public final class ModItems {
                     new Item.Properties().stacksTo(1)
             );
 
-    /** 信号灯配置器：右键点红绿灯，单独调这个路口的相位和灯的位置 */
-    public static final DeferredItem<SignalTool> SIGNAL_TOOL =
+    /** 路口配置器：右键点路口，改这个路口自己的附属物和红绿灯 */
+    public static final DeferredItem<JunctionTool> JUNCTION_TOOL =
             ITEMS.registerItem(
-                    "signal_tool",
-                    SignalTool::new,
+                    "junction_tool",
+                    JunctionTool::new,
                     new Item.Properties().stacksTo(1)
             );
 
@@ -80,7 +80,7 @@ public final class ModItems {
                         output.accept(CURVE_EDITOR.get());
                         output.accept(ROAD_ERASER.get());
                         output.accept(POI_TOOL.get());
-                        output.accept(SIGNAL_TOOL.get());
+                        output.accept(JUNCTION_TOOL.get());
                     })
                     .build());
 
@@ -104,7 +104,7 @@ public final class ModItems {
                 || stack.is(CURVE_EDITOR.get())
                 || stack.is(ROAD_ERASER.get())
                 || stack.is(POI_TOOL.get())
-                || stack.is(SIGNAL_TOOL.get());
+                || stack.is(JUNCTION_TOOL.get());
     }
 
     /** 在 Mod 主类的构造方法里调用一次 */

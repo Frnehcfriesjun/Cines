@@ -5,8 +5,9 @@ import com.gy.cines.data.Poi;
 import com.gy.cines.network.payload.DataRequestPath;
 import com.gy.cines.network.payload.DataRequestPayload;
 import com.gy.cines.network.payload.EditDefaultsPayload;
-import com.gy.cines.network.payload.SignalConfigRequestPayload;
-import com.gy.cines.traffic.SignalConfig;
+import com.gy.cines.data.Junction;
+import com.gy.cines.network.payload.JunctionRequestPayload;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -89,36 +90,36 @@ public final class CinesClientRequests {
         ));
     }
 
-    // -------------------- 信号灯配置 --------------------
+    // -------------------- 路口数据 --------------------
 
-    /** 保存某个路口的信号灯配置（相位 / 位置 / 高度） */
-    public static boolean updateSignal(String key, SignalConfig config) {
+    /** 保存某个路口的数据（附属物 + 可选红绿灯） */
+    public static boolean updateJunction(String key, Junction junction) {
         Minecraft minecraft = Minecraft.getInstance();
 
         if (minecraft.level == null) {
             return false;
         }
 
-        return send(new SignalConfigRequestPayload(
+        return send(new JunctionRequestPayload(
                 minecraft.level.dimension().location(),
                 Objects.requireNonNull(key),
-                Objects.requireNonNull(config),
+                Objects.requireNonNull(junction),
                 false
         ));
     }
 
-    /** 删掉某个节点的信号灯 */
-    public static boolean removeSignal(String key) {
+    /** 删掉某个路口的数据（连灯一起） */
+    public static boolean removeJunction(String key) {
         Minecraft minecraft = Minecraft.getInstance();
 
         if (minecraft.level == null) {
             return false;
         }
 
-        return send(new SignalConfigRequestPayload(
+        return send(new JunctionRequestPayload(
                 minecraft.level.dimension().location(),
                 Objects.requireNonNull(key),
-                SignalConfig.DEFAULT,
+                null,
                 true
         ));
     }

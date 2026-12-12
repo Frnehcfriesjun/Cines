@@ -1,6 +1,7 @@
 
 package com.gy.cines.server.data;
 
+import com.gy.cines.data.Junction;
 import com.gy.cines.data.LineSegment;
 import com.gy.cines.data.Poi;
 import com.gy.cines.traffic.SignalConfig;
@@ -47,8 +48,8 @@ public class CinesDataManager extends SavedData {
     private final Map<UUID, LineSegment> lines = new LinkedHashMap<>();
     private final Map<UUID, Poi> pois = new LinkedHashMap<>();
 
-    /** 每个路口的信号灯配置，key 是量化后的节点坐标（{@link SignalConfig#keyOf}） */
-    private final Map<String, SignalConfig> signals = new LinkedHashMap<>();
+    /** 每个路口的数据（含可选红绿灯），key 是量化后的节点坐标（{@link Junction#keyOf}） */
+    private final Map<String, Junction> junctions = new LinkedHashMap<>();
 
     /** 每次数据变化 +1；交通模拟靠它判断要不要重建快照，比逐条通知简单也不容易漏 */
     private long revision;
@@ -323,40 +324,41 @@ public class CinesDataManager extends SavedData {
         return List.copyOf(pois.values());
     }
 
-    // -------------------- 信号灯配置 --------------------
+    // -------------------- 路口数据 --------------------
 
-    /** 所有路口的信号灯配置（key 是量化后的节点坐标） */
-    public Map<String, SignalConfig> getSignals() {
-        return Map.copyOf(signals);
+    /** 所有路口数据（key 是量化后的节点坐标） */
+    public Map<String, Junction> getJunctions() {
+        return Map.copyOf(junctions);
     }
 
-    public SignalConfig getSignal(String key) {
-        return signals.get(key);
+    public Junction getJunction(String key) {
+        return junctions.get(key);
     }
 
     /**
-     * 放 / 改某个节点的信号灯配置。放过就有灯；“恢复默认”请调用
-     * {@link #removeSignal(ServerLevel, String)} 把灯整个删掉。
+     * 写入 / 覆盖某个路口的数据；传 null 等于删掉这个路口。
+     *
+     * 路口一旦存在就带着附属物（停止线距离、斑马线、箭头），有没有红绿灯只是其中一个字段。
      */
-    public void setSignal(ServerLevel level, String key, SignalConfig config) {
-        if (config == null) {
-            removeSignal(level, key);
+    public void setJunction(ServerLevel level, String key, Junction junction) {
+        if (junction == null) {
+            removeJunction(level, key);
             return;
         }
 
-        signals.put(key, config);
+        junctions.put(key, junction);
         setDirty();
-        ServerSyncHandler.broadcastSignals(level, this);
+        ServerSyncHandler.broadcastJunctions(level, this);
     }
 
-    /** 删掉某个节点的信号灯（连配置一起），同步给客户端 */
-    public void removeSignal(ServerLevel level, String key) {
-        if (signals.remove(key) == null) {
+    /** 删掉某个路口的数据，同步给客户端 */
+    public void removeJunction(ServerLevel level, String key) {
+        if (junctions.remove(key) == null) {
             return;
         }
 
         setDirty();
-        ServerSyncHandler.broadcastSignals(level, this);
+        ServerSyncHandler.broadcastJunctions(level, this);
     }
 
     /**
@@ -502,31 +504,41 @@ public class CinesDataManager extends SavedData {
             poiList.add(entry);
         }
 
-        ListTag signalList = new ListTag();
+        ListTag junctionList = new ListTag();
 
-        for (Map.Entry<String, SignalConfig> entry : signals.entrySet()) {
-            CompoundTag signalTag = new CompoundTag();
-            SignalConfig config = entry.getValue();
+        for (Map.Entry<String, Junction> entry : junctions.entrySet()) {
+            CompoundTag junctionTag = new CompoundTag();
+            Junction junction = entry.getValue();
 
-            signalTag.putString("key", entry.getKey());
-            signalTag.putDouble("green", config.greenSeconds());
-            signalTag.putDouble("yellow", config.yellowSeconds());
-            signalTag.putDouble("offset", config.offsetSeconds());
-            signalTag.putDouble("lateral", config.lateralOffset());
-            signalTag.putDouble("along", config.alongOffset());
-            signalTag.putDouble("pole", config.poleHeight());
-            signalTag.putBoolean("flip", config.flipPhases());
-            signalTag.putDouble("stopDistance", config.stopDistance());
-            signalTag.putBoolean("junctionArrows", config.junctionArrows());
-            signalTag.putBoolean("crosswalk", config.crosswalk());
-            signalTag.putDouble("crosswalkWidth", config.crosswalkWidth());
+            junctionTag.putString("key", entry.getKey());
+            junctionTag.putDouble("x", junction.position().x);
+            junctionTag.putDouble("y", junction.position().y);
+            junctionTag.putDouble("z", junction.position().z);
+            junctionTag.putUUID("id", junction.id());
+            junctionTag.putDouble("stopDistance", junction.stopDistance());
+            junctionTag.putBoolean("junctionArrows", junction.junctionArrows());
+            junctionTag.putBoolean("crosswalk", junction.crosswalk());
+            junctionTag.putDouble("crosswalkWidth", junction.crosswalkWidth());
+            junctionTag.putBoolean("hasSignal", junction.hasSignal());
 
-            signalList.add(signalTag);
+            if (junction.hasSignal()) {
+                SignalConfig signal = junction.signal();
+
+                junctionTag.putDouble("green", signal.greenSeconds());
+                junctionTag.putDouble("yellow", signal.yellowSeconds());
+                junctionTag.putDouble("offset", signal.offsetSeconds());
+                junctionTag.putDouble("lateral", signal.lateralOffset());
+                junctionTag.putDouble("along", signal.alongOffset());
+                junctionTag.putDouble("pole", signal.poleHeight());
+                junctionTag.putBoolean("flip", signal.flipPhases());
+            }
+
+            junctionList.add(junctionTag);
         }
 
         tag.put("lines", lineList);
         tag.put("pois", poiList);
-        tag.put("signals", signalList);
+        tag.put("junctions", junctionList);
 
         return tag;
     }
@@ -635,10 +647,10 @@ public class CinesDataManager extends SavedData {
         // 节点所在的道路已经没了的 POI 直接丢掉，不要留成点不开的幽灵 POI
         manager.dropOrphanPois();
 
-        ListTag signalList = tag.getList("signals", Tag.TAG_COMPOUND);
+        ListTag junctionList = tag.getList("junctions", Tag.TAG_COMPOUND);
 
-        for (int i = 0; i < signalList.size(); i++) {
-            CompoundTag entry = signalList.getCompound(i);
+        for (int i = 0; i < junctionList.size(); i++) {
+            CompoundTag entry = junctionList.getCompound(i);
             String key = entry.getString("key");
 
             if (key.isEmpty()) {
@@ -646,25 +658,84 @@ public class CinesDataManager extends SavedData {
             }
 
             try {
-                manager.signals.put(key, new SignalConfig(
-                        entry.getDouble("green"),
-                        entry.getDouble("yellow"),
-                        entry.getDouble("offset"),
-                        entry.getDouble("lateral"),
-                        entry.getDouble("along"),
-                        entry.getDouble("pole"),
-                        entry.getBoolean("flip"),
+                Vec3 position = new Vec3(
+                        entry.getDouble("x"),
+                        entry.getDouble("y"),
+                        entry.getDouble("z")
+                );
+
+                UUID id = entry.hasUUID("id") ? entry.getUUID("id") : UUID.randomUUID();
+
+                SignalConfig signal = entry.getBoolean("hasSignal")
+                        ? new SignalConfig(
+                                entry.getDouble("green"),
+                                entry.getDouble("yellow"),
+                                entry.getDouble("offset"),
+                                entry.getDouble("lateral"),
+                                entry.getDouble("along"),
+                                entry.getDouble("pole"),
+                                entry.getBoolean("flip")
+                        )
+                        : null;
+
+                manager.junctions.put(key, new Junction(
+                        position,
+                        id,
                         entry.contains("stopDistance")
                                 ? entry.getDouble("stopDistance")
-                                : SignalConfig.DEFAULT.stopDistance(),
+                                : Junction.DEFAULT_STOP_DISTANCE,
                         !entry.contains("junctionArrows") || entry.getBoolean("junctionArrows"),
                         !entry.contains("crosswalk") || entry.getBoolean("crosswalk"),
                         entry.contains("crosswalkWidth")
                                 ? entry.getDouble("crosswalkWidth")
-                                : SignalConfig.DEFAULT.crosswalkWidth()
+                                : Junction.DEFAULT_CROSSWALK_WIDTH,
+                        signal
                 ));
             } catch (IllegalArgumentException ignored) {
-                // 跳过无效的信号灯配置
+                // 跳过无效的路口数据
+            }
+        }
+
+        // 老存档只有 signals：把每条信号灯配置升级成"带灯的路口"
+        if (manager.junctions.isEmpty() && tag.contains("signals")) {
+            ListTag signalList = tag.getList("signals", Tag.TAG_COMPOUND);
+
+            for (int i = 0; i < signalList.size(); i++) {
+                CompoundTag entry = signalList.getCompound(i);
+                String key = entry.getString("key");
+                Vec3 position = Junction.positionOf(key);
+
+                if (position == null) {
+                    continue;
+                }
+
+                try {
+                    SignalConfig signal = new SignalConfig(
+                            entry.getDouble("green"),
+                            entry.getDouble("yellow"),
+                            entry.getDouble("offset"),
+                            entry.getDouble("lateral"),
+                            entry.getDouble("along"),
+                            entry.getDouble("pole"),
+                            entry.getBoolean("flip")
+                    );
+
+                    manager.junctions.put(key, new Junction(
+                            position,
+                            UUID.randomUUID(),
+                            entry.contains("stopDistance")
+                                    ? entry.getDouble("stopDistance")
+                                    : Junction.DEFAULT_STOP_DISTANCE,
+                            !entry.contains("junctionArrows") || entry.getBoolean("junctionArrows"),
+                            !entry.contains("crosswalk") || entry.getBoolean("crosswalk"),
+                            entry.contains("crosswalkWidth")
+                                    ? entry.getDouble("crosswalkWidth")
+                                    : Junction.DEFAULT_CROSSWALK_WIDTH,
+                            signal
+                    ));
+                } catch (IllegalArgumentException ignored) {
+                    // 跳过无效的信号灯配置
+                }
             }
         }
 

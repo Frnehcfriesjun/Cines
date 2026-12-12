@@ -149,7 +149,7 @@ public final class TrafficSignals {
      * 不再自动判定路口：只有 {@code signalKeys} 里出现的节点才有灯（用信号灯配置器
      * 右键节点生成），没配置过的路口就是普通的无灯路口。
      *
-     * @param signalKeys 有信号灯的节点 key（{@link SignalConfig#keyOf}）
+     * @param signalKeys 有信号灯的节点 key（{@link com.gy.cines.data.Junction#keyOf}）
      */
     public static List<Lamp> lamps(List<LineSegment> lines, Set<String> signalKeys) {
         if (signalKeys.isEmpty()) {
@@ -160,7 +160,7 @@ public final class TrafficSignals {
 
         for (LineSegment line : lines) {
             // 终止总能开进来；双向道路一条路拆成两条半幅车道，所以停止线只占半幅
-            if (signalKeys.contains(SignalConfig.keyOf(line.end()))) {
+            if (signalKeys.contains(com.gy.cines.data.Junction.keyOf(line.end()))) {
                 Vec3 approach = tangent(line, 1.0D);
 
                 if (approach.lengthSqr() > 1.0E-8D) {
@@ -175,7 +175,7 @@ public final class TrafficSignals {
             }
 
             // 起点只有双向道路才开得进来
-            if (!line.isOneWay() && signalKeys.contains(SignalConfig.keyOf(line.start()))) {
+            if (!line.isOneWay() && signalKeys.contains(com.gy.cines.data.Junction.keyOf(line.start()))) {
                 Vec3 approach = tangent(line, 0.0D).scale(-1.0D);
 
                 if (approach.lengthSqr() > 1.0E-8D) {

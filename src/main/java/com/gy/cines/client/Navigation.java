@@ -283,17 +283,19 @@ public final class Navigation {
         return Math.max(0.0D, routeLength * (1.0D - travelled) + Math.sqrt(bestDistanceSqr));
     }
 
-    /** 玩家附近节点 -> POI 节点；走不通返回 null */
+    /** 玩家附近的路边点 -> POI 附近的路边点；走不通返回 null */
     private static BuiltRoute build(
             Vec3 from,
             Vec3 goal,
             List<LineSegment> lines
     ) {
-        PathGraph graph = PathGraph.fromLines(lines);
-        int start = graph.nearestNode(from);
-        int end = graph.nearestNode(goal);
+        // 起终点都吸附到最近的道路曲线上，而不是先跳到最近的端点：
+        // 人站在路中间时路线从脚下开始，POI 在路边时最后一段也贴着路
+        PathGraph graph = PathGraph.fromLinesWithAnchors(lines, List.of(from, goal));
+        int start = graph.nodeCount() - 2;
+        int end = graph.nodeCount() - 1;
 
-        if (start < 0 || end < 0) {
+        if (start < 0 || end < 0 || start == end) {
             return null;
         }
 

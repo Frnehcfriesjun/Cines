@@ -10,17 +10,17 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 
 /**
- * 信号灯配置器（cines:signal_tool）。
+ * 路口配置器（cines:junction_tool）。
  *
- * 拿起它右键点一个红绿灯，就能单独改这个路口的相位（绿灯 / 黄灯时长、相位偏移、
- * 两组相位是否互换）和灯的位置（横向 / 纵向偏移、灯杆高度）。
+ * 拿起它右键点一个路口，就能改这个路口自己的数据：停止线距离、人行道宽度、
+ * 是否画斑马线、是否画路口走向标，以及这个路口有没有红绿灯、灯的相位和位置。
  *
- * 和另外几个编辑物品一样，这个类只负责把右键吞掉，真正的交互在客户端 SignalPlacement，
+ * 和另外几个编辑物品一样，这个类只负责把右键吞掉，真正的交互在客户端 JunctionPlacement，
  * 写入仍然要服务端校验。
  */
-public class SignalTool extends Item {
+public class JunctionTool extends Item {
 
-    public SignalTool(Properties properties) {
+    public JunctionTool(Properties properties) {
         super(properties);
     }
 

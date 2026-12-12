@@ -1,13 +1,14 @@
 
 package com.gy.cines.network.handler;
 
+import com.gy.cines.data.Junction;
 import com.gy.cines.data.LineSegment;
 import com.gy.cines.data.Poi;
 import com.gy.cines.network.payload.DataUpdatePayload;
 import com.gy.cines.network.payload.EditDefaultsSyncPayload;
 import com.gy.cines.network.payload.FullSyncPayload;
-import com.gy.cines.network.payload.SignalConfigSyncPayload;
-import com.gy.cines.traffic.SignalConfig;
+import com.gy.cines.network.payload.JunctionSyncPayload;
+
 import com.gy.cines.server.data.CinesDataManager;
 import com.gy.cines.server.data.RoadEditSettings;
 import net.minecraft.server.level.ServerLevel;
@@ -37,8 +38,8 @@ public final class ServerSyncHandler {
 
         PacketDistributor.sendToPlayer(player, payload);
 
-        // 每个路口自己的信号灯配置
-        PacketDistributor.sendToPlayer(player, buildSignals(level, data));
+        // 每个路口自己的数据（含可选红绿灯）
+        PacketDistributor.sendToPlayer(player, buildJunctions(level, data));
 
         // 顺带把玩家的默认宽度 / 颜色 / 车道 / 方向 / 可变道同步过去，客户端界面用得到
         PacketDistributor.sendToPlayer(player, new EditDefaultsSyncPayload(
@@ -90,25 +91,25 @@ public final class ServerSyncHandler {
         PacketDistributor.sendToPlayersInDimension(level, payload);
     }
 
-    /** 把某个维度所有自定义过的信号灯配置下发给这个维度里的玩家 */
-    public static void broadcastSignals(ServerLevel level, CinesDataManager data) {
-        PacketDistributor.sendToPlayersInDimension(level, buildSignals(level, data));
+    /** 把某个维度所有路口数据下发给这个维度里的玩家 */
+    public static void broadcastJunctions(ServerLevel level, CinesDataManager data) {
+        PacketDistributor.sendToPlayersInDimension(level, buildJunctions(level, data));
     }
 
-    public static SignalConfigSyncPayload buildSignals(
+    public static JunctionSyncPayload buildJunctions(
             ServerLevel level,
             CinesDataManager data
     ) {
-        List<SignalConfigSyncPayload.Entry> entries = new ArrayList<>();
+        List<JunctionSyncPayload.Entry> entries = new ArrayList<>();
 
-        for (Map.Entry<String, SignalConfig> entry : data.getSignals().entrySet()) {
-            entries.add(new SignalConfigSyncPayload.Entry(
+        for (Map.Entry<String, Junction> entry : data.getJunctions().entrySet()) {
+            entries.add(new JunctionSyncPayload.Entry(
                     entry.getKey(),
                     entry.getValue()
             ));
         }
 
-        return new SignalConfigSyncPayload(
+        return new JunctionSyncPayload(
                 level.dimension().location(),
                 entries
         );

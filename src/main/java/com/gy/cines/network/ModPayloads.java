@@ -7,13 +7,13 @@ import com.gy.cines.network.payload.DataUpdatePayload;
 import com.gy.cines.network.payload.EditDefaultsPayload;
 import com.gy.cines.network.payload.EditDefaultsSyncPayload;
 import com.gy.cines.network.payload.FullSyncPayload;
-import com.gy.cines.network.payload.SignalConfigRequestPayload;
-import com.gy.cines.network.payload.SignalConfigSyncPayload;
+import com.gy.cines.network.payload.JunctionRequestPayload;
+import com.gy.cines.network.payload.JunctionSyncPayload;
 import com.gy.cines.network.payload.TrafficStatePayload;
 import com.gy.cines.network.handler.ClientPayloadHandler;
 import com.gy.cines.network.handler.ServerEditDefaultsHandler;
 import com.gy.cines.network.handler.ServerRequestHandler;
-import com.gy.cines.network.handler.ServerSignalHandler;
+import com.gy.cines.network.handler.ServerJunctionHandler;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -52,11 +52,11 @@ public class ModPayloads {
                 ClientPayloadHandler::handleTrafficState
         );
 
-        // 每个路口的信号灯配置
+        // 每个路口自己的数据（含可选红绿灯）
         registrar.playToClient(
-                SignalConfigSyncPayload.TYPE,
-                SignalConfigSyncPayload.STREAM_CODEC,
-                ClientPayloadHandler::handleSignalSync
+                JunctionSyncPayload.TYPE,
+                JunctionSyncPayload.STREAM_CODEC,
+                ClientPayloadHandler::handleJunctionSync
         );
 
         // 客户端 -> 服务端
@@ -76,9 +76,9 @@ public class ModPayloads {
                 ServerEditDefaultsHandler::handle
         );
         registrar.playToServer(
-                SignalConfigRequestPayload.TYPE,
-                SignalConfigRequestPayload.STREAM_CODEC,
-                ServerSignalHandler::handle
+                JunctionRequestPayload.TYPE,
+                JunctionRequestPayload.STREAM_CODEC,
+                ServerJunctionHandler::handle
         );
     }
 }

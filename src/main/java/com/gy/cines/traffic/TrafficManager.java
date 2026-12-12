@@ -106,7 +106,7 @@ public final class TrafficManager {
                     dimension,
                     data == null ? List.of() : data.getLines(),
                     data == null ? List.of() : data.getPois(),
-                    data == null ? Map.of() : data.getSignals()
+                    data == null ? Map.of() : data.getJunctions()
             ));
             changed = true;
         }
