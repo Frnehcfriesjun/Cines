@@ -64,6 +64,9 @@ final class TrafficEngine {
     /** 离停车线多远开始按信号灯减速；太远就不管，免得整条路都提前刹车 */
     static final double SIGNAL_LOOKAHEAD = 8.0D;
 
+    /** 车头离停止线的余量：停车时车头刚好在停止线前，而不是车身中心压线 */
+    static final double SIGNAL_STOP_OFFSET = 1.2D;
+
     /** 黄灯时离停车线还有这么远就停下；已经贴近的直接过去 */
     static final double YELLOW_CLEAR_DISTANCE = 3.0D;
 
@@ -1224,7 +1227,7 @@ final class TrafficEngine {
             }
 
             double length = vehicle.lane.length();
-            double stopT = 1.0D - vehicle.lane.line().stopDistance() / length;
+            double stopT = 1.0D - (vehicle.lane.line().stopDistance() + SIGNAL_STOP_OFFSET) / length;
 
             if (stopT <= 0.0D || vehicle.t >= stopT) {
                 return -1.0D;
@@ -1274,7 +1277,7 @@ final class TrafficEngine {
                     continue;
                 }
 
-                double stopT = stop.t() - vehicle.lane.line().stopDistance() / length;
+                double stopT = stop.t() - (vehicle.lane.line().stopDistance() + SIGNAL_STOP_OFFSET) / length;
 
                 if (stopT <= vehicle.t) {
                     continue;

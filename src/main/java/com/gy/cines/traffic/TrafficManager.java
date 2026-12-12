@@ -45,8 +45,8 @@ public final class TrafficManager {
     /** 各维度上一次推给客户端的车辆数，用来避免 “一直空着还每 4 tick 发一次” */
     private static final Map<ResourceLocation, Integer> lastSentCounts = new HashMap<>();
 
-    /** 交通快照的下发间隔（tick）：5Hz，够顺滑也不吃带宽 */
-    private static final int BROADCAST_INTERVAL = 4;
+    /** 交通快照的下发间隔（tick）：约 6.7Hz，转弯时看着更顺 */
+    private static final int BROADCAST_INTERVAL = 3;
 
     private TrafficManager() {
     }

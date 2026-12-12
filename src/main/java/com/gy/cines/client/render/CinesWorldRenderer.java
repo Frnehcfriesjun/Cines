@@ -213,7 +213,7 @@ public final class CinesWorldRenderer {
     };
 
     /** 服务端大约每 4 tick（200ms）发一次车辆位置；插值就按这个周期走 */
-    private static final long VEHICLE_UPDATE_NANOS = 200_000_000L;
+    private static final long VEHICLE_UPDATE_NANOS = 150_000_000L;
 
     /** 每辆车的插值状态（渲染线程私有），把 5Hz 的快照插成连续移动 */
     private static final Map<UUID, VehicleInterp> vehicleInterps = new HashMap<>();
@@ -228,6 +228,7 @@ public final class CinesWorldRenderer {
     private static final int TRAIL_END_COLOR = 0xFFFFFFFF;
     private static final int TRAIL_HEADING_COLOR = 0xFFFF9A3D;
     private static final int TRAIL_PATH_COLOR = 0xFF8CFF66;
+    private static final double PROBE_LENGTH = 4.5D;
 
     private CinesWorldRenderer() {
     }
@@ -1179,18 +1180,8 @@ public final class CinesWorldRenderer {
             renderVehicle(consumer, matrix, vehicle, shown, shownHeading);
 
             if (ClientDisplaySettings.showVehiclePaths()) {
-                // 车实际在往哪走的一根箭头：跟随转弯，而不是永远指向车头正前方
-                Vec3 forward = motionDirection(interp, shown, shownHeading);
-                Vec3 base = shown.add(0.0D, TRAIL_OFFSET + 0.01D, 0.0D);
-
-                addFlatSegment(
-                        consumer,
-                        matrix,
-                        base.add(forward.scale(1.0D)),
-                        base.add(forward.scale(3.4D)),
-                        TRAIL_HALF_WIDTH,
-                        TRAIL_HEADING_COLOR
-                );
+                // 前车探测线：沿“预计路径”采样，所以转弯时是弯的，不再是一根直线
+                renderProbeLine(consumer, matrix, vehicle, shown, shownHeading);
             }
 
             if (ClientDisplaySettings.showVehiclePaths() && !vehicle.path().isEmpty()) {
@@ -1221,6 +1212,43 @@ public final class CinesWorldRenderer {
         }
     }
 
+    /** 前车探测线：从车头沿预计路径取前几格，路径没有时退回车头朝向的短线 */
+    private static void renderProbeLine(
+            VertexConsumer consumer,
+            Matrix4f matrix,
+            TrafficVehicle vehicle,
+            Vec3 position,
+            double heading
+    ) {
+        Vec3 base = position.add(0.0D, TRAIL_OFFSET + 0.01D, 0.0D);
+        Vec3 previous = base;
+        double walked = 0.0D;
+
+        for (Vec3 point : vehicle.path()) {
+            Vec3 next = point.add(0.0D, TRAIL_OFFSET + 0.01D, 0.0D);
+
+            addFlatSegment(consumer, matrix, previous, next, TRAIL_HALF_WIDTH, TRAIL_HEADING_COLOR);
+            walked += previous.distanceTo(next);
+            previous = next;
+
+            if (walked >= PROBE_LENGTH) {
+                return;
+            }
+        }
+
+        if (walked < 1.0D) {
+            Vec3 forward = new Vec3(Math.sin(heading), 0.0D, Math.cos(heading));
+
+            addFlatSegment(
+                    consumer,
+                    matrix,
+                    base.add(forward.scale(0.9D)),
+                    base.add(forward.scale(2.6D)),
+                    TRAIL_HALF_WIDTH,
+                    TRAIL_HEADING_COLOR
+            );
+        }
+    }
     /** 车实际在往哪走：这一帧相对上一帧的位移方向；位移太小时退回车头朝向 */
     private static Vec3 motionDirection(VehicleInterp interp, Vec3 shown, double heading) {
         Vec3 motion = interp.lastShown == null ? null : shown.subtract(interp.lastShown);
