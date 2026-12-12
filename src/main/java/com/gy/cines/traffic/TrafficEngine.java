@@ -74,6 +74,12 @@ final class TrafficEngine {
     /** 过弯时至少按这个速度推进曲线进度，免得车停住后卡在转弯里 */
     static final double MIN_TURN_SPEED = 3.0D;
 
+    /** 离路口还有这么多格就开始拐：曲线长一点，车才是“拐过去”而不是原地瞬转 */
+    static final double TURN_APPROACH = 8.0D;
+
+    /** 转弯曲线拐进新车道后，至少走过这么多格才算挂好 */
+    static final double TURN_EXIT_DISTANCE = 6.0D;
+
     /** 车头每秒最多转多少度：转弯时像过弯一样慢慢摆过去，不在节点上瞬间调头 */
     static final double TURN_RATE_DEGREES = 140.0D;
 
@@ -759,14 +765,20 @@ final class TrafficEngine {
             // 正在过弯：位置沿转弯曲线走，走完再挂到新车道上。
             // 这样“看到的位置”和“逻辑位置”不会各走各的，不会出现漂移 / 抽搐。
             if (vehicle.turnNext != null) {
+                double curveSpeed = vehicle.turnSharp ? TURN_SPEED_SHARP : TURN_SPEED_GENTLE;
+                double curveDelta = curveSpeed - vehicle.speed;
+                double curveLimit = (curveDelta > 0.0D ? MAX_ACCEL : MAX_DECEL) * seconds;
+
+                vehicle.speed += Math.max(-curveLimit, Math.min(curveLimit, curveDelta));
+
                 double curveLength = Math.max(vehicle.turnLength, 0.05D);
                 vehicle.turnElapsed += Math.max(vehicle.speed, MIN_TURN_SPEED) * seconds / curveLength;
 
                 if (vehicle.turnElapsed >= 1.0D) {
                     vehicle.lane = vehicle.turnNext;
+                    vehicle.t = vehicle.turnExitT;
                     vehicle.turnNext = null;
                     vehicle.turnElapsed = 0.0D;
-                    vehicle.t = 0.0D;
                 }
 
                 updateHeading(vehicle, seconds);
@@ -833,6 +845,13 @@ final class TrafficEngine {
                     vehicle.t = Math.max(0.0D, maxT);
                     vehicle.speed = Math.min(vehicle.speed, Math.max(0.0D, leader.speed));
                 }
+            }
+
+            // 提前几格开始拐弯：曲线长一点，车才是真的“拐过去”
+            if (beginTurnAhead(vehicle, signalStopT)) {
+                updateHeading(vehicle, seconds);
+
+                return true;
             }
 
             while (vehicle.t >= 1.0D) {
@@ -915,6 +934,107 @@ final class TrafficEngine {
          *
          * @return true 表示已经进入转弯状态，调用方不要把车直接挂到新车道上
          */
+        /**
+         * 提前开始过弯：离路口还有几格时，就从当前位置沿曲线拐进下一条车道。
+         *
+         * <p>以前要等车压到节点才开始插值，那条曲线只有一两格长，一帧就走完，
+         * 看起来还是原地瞬转；现在从 8 格之前开始，曲线跨过停止线，才像真的过弯。</p>
+         *
+         * @return true 表示已经进入转弯状态，调用方不要再推进 t
+         */
+        private boolean beginTurnAhead(Vehicle vehicle, double signalStopT) {
+            if (vehicle.turnNext != null) {
+                return false;
+            }
+
+            double remaining = (1.0D - vehicle.t) * vehicle.lane.length();
+
+            // 红灯 / 需要停车时先老实停到停止线，等放行后再从停止线开始拐
+            if (remaining > TURN_APPROACH || signalStopT >= 0.0D) {
+                return false;
+            }
+
+            TrafficNetwork.Lane next = peekNextLane(vehicle);
+
+            if (next == null || laneEntryBlocked(next, vehicle)) {
+                return false;
+            }
+
+            Vec3 from = vehicle.lane.pointAt(vehicle.t);
+            double exitT = Math.min(
+                    TURN_EXIT_DISTANCE / Math.max(next.length(), 1.0E-3D),
+                    0.6D
+            );
+            Vec3 to = next.pointAt(exitT);
+            Vec3 in = vehicle.lane.directionAt(Math.min(0.999D, Math.max(0.0D, vehicle.t)));
+            Vec3 out = next.directionAt(exitT);
+
+            if (in.lengthSqr() < 1.0E-7D || out.lengthSqr() < 1.0E-7D
+                    || from.distanceTo(to) < 0.5D) {
+                return false;
+            }
+
+            // 直行穿过路口：不需要拐弯曲线
+            if (in.dot(out) > 0.978D) {
+                return false;
+            }
+
+            if (!vehicle.route.isEmpty()
+                    && vehicle.route.peekFirst().from() == vehicle.lane.to()) {
+                vehicle.route.removeFirst();
+            }
+
+            double handle = Math.max(from.distanceTo(to) * 0.4D, 1.5D);
+
+            vehicle.turnFrom = from;
+            vehicle.turnTo = to;
+            vehicle.turnControl1 = from.add(in.scale(handle));
+            vehicle.turnControl2 = to.subtract(out.scale(handle));
+            vehicle.turnElapsed = 0.0D;
+            vehicle.turnNext = next;
+            vehicle.turnSharp = in.dot(out) <= 0.4D;
+            vehicle.turnExitT = exitT;
+            vehicle.t = 1.0D;
+            vehicle.turnLength = 0.0D;
+
+            Vec3 previous = from;
+
+            for (int i = 1; i <= 12; i++) {
+                Vec3 point = cubicPoint(
+                        vehicle.turnFrom,
+                        vehicle.turnControl1,
+                        vehicle.turnControl2,
+                        vehicle.turnTo,
+                        i / 12.0D
+                );
+
+                vehicle.turnLength += point.distanceTo(previous);
+                previous = point;
+            }
+
+            return true;
+        }
+
+        /**
+         * 看下一条车道是什么，但不改动任何状态（不消耗路线）。
+         *
+         * @return 下一条车道；到站 / 路线对不上 / 断头路返回 null
+         */
+        private TrafficNetwork.Lane peekNextLane(Vehicle vehicle) {
+            if (!vehicle.route.isEmpty()) {
+                TrafficNetwork.Lane next = vehicle.route.peekFirst();
+
+                return next.from() == vehicle.lane.to() ? next : null;
+            }
+
+            if (vehicle.trip) {
+                // 到站了：要等车真正到节点再让居民下车
+                return null;
+            }
+
+            return chooseNext(vehicle.lane);
+        }
+
         private boolean startJunctionTurn(
                 Vehicle vehicle,
                 TrafficNetwork.Lane current,
@@ -946,6 +1066,8 @@ final class TrafficEngine {
             vehicle.turnControl2 = to.subtract(out.scale(handle));
             vehicle.turnElapsed = 0.0D;
             vehicle.turnNext = next;
+            vehicle.turnSharp = in.dot(out) <= 0.4D;
+            vehicle.turnExitT = 0.0D;
             // 曲线长度按采样估一下，用来把“走过的距离”换算成 0..1 的进度
             vehicle.turnLength = 0.0D;
 
@@ -1157,7 +1279,7 @@ final class TrafficEngine {
          * 只在快走到终点时才看，避免整段路都提前减速。
          */
         private double turnSpeedLimit(Vehicle vehicle) {
-            if (vehicle.t < TURN_LOOKAHEAD_T) {
+            if ((1.0D - vehicle.t) * vehicle.lane.length() > TURN_APPROACH) {
                 return Double.MAX_VALUE;
             }
 
@@ -1593,6 +1715,8 @@ final class TrafficEngine {
 
         /** 转弯曲线的近似长度（格），用来把“走过的距离”换算成进度 */
         private double turnLength;
+        private double turnExitT;
+        private boolean turnSharp;
 
         private Vehicle(UUID id, TrafficNetwork.Lane lane, double t, double cruiseSpeed) {
             this.id = id;
