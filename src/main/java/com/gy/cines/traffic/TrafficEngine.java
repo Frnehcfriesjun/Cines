@@ -1291,7 +1291,7 @@ final class TrafficEngine {
          * 这里在每步推进前先约束路线头，既能让调试 L 值提前显示，也能保证转弯用的就是允许的那条。</p>
          */
         private void constrainRouteAhead(Vehicle vehicle) {
-            if (vehicle.lane == null || vehicle.route.isEmpty()) {
+            if (vehicle.lane == null || vehicle.route.isEmpty() || vehicle.inConstrain) {
                 return;
             }
 
@@ -1302,11 +1302,76 @@ final class TrafficEngine {
             }
 
             Vec3 in = vehicle.lane.directionAt(0.99D);
-            TrafficNetwork.Lane constrained = constrainJunctionLane(vehicle, vehicle.lane, next, in);
+            vehicle.inConstrain = true;
 
-            if (constrained != null && constrained != next) {
-                vehicle.route.removeFirst();
-                vehicle.route.addFirst(constrained);
+            try {
+                TrafficNetwork.Lane constrained = constrainJunctionLane(
+                        vehicle,
+                        vehicle.lane,
+                        next,
+                        in,
+                        false
+                );
+
+                if (constrained != null && constrained != next) {
+                    vehicle.route.removeFirst();
+                    vehicle.route.addFirst(constrained);
+
+                    return;
+                }
+
+                // 当前车道根本没有通向这条出口的走向：趁离路口还远，提前换到相邻的、
+                // 有这条走向的车道（相当于司机提前并到左转/右转道），而不是到了路口硬拐。
+                if (vehicle.debugLinks == -5) {
+                    moveToLinkedApproachLane(vehicle, next, in);
+                }
+            } finally {
+                vehicle.inConstrain = false;
+            }
+        }
+
+        /** 提前并到相邻车道：前提是那条车道画了通往目标出口的走向，而且前后留得出空位。 */
+        private void moveToLinkedApproachLane(
+                Vehicle vehicle,
+                TrafficNetwork.Lane next,
+                Vec3 in
+        ) {
+            TrafficNetwork.Lane current = vehicle.lane;
+
+            if (!current.line().laneChange() || current.line().lanesPerDirection() < 2) {
+                return;
+            }
+
+            double remaining = (1.0D - vehicle.t) * current.length();
+
+            // 太近了就别并线，免得并到一半压进路口
+            if (remaining < NO_OVERTAKE_DISTANCE + LANE_SHIFT_DISTANCE + 8.0D) {
+                return;
+            }
+
+            for (int step = -1; step <= 1; step += 2) {
+                int index = current.laneIndex() + step;
+
+                if (index < 0 || index >= current.line().lanesPerDirection()) {
+                    continue;
+                }
+
+                TrafficNetwork.Lane target = lanesByKey.get(
+                        laneKey(current.line(), current.forward(), index)
+                );
+
+                if (target == null
+                        || !isLaneClear(vehicle, target, OVERTAKE_CLEAR_AHEAD, OVERTAKE_CLEAR_BEHIND)) {
+                    continue;
+                }
+
+                constrainJunctionLane(vehicle, target, next, in, false);
+
+                if (vehicle.debugLinks > 0) {
+                    switchLane(vehicle, current, target);
+
+                    return;
+                }
             }
         }
 
@@ -1315,6 +1380,16 @@ final class TrafficEngine {
                 TrafficNetwork.Lane current,
                 TrafficNetwork.Lane next,
                 Vec3 in
+        ) {
+            return constrainJunctionLane(vehicle, current, next, in, true);
+        }
+
+        private TrafficNetwork.Lane constrainJunctionLane(
+                Vehicle vehicle,
+                TrafficNetwork.Lane current,
+                TrafficNetwork.Lane next,
+                Vec3 in,
+                boolean allowReroute
         ) {
             // 用“这条车道属于哪条路”来认来向，而不是用节点坐标去凑。
             // 立交 / 斜交路口的节点和路口中心经常差出好几格，按坐标找会直接找不到路口，
@@ -1455,7 +1530,7 @@ final class TrafficEngine {
                 }
             }
 
-            vehicle.debugLinks = matching;
+            vehicle.debugLinks = matching > 0 ? matching : -5;
 
             int toArm = armIndex(shape, next.directionAt(0.0D));
 
@@ -1467,11 +1542,15 @@ final class TrafficEngine {
                 return next;
             }
 
-            // 当前车道根本不允许拐向这条路：不能硬拐，按“最接近原方向”的允许出口重选一条路
-            TrafficNetwork.Lane rerouted = rerouteAllowedArm(vehicle, shape, data, fromArm, current, next);
+            // 当前车道不允许拐向这条路。
+            // 只在“真正起弯”时才允许换出口来向；提前约束时只修正同一出口上的车道，
+            // 否则车会在离路口还很远的地方被悄悄改掉目的地，看起来就是“主动变道然后乱转”。
+            if (allowReroute) {
+                TrafficNetwork.Lane rerouted = rerouteAllowedArm(vehicle, shape, data, fromArm, current, next);
 
-            if (rerouted != null) {
-                return rerouted;
+                if (rerouted != null) {
+                    return rerouted;
+                }
             }
 
             int best = -1;
@@ -2576,6 +2655,8 @@ final class TrafficEngine {
         private int debugReason;
         /** 调试用：过路口时找到的走向表条数（-2 还没过路口，-1 没找到路口，0 没有走向表） */
         private int debugLinks = -2;
+        /** 正在做“提前约束”时不要再递归进去 */
+        private boolean inConstrain;
 
         /** 平滑后的车头朝向（弧度，绕 Y 轴，0 = +Z）；发快照时用它 */
         private double heading;
