@@ -578,34 +578,49 @@ public final class CinesWorldRenderer {
         renderBorderPolygon(consumer, matrix, junctionPolygon(shape));
     }
 
-    /** 拐角补缝：由两条路各自的停止线断面拼成的四边形 */
+    /** 拐角补缝：连接两条路在节点处“外侧”边线端点的一条细线（角缝的斜接） */
     private static List<JunctionBorder> bendBorders(List<LineSegment> lines) {
         if (lines != cachedBendLines) {
             cachedBendLines = lines;
             List<JunctionBorder> borders = new ArrayList<>();
 
             for (RoadJunctions.Junction bend : RoadJunctions.bends(lines)) {
-                List<Vec3> points = new ArrayList<>();
-
-                for (RoadJunctions.Arm arm : bend.arms()) {
-                    Vec3 stop = bend.position().add(arm.outward().scale(arm.stopDistance()));
-                    Vec3 side = perpendicular(arm.outward()).scale(arm.width() / 2.0D);
-
-                    points.add(new Vec3(stop.x + side.x, stop.y, stop.z + side.z));
-                    points.add(new Vec3(stop.x - side.x, stop.y, stop.z - side.z));
+                if (bend.arms().size() != 2) {
+                    continue;
                 }
 
-                List<Vec3> polygon = convexHull(points);
+                RoadJunctions.Arm first = bend.arms().get(0);
+                RoadJunctions.Arm second = bend.arms().get(1);
 
-                if (polygon.size() >= 3) {
-                    borders.add(new JunctionBorder(bend.position(), polygon));
+                Vec3 from = outerCorner(bend.position(), first, second);
+                Vec3 to = outerCorner(bend.position(), second, first);
+
+                if (from.distanceTo(to) < 0.05D || from.distanceTo(to) > 12.0D) {
+                    continue;
                 }
+
+                Vec3 side = perpendicular(horizontalUnit(to.subtract(from)))
+                        .scale(JUNCTION_BORDER_WIDTH / 2.0D);
+
+                List<Vec3> polygon = List.of(
+                        from.add(side), to.add(side), to.subtract(side), from.subtract(side)
+                );
+
+                borders.add(new JunctionBorder(bend.position(), polygon));
             }
 
             cachedBendBorders = List.copyOf(borders);
         }
 
         return cachedBendBorders;
+    }
+
+    /** 一个来向在节点处的“外侧”边线端点：朝背离另一条路的那一侧偏半个路宽 */
+    private static Vec3 outerCorner(Vec3 center, RoadJunctions.Arm arm, RoadJunctions.Arm other) {
+        Vec3 side = perpendicular(arm.outward());
+        double sign = side.dot(other.outward()) > 0.0D ? -1.0D : 1.0D;
+
+        return center.add(side.scale(sign * arm.width() / 2.0D));
     }
 
     /** 画一圈连接各顶点的白色细边 */

@@ -347,15 +347,23 @@ public final class PathGraph {
             return;
         }
 
+        // 吸附点几乎就在端点上：复用端点坐标，但必须补上连接边，
+        // 否则这个锚点是一个孤立节点，导航永远“无法到达”
         if (bestT * length < ANCHOR_MERGE_DISTANCE) {
+            int anchorNode = positions.size();
             positions.add(positions.get(bestStart));
             edges.add(new ArrayList<>());
+            edges.get(anchorNode).add(new PathEdge(bestStart, 0.0D, bestLine, true, false));
+            edges.get(bestStart).add(new PathEdge(anchorNode, 0.0D, bestLine, true, false));
             return;
         }
 
         if ((1.0D - bestT) * length < ANCHOR_MERGE_DISTANCE) {
+            int anchorNode = positions.size();
             positions.add(positions.get(bestEnd));
             edges.add(new ArrayList<>());
+            edges.get(anchorNode).add(new PathEdge(bestEnd, 0.0D, bestLine, true, false));
+            edges.get(bestEnd).add(new PathEdge(anchorNode, 0.0D, bestLine, true, false));
             return;
         }
 
