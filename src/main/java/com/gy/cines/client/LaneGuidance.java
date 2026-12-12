@@ -112,8 +112,8 @@ public final class LaneGuidance {
 
         // 当前正在走的车道号；-1 表示这一段还没选过
         int lane = 0;
-        // 上一段结尾已经补过转弯弧，这一段从第二个采样点开始，避免重复点
-        boolean skipFirst = false;
+        // 上一段结尾已经补过转弯弧，这一段要从停止线之后的第一个采样点开始
+        int startSample = 0;
         // 转角处已经算好的下一段车道号
         int pendingLane = -1;
 
@@ -122,7 +122,7 @@ public final class LaneGuidance {
 
             if (edge.laneChange()) {
                 points.add(graph.position(edge.target()));
-                skipFirst = false;
+                startSample = 0;
                 continue;
             }
 
@@ -145,19 +145,22 @@ public final class LaneGuidance {
             LineSegment line = edge.line();
             int samples = line.isStraight() ? STRAIGHT_SAMPLES : CURVE_SAMPLES;
 
-            // 第一段从第二个点开始：第一个点就是线段端点，而玩家 / POI 锚点往往落在
-            // 线段中间，直接连过去会先倒着走一小段，折线出现接近 180° 的回头角。
-            for (int s = (skipFirst || i == 0) ? 1 : 0; s <= samples; s++) {
+            // 下一段是另一条路时，这一段的结尾要停在路口停止线，而不是一路画到路口中心
+            boolean turning = i + 1 < edges.size() && !edges.get(i + 1).laneChange();
+            int lastSample = turning ? samples - 1 : samples;
+            int firstSample = Math.max(i == 0 ? 1 : 0, Math.min(startSample, samples));
+
+            for (int s = firstSample; s <= lastSample; s++) {
                 points.add(lanePoint(line, edge.forward(), (double) s / samples, lane));
             }
 
-            skipFirst = false;
+            startSample = 0;
 
-            if (i + 1 >= edges.size() || edges.get(i + 1).laneChange()) {
+            if (!turning) {
                 continue;
             }
 
-            // 下一段是另一条路：在两个车道口之间补一段转弯弧
+            // 下一段是另一条路：从这条路的停止线拐到那条路的停止线
             PathEdge next = edges.get(i + 1);
             Vec3 node = graph.position(result.nodes().get(i + 1));
             int nextLane = resolveLane(
@@ -167,18 +170,29 @@ public final class LaneGuidance {
                     next,
                     lane
             );
-            Vec3 from = lanePoint(line, edge.forward(), 1.0D, lane);
-            Vec3 to = lanePoint(next.line(), next.forward(), 0.0D, nextLane);
 
-            if (from.distanceTo(to) <= TURN_MIN_DISTANCE) {
+            Vec3 inDirection = travelDirection(edge, 1.0D);
+            Vec3 outDirection = travelDirection(next, 0.0D);
+
+            double inStop = Math.min(line.stopDistance(), line.length() * 0.45D);
+            double outStop = Math.min(next.line().stopDistance(), next.line().length() * 0.45D);
+
+            Vec3 from = lanePoint(line, edge.forward(), 1.0D, lane)
+                    .subtract(inDirection.scale(inStop));
+            Vec3 to = lanePoint(next.line(), next.forward(), 0.0D, nextLane)
+                    .add(outDirection.scale(outStop));
+
+            if (to.distanceTo(from) <= TURN_MIN_DISTANCE) {
                 pendingLane = nextLane;
                 continue;
             }
 
+            if (lastSample < samples || firstSample > 0) {
+                points.add(from);
+            }
+
             // 用三次贝塞尔：两端切线分别沿“来时方向”和“去时方向”，
             // 这样导航线在路口是顺着车行驶的轨迹拐过去的，而不是先横着跳一下。
-            Vec3 inDirection = travelDirection(edge, 1.0D);
-            Vec3 outDirection = travelDirection(next, 0.0D);
             double handle = Math.max(from.distanceTo(to) * 0.55D, 0.5D);
             Vec3 control1 = from.add(inDirection.scale(handle));
             Vec3 control2 = to.subtract(outDirection.scale(handle));
@@ -187,7 +201,8 @@ public final class LaneGuidance {
                 points.add(cubic(from, control1, control2, to, (double) k / TURN_SAMPLES));
             }
 
-            skipFirst = true;
+            int nextSamples = next.line().isStraight() ? STRAIGHT_SAMPLES : CURVE_SAMPLES;
+            startSample = firstSamplePast(next.line(), next.forward(), outStop, nextSamples);
             pendingLane = nextLane;
         }
 
@@ -239,9 +254,34 @@ public final class LaneGuidance {
         return delta.lengthSqr() < 1.0E-7D ? null : delta.normalize();
     }
 
+    /**
+     * 从路口停止线之后开始采样：返回第一个离路口超过 {@code distance} 的采样序号。
+     */
+    private static int firstSamplePast(
+            LineSegment line,
+            boolean forward,
+            double distance,
+            int samples
+    ) {
+        double length = line.length();
+
+        if (length <= 1.0E-6D) {
+            return 0;
+        }
+
+        for (int s = 0; s <= samples; s++) {
+            double along = (double) s / samples * length;
+
+            if (along > distance + 1.0E-4D) {
+                return s;
+            }
+        }
+
+        return samples;
+    }
+
     /** 这条边在参数 t 处的行驶方向（反向边要翻转切线） */
-    private static Vec3 travelDirection(PathEdge edge, double t) {
-        LineSegment line = edge.line();
+    private static Vec3 travelDirection(PathEdge edge, double t) {        LineSegment line = edge.line();
         double u = edge.forward() ? t : 1.0D - t;
         Vec3 tangent = tangent(line, u);
 
