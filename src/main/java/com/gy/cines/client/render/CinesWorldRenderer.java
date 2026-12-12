@@ -3152,17 +3152,21 @@ public final class CinesWorldRenderer {
         float sky = 0.0F;
         float block = 0.0F;
 
+        // 采样点抬到车顶高度：车身中心常常正好落在路面方块里，
+        // 那里天光是 0，会整辆车忽明忽暗（跟车停在哪个方块上有关）
+        Vec3 top = position.add(0.0D, 1.2D, 0.0D);
+
         for (int i = 0; i < 5; i++) {
-            Vec3 sample = position;
+            Vec3 sample = top;
 
             if (i == 1) {
-                sample = position.add(forward.scale(reach));
+                sample = top.add(forward.scale(reach));
             } else if (i == 2) {
-                sample = position.add(forward.scale(-reach));
+                sample = top.add(forward.scale(-reach));
             } else if (i == 3) {
-                sample = position.add(side.scale(reach));
+                sample = top.add(side.scale(reach));
             } else if (i == 4) {
-                sample = position.add(side.scale(-reach));
+                sample = top.add(side.scale(-reach));
             }
 
             BlockPos pos = BlockPos.containing(sample);
