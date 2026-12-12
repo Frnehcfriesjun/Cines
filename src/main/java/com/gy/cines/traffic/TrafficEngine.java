@@ -1074,14 +1074,16 @@ final class TrafficEngine {
                 TrafficNetwork.Lane next
         ) {
             Vec3 from = current.pointAt(1.0D);
-            Vec3 to = next.pointAt(0.0D);
+            // 终点往新车道里多送几格：只在节点上拐，弧线不到一格长，看起来就是原地拧过去
+            double exitT = Math.min(3.0D / Math.max(next.length(), 1.0E-3D), 0.3D);
+            Vec3 to = next.pointAt(exitT);
 
             if (from.distanceTo(to) < 0.05D) {
                 return false;
             }
 
             Vec3 in = current.directionAt(0.99D);
-            Vec3 out = next.directionAt(0.01D);
+            Vec3 out = next.directionAt(exitT);
 
             if (in.lengthSqr() < 1.0E-7D || out.lengthSqr() < 1.0E-7D) {
                 return false;
@@ -1091,7 +1093,7 @@ final class TrafficEngine {
                 return false;
             }
 
-            double handle = Math.max(from.distanceTo(to) * 0.55D, 0.5D);
+            double handle = Math.max(from.distanceTo(to) * 0.55D, 1.2D);
 
             vehicle.turnFrom = from;
             vehicle.turnTo = to;
@@ -1100,19 +1102,19 @@ final class TrafficEngine {
             vehicle.turnElapsed = 0.0D;
             vehicle.turnNext = next;
             vehicle.turnSharp = in.dot(out) <= 0.4D;
-            vehicle.turnExitT = 0.0D;
+            vehicle.turnExitT = exitT;
             // 曲线长度按采样估一下，用来把“走过的距离”换算成 0..1 的进度
             vehicle.turnLength = 0.0D;
 
             Vec3 previous = from;
 
-            for (int i = 1; i <= 8; i++) {
+            for (int i = 1; i <= 12; i++) {
                 Vec3 point = cubicPoint(
                         vehicle.turnFrom,
                         vehicle.turnControl1,
                         vehicle.turnControl2,
                         vehicle.turnTo,
-                        i / 8.0D
+                        i / 12.0D
                 );
 
                 vehicle.turnLength += point.distanceTo(previous);
