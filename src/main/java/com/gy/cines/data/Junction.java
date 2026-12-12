@@ -140,21 +140,8 @@ public record Junction(
             return true;
         }
 
-        if (laneLinks.contains(formatLink(fromArm, fromLane, toArm, toLane))) {
-            return true;
-        }
+        return laneLinks.contains(formatLink(fromArm, fromLane, toArm, toLane));
 
-        // 出口车道号对不上（编辑器与仿真对“第几条出口车道”的编号偶尔差一位）时，
-        // 退一步只看“这条进口车道能不能去这个方向”，保证车道级的进口限制依然生效。
-        String prefix = fromArm + ":" + fromLane + ">" + toArm + ":";
-
-        for (String link : laneLinks) {
-            if (link.startsWith(prefix)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /** 一条车道走向的字符串形式 */
