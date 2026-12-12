@@ -21,6 +21,9 @@ public final class VehicleGeoRenderer extends GeoObjectRenderer<VehicleRenderSta
     private static final VehicleGeoRenderer TRUCK =
             new VehicleGeoRenderer(new VehicleGeoModel(VehicleGeoModel.TRUCK));
 
+    /** 模型整体缩放：几何按像素写（16 像素 = 1 格），实测偏大，这里统一减半。 */
+    private static final float MODEL_SCALE = 0.5F;
+
     private VehicleGeoRenderer(VehicleGeoModel model) {
         super(model);
     }
@@ -53,6 +56,7 @@ public final class VehicleGeoRenderer extends GeoObjectRenderer<VehicleRenderSta
         poseStack.pushPose();
         poseStack.translate(position.x, position.y, position.z);
         poseStack.mulPose(Axis.YP.rotationDegrees(state.yawDegrees() + 180.0F));
+        poseStack.scale(MODEL_SCALE, MODEL_SCALE, MODEL_SCALE);
         RenderType renderType = RenderType.entityCutoutNoCull(VehicleGeoModel.TEXTURE);
         VertexConsumer buffer = bufferSource.getBuffer(renderType);
         render(poseStack, state, bufferSource, renderType, buffer, packedLight, partialTick);
