@@ -207,11 +207,11 @@ public final class RoadPropertyScreen {
 
         root.addChild(EditorGui.at(
                 EditorGui.text("cines.gui.road.direction"),
-                8, 182, LABEL_WIDTH, EditorGui.ROW_HEIGHT
+                8, 204, LABEL_WIDTH, EditorGui.ROW_HEIGHT
         ));
         root.addChild(EditorGui.at(
                 EditorGui.directionButton(oneWay),
-                8 + LABEL_WIDTH, 180, FIELD_WIDTH, EditorGui.ROW_HEIGHT
+                8 + LABEL_WIDTH, 202, FIELD_WIDTH, EditorGui.ROW_HEIGHT
         ));
 
         // ----- 可变道开关 -----
@@ -219,7 +219,7 @@ public final class RoadPropertyScreen {
 
         root.addChild(EditorGui.at(
                 EditorGui.toggleButton("cines.gui.road.lane_change", laneChange),
-                8, 200, PANEL_WIDTH - 16, 16
+                8, 224, PANEL_WIDTH - 16, 16
         ));
 
         // ----- 按钮 -----

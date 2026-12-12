@@ -30,6 +30,9 @@ public final class RoadJunctions {
     /** 路的采样密度：每 0.5 格一个采样点，弯曲的路也能判断“有没有经过这个节点” */
     private static final double PASS_THROUGH_STEP = 0.5D;
 
+    /** 一个来向最多合并多少条并行车道（和道路面板的上限保持一致） */
+    private static final int MAX_ARM_LANES = 16;
+
     /**
      * 一条来向：从节点指向路外的方向，以及这条路在该节点处的宽度 / 车道信息。
      *
@@ -229,16 +232,15 @@ public final class RoadJunctions {
 
         Arm existing = arms.get(mergeInto);
 
-        // 同一条路被采到多次（末端 + 穿行）时保留更宽的那条的车道信息
-        if (line.width() >= existing.width()) {
-            arms.put(mergeInto, new Arm(
-                    existing.outward(),
-                    line.width(),
-                    line.lanesPerDirection(),
-                    line.isOneWay(),
-                    line.stopDistance()
-            ));
-        }
+        // 同一来向上的并行车道是各自独立的 LineSegment：宽度要相加，
+        // 路口白框边才会等于“车道宽 × 车道数”，而不是只取最宽的那一条。
+        arms.put(mergeInto, new Arm(
+                existing.outward(),
+                existing.width() + line.width(),
+                Math.min(MAX_ARM_LANES, existing.lanesPerDirection() + line.lanesPerDirection()),
+                existing.oneWay() && line.isOneWay(),
+                Math.max(existing.stopDistance(), line.stopDistance())
+        ));
     }
 
     /** 从路的起点指向路内的水平单位向量 */
