@@ -1241,6 +1241,10 @@ final class TrafficEngine {
             int fromArm = -1;
 
             for (RoadJunctions.Junction candidate : junctionShapes()) {
+                if (candidate.arms().size() < 3) {
+                    continue;
+                }
+
                 for (int i = 0; i < candidate.arms().size(); i++) {
                     if (candidate.arms().get(i).sources().contains(current.line())) {
                         shape = candidate;
@@ -1275,6 +1279,10 @@ final class TrafficEngine {
                 double best = Double.MAX_VALUE;
 
                 for (RoadJunctions.Junction candidate : allShapes) {
+                    if (candidate.arms().size() < 3) {
+                        continue;
+                    }
+
                     double distance = candidate.position().distanceToSqr(mouth);
 
                     if (distance < best) {
