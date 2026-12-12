@@ -112,6 +112,9 @@ final class TrafficEngine {
     /** 离路口这么近就不再换道 */
     static final double NO_OVERTAKE_DISTANCE = 3.0D;
 
+    /** 连续停这么多步就兜底解卡（20 步/秒时约 10 秒） */
+    static final int STUCK_UNSTICK_STEPS = 200;
+
     /**
      * 变道时横向挪过去的距离（格）。
      *
@@ -871,6 +874,21 @@ final class TrafficEngine {
                 }
             }
 
+            // 兜底解卡：连续停住不动、又不是红灯 / 前面没车，就认为被“入口占用”卡死了，
+            // 给一小段忽略占用的窗口让它挤过去（否则两辆车会互相等死，看起来就是停在路中间）。
+            if (moved < 1.0E-4D) {
+                vehicle.stuckSteps++;
+
+                if (vehicle.stuckSteps > STUCK_UNSTICK_STEPS
+                        && signalStopT < 0.0D
+                        && gapAhead(vehicle) > MIN_GAP * 2.0D) {
+                    vehicle.ignoreBlockSteps = 40;
+                    vehicle.stuckSteps = 0;
+                }
+            } else {
+                vehicle.stuckSteps = 0;
+            }
+
             // 提前几格开始拐弯：曲线长一点，车才是真的“拐过去”
             if (beginTurnAhead(vehicle, signalStopT)) {
                 updateHeading(vehicle, seconds);
@@ -1172,9 +1190,7 @@ final class TrafficEngine {
                 TrafficNetwork.Lane next,
                 Vec3 in
         ) {
-            com.gy.cines.data.Junction data = junctions.get(
-                    com.gy.cines.data.Junction.keyOf(network.node(current.to()))
-            );
+            com.gy.cines.data.Junction data = junctionAt(network.node(current.to()));
 
             if (data == null || data.laneLinks().isEmpty()) {
                 return next;
@@ -1267,6 +1283,30 @@ final class TrafficEngine {
             return best;
         }
 
+        /**
+         * 找这个节点上挂的路口数据。
+         *
+         * <p>正常情况下按坐标字符串直接命中；但对不上的时候（老存档、坐标量化差异）
+         * 退化成按距离找，避免“明明放了路口却没生效”。
+         */
+        private com.gy.cines.data.Junction junctionAt(Vec3 node) {
+            com.gy.cines.data.Junction direct = junctions.get(
+                    com.gy.cines.data.Junction.keyOf(node)
+            );
+
+            if (direct != null) {
+                return direct;
+            }
+
+            for (com.gy.cines.data.Junction candidate : junctions.values()) {
+                if (candidate.position().distanceToSqr(node) < 1.0D) {
+                    return candidate;
+                }
+            }
+
+            return null;
+        }
+
         private List<RoadJunctions.Junction> junctionShapes() {
             if (cachedShapes == null) {
                 Set<LineSegment> unique = new LinkedHashSet<>();
@@ -1322,6 +1362,12 @@ final class TrafficEngine {
          * @return true 表示已经拦住了这辆车（本步不再过节点）
          */
         private boolean holdBeforeNode(Vehicle vehicle) {
+            if (vehicle.ignoreBlockSteps > 0) {
+                vehicle.ignoreBlockSteps--;
+
+                return false;
+            }
+
             if (vehicle.route.isEmpty()) {
                 return false;
             }
@@ -1378,8 +1424,7 @@ final class TrafficEngine {
 
             // 只有玩家放过的路口才有数据；没有数据的是普通节点，不会莫名停车。
             // 路口有数据但没有红绿灯时同样不停车——附属物（停止线、斑马线）跟灯无关。
-            com.gy.cines.data.Junction junction =
-                    junctions.get(com.gy.cines.data.Junction.keyOf(node));
+            com.gy.cines.data.Junction junction = junctionAt(node);
 
             if (junction == null || !junction.hasSignal()) {
                 return -1.0D;
@@ -1936,6 +1981,11 @@ final class TrafficEngine {
         private double t;
         private double speed;
         private int pauseSteps;
+
+        /** 连续停着不动的步数（用来兜底解卡） */
+        private int stuckSteps;
+        /** 兜底解卡窗口：大于 0 时忽略“下一条车道入口被占”，先挤过去 */
+        private int ignoreBlockSteps;
 
         /** 平滑后的车头朝向（弧度，绕 Y 轴，0 = +Z）；发快照时用它 */
         private double heading;
