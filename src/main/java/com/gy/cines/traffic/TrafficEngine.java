@@ -1233,9 +1233,11 @@ final class TrafficEngine {
             // 用“这条车道属于哪条路”来认来向，而不是用节点坐标去凑。
             // 立交 / 斜交路口的节点和路口中心经常差出好几格，按坐标找会直接找不到路口，
             // 表现就是“画了走向箭头但车不遵守”。
+
             if (vehicle.turnNext != null) {
                 return next;
             }
+
 
             RoadJunctions.Junction shape = null;
             int fromArm = -1;
@@ -1249,7 +1251,7 @@ final class TrafficEngine {
                     }
 
                     for (int i = 0; i < candidate.arms().size(); i++) {
-                        if (candidate.arms().get(i).sources().contains(current.line())) {
+                        if (hasSource(candidate.arms().get(i), current.line())) {
                             shape = candidate;
                             fromArm = i;
                             break;
@@ -1548,7 +1550,7 @@ final class TrafficEngine {
             for (com.gy.cines.data.Junction candidate : junctions.values()) {
                 double distance = candidate.position().distanceToSqr(position);
 
-                if (distance < 1.0D && distance < best) {
+                if (distance < 9.0D && distance < best) {
                     best = distance;
                     found = candidate;
                 }
@@ -1567,7 +1569,7 @@ final class TrafficEngine {
             }
 
             for (com.gy.cines.data.Junction candidate : junctions.values()) {
-                if (candidate.position().distanceToSqr(node) < 1.0D) {
+                if (candidate.position().distanceToSqr(node) < 9.0D) {
                     return candidate;
                 }
             }
@@ -1575,6 +1577,20 @@ final class TrafficEngine {
             return null;
         }
 
+        /** 这条线是不是这个来向的来源线；按 id 比，避免不同实例导致 contains 落空 */
+        private static boolean hasSource(RoadJunctions.Arm arm, LineSegment line) {
+            if (arm.sources() == null || line == null) {
+                return false;
+            }
+
+            for (LineSegment source : arm.sources()) {
+                if (source != null && source.id().equals(line.id())) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
         private List<RoadJunctions.Junction> junctionShapes() {
             if (cachedShapes == null) {
                 Set<LineSegment> unique = new LinkedHashSet<>();
