@@ -382,7 +382,7 @@ public class CinesDataManager extends SavedData {
             }
 
             // 已经有数据（可能被玩家改过）：只给“还没挂任何走向”的来向补预设。
-            List<String> links = JunctionLinkMerge.merge(existing.laneLinks(), preset, arms);
+            List<String> links = JunctionLinkMerge.merge(existing.laneLinks(), preset, arms, existing.armCount());
             Junction updated = existing.withLaneLinks(links).withArmCount(arms);
 
             if (links != existing.laneLinks() || existing.armCount() != arms) {
