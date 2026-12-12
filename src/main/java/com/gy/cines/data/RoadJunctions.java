@@ -22,6 +22,9 @@ public final class RoadJunctions {
     /** 端点重合的容差：0.01 格 */
     private static final double QUANTIZE = 100.0D;
 
+    /** 端点相距小于这个距离就当同一个路口节点（米）。 */
+    private static final double NODE_MERGE_DISTANCE = 0.25D;
+
     private static final double MIN_DIRECTION_SQR = 1.0E-7D;
 
     /**
@@ -253,6 +256,17 @@ public final class RoadJunctions {
             Vec3 position,
             Vec3 outward
     ) {
+        // 浮点误差会让“同一个路口”的几个端点差几毫米，量化键一落到边界上就成了两个节点，
+        // 结果路口不生成、车也过不去。这里先按距离把这个端点并到已有的最近节点上。
+        for (Map.Entry<NodeKey, List<RoadEnd>> entry : ends.entrySet()) {
+            Vec3 existing = entry.getValue().get(0).position();
+
+            if (existing.distanceToSqr(position) <= NODE_MERGE_DISTANCE * NODE_MERGE_DISTANCE) {
+                entry.getValue().add(new RoadEnd(position, outward, line));
+                return;
+            }
+        }
+
         ends.computeIfAbsent(NodeKey.of(position), key -> new ArrayList<>())
                 .add(new RoadEnd(position, outward, line));
     }
