@@ -1122,7 +1122,13 @@ final class TrafficEngine {
             // 路口画了“车道走向”的话，车辆必须在允许的车道里转，不能随便挑一条
             next = constrainJunctionLane(vehicle, current, next, in);
 
-            Vec3 from = current.pointAt(1.0D);
+            // 起点也在本路自己的停止线上：画出来的走向箭头就是从停止线画到对面停止线的，
+            // 车辆按同一条曲线走，看起来才会完全贴着箭头。
+            double enterT = 1.0D - Math.min(
+                    current.line().stopDistance() / Math.max(current.length(), 1.0E-3D),
+                    0.45D
+            );
+            Vec3 from = current.pointAt(enterT);
             // 终点落在新路自己的停止线上，弧线跨过整个路口，又不会冲过出口
             double exitT = Math.min(next.line().stopDistance() / Math.max(next.length(), 1.0E-3D), 0.3D);
             Vec3 to = next.pointAt(exitT);
@@ -1141,8 +1147,8 @@ final class TrafficEngine {
                 return false;
             }
 
-            // 把手取弧长的一半左右：太大曲线会先直冲再急弯（出现 S 形），太小又会被压扁
-            double handle = Math.max(0.8D, Math.min(3.0D, from.distanceTo(to) * 0.5D));
+            // 把手长度和渲染走向箭头保持一致，两边画出来的才是同一条曲线
+            double handle = Math.max(0.5D, Math.min(4.0D, from.distanceTo(to) * 0.55D));
 
             // 开始拐弯时把变道过渡收掉，位置完全交给转弯曲线
             vehicle.laneShift = Vec3.ZERO;
