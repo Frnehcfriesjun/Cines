@@ -36,7 +36,7 @@ public final class CinesConfig {
                         "Vehicle density in percent. 100 means roughly one vehicle per 45 blocks of road.",
                         "0 disables spawning; values above 100 pack the roads tighter (capped per dimension)."
                 )
-                .defineInRange("densityPercent", 100, 0, 400);
+                .defineInRange("densityPercent", 100, 0, 800);
 
         SIGNAL_GREEN_SECONDS = builder
                 .comment("How long the green phase of every traffic light lasts, in seconds.")

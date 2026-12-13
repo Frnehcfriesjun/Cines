@@ -40,10 +40,10 @@ final class TrafficEngine {
     static final double SPAWN_SPACING = 45.0D;
 
     /** 每个维度的车辆上限 */
-    static final int MAX_VEHICLES = 96;
+    static final int MAX_VEHICLES = 400;
 
     /** 每个模拟步最多新生成几辆，避免读档瞬间一次性刷满 */
-    static final int MAX_SPAWNS_PER_STEP = 2;
+    static final int MAX_SPAWNS_PER_STEP = 4;
 
     /** 跟车距离：前车在这个距离内就开始减速 */
     static final double FOLLOW_DISTANCE = 8.0D;
@@ -58,7 +58,7 @@ final class TrafficEngine {
     static final double INTERCITY_MIN_DISTANCE = 200.0D;
 
     /** Upper bound of inter-city cars per dimension. */
-    static final int MAX_INTERCITY = 32;
+    static final int MAX_INTERCITY = 96;
 
     /** One inter-city car per this many blocks of highway. */
     static final double INTERCITY_SPACING = 260.0D;
@@ -264,7 +264,7 @@ final class TrafficEngine {
      * 密度调低时超出的车会被逐步移除，不会一下子全部消失。
      */
     void setDensityPercent(int value) {
-        this.densityPercent = Math.max(0, Math.min(400, value));
+        this.densityPercent = Math.max(0, Math.min(800, value));
     }
 
     boolean isEnabled() {

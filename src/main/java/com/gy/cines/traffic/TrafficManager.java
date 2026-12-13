@@ -184,13 +184,13 @@ public final class TrafficManager {
     }
 
     /** 只把这么远（格）以内的车发给玩家 */
-    private static final double SYNC_RADIUS = 192.0D;
+    private static final double SYNC_RADIUS = 256.0D;
 
     /** 超过这个距离就不带预测路径（路径只给调试轨迹和探测线用） */
     private static final double PATH_RADIUS = 64.0D;
 
     /** 单个玩家一次最多收这么多辆车 */
-    private static final int MAX_SYNCED = 96;
+    private static final int MAX_SYNCED = 160;
 
     /** 过滤出某个玩家应该看到的车：按距离裁剪，远处的截掉预测路径 */
     private static List<TrafficVehicle> visibleVehicles(List<TrafficVehicle> vehicles, Vec3 eye) {
@@ -198,18 +198,43 @@ public final class TrafficManager {
             return vehicles;
         }
 
-        List<TrafficVehicle> visible = new ArrayList<>();
         double radiusSqr = SYNC_RADIUS * SYNC_RADIUS;
         double pathRadiusSqr = PATH_RADIUS * PATH_RADIUS;
+        List<TrafficVehicle> nearby = new ArrayList<>();
+        List<Double> distances = new ArrayList<>();
 
         for (TrafficVehicle vehicle : vehicles) {
             double distanceSqr = vehicle.position().distanceToSqr(eye);
 
-            if (distanceSqr > radiusSqr || visible.size() >= MAX_SYNCED) {
+            if (distanceSqr > radiusSqr) {
                 continue;
             }
 
-            visible.add(distanceSqr > pathRadiusSqr
+            int insertAt = distances.size();
+
+            while (insertAt > 0 && distances.get(insertAt - 1) > distanceSqr) {
+                insertAt--;
+            }
+
+            if (insertAt >= MAX_SYNCED) {
+                continue;
+            }
+
+            nearby.add(insertAt, vehicle);
+            distances.add(insertAt, distanceSqr);
+
+            if (nearby.size() > MAX_SYNCED) {
+                nearby.remove(nearby.size() - 1);
+                distances.remove(distances.size() - 1);
+            }
+        }
+
+        List<TrafficVehicle> visible = new ArrayList<>(nearby.size());
+
+        for (int i = 0; i < nearby.size(); i++) {
+            TrafficVehicle vehicle = nearby.get(i);
+
+            visible.add(distances.get(i) > pathRadiusSqr
                     ? new TrafficVehicle(
                             vehicle.id(),
                             vehicle.dimension(),
