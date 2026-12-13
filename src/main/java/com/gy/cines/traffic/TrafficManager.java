@@ -80,6 +80,7 @@ public final class TrafficManager {
         // 配置改了下一 tick 就生效：交通总开关 + 密度
         TrafficSimulation.setEnabled(CinesConfig.TRAFFIC_ENABLED.get());
         TrafficSimulation.setDensityPercent(CinesConfig.TRAFFIC_DENSITY_PERCENT.get());
+        TrafficSimulation.setMaxVehicles(CinesConfig.TRAFFIC_MAX_VEHICLES.get());
 
         // 游戏内时间：早晚高峰车多、深夜车少
         TrafficSimulation.setTimeOfDay(server.overworld().getDayTime());

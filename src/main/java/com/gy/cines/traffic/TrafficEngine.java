@@ -39,7 +39,7 @@ final class TrafficEngine {
     /** 目标车辆数：大约每这么多格路放一辆车 */
     static final double SPAWN_SPACING = 45.0D;
 
-    /** 每个维度的车辆上限 */
+    /** 每个维度的车辆上限（默认值，服务端配置可以覆盖） */
     static final int MAX_VEHICLES = 400;
 
     /** 每个模拟步最多新生成几辆，避免读档瞬间一次性刷满 */
@@ -195,6 +195,7 @@ final class TrafficEngine {
     /** 交通总开关与密度，由服务端每 tick 从配置同步进来 */
     private volatile boolean enabled = true;
     private volatile int densityPercent = 100;
+    private volatile int maxVehicles = MAX_VEHICLES;
 
     /** 当前游戏内时间（0 ~ 23999，0 = 早上 6 点），用来区分早晚高峰 / 夜间 */
     private volatile long timeOfDay = 6000L;
@@ -273,6 +274,15 @@ final class TrafficEngine {
 
     int densityPercent() {
         return densityPercent;
+    }
+
+    /** 每个维度的车辆上限，服务端配置同步进来；范围 8 ~ 4000 */
+    void setMaxVehicles(int value) {
+        this.maxVehicles = Math.max(8, Math.min(4000, value));
+    }
+
+    int maxVehicles() {
+        return maxVehicles;
     }
 
     /** 服务端每 tick 同步一次游戏内时间；0 = 早上 6 点，12000 = 傍晚 */
@@ -578,7 +588,7 @@ final class TrafficEngine {
             double spacing = SPAWN_SPACING * 100.0D / densityPercent;
             double scaled = totalLength / spacing * timeOfDayFactor();
             int roadTarget = (int) Math.min(
-                    MAX_VEHICLES,
+                    maxVehicles,
                     Math.max(2.0D, scaled)
             );
 
