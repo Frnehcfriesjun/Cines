@@ -137,6 +137,9 @@ Cines 是一个 Minecraft NeoForge 模组，在游戏里做城市道路规划与
 - **路口数据查找兜底**：引擎按坐标字符串找不到路口数据时，退回按 1 格半径就近匹配，避免老存档 / 量化差异导致“放了路口却不生效”。
 - **提前起弯也必须遵守走向表**：车辆在停止线上就开始拐弯（`beginTurnAhead`），这条路径以前直接拿 `peekNextLane` 的结果起弧，把路口走向表整个绕过去了，所以画了车道走向车也不遵守；现在起弯前先过一次 `constrainJunctionLane`，拐去的车道一定是被允许的那条。
 - **路网节点按距离合并**：几条路从同一点起笔时端点常差几毫米（批量建路 / 曲线吸附），过去按厘米量化会建成不同节点，路口在路网里是断开的，车到断头只能掉头、永远走不到“穿过路口”的分支；现在 `TrafficNetwork.nodeIndex` 会把 0.75 格以内的端点合并成同一个节点。
+- **跨城车**：限速 ≥ 16 格/秒的“高速”道路长度超过 200 格时，模拟会额外维护一批跨城车辆（上限 32 辆，按高速总长每 260 格一辆、再按密度缩放）。它们在两个相距 ≥200 格的 POI 之间跑全程（不参与居民额度），到端点停 30 步后折返；跨城车大多时间在城外，所以城外高速不再空荡荡。
+- **按玩家距离下发**：交通快照不再整维度广播，而是每个玩家单独裁剪——192 格外不发送，64 格外的车去掉路径点（只留位置 / 朝向 / 速度），单玩家单帧最多 96 辆；城里车多时带宽不会随总车辆数线性增长。
+- **车距检查按车道分桶**：`separateVehicles` 从全车队两两比较改成按（道路 + 方向 + 车道号）分桶后桶内比较，大车流下这一步从 O(n²) 降到接近线性。
 - `/cines traffic` 可以查看模拟是否在跑以及当前车辆数。
 
 ### 3.8 路口信号灯
@@ -334,7 +337,7 @@ CP="build/classes/java/main:build/moddev/artifacts/neoforge-21.1.267-merged.jar:
 /tmp/jdk/bin/java -cp "$CP:build/pathtest/out" RoadJunctionsTest
 ```
 
-当前状态：`compileJava` / `build` 通过（产物 `build/libs/cines-1.1.0.jar`）；`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficNetworkTest` 19 项、`TrafficEngineTest` 1420 项、`LaneGuidanceTest` 8 项、`HeadingSmoothingTest` 4 项、`TrafficSignalsTest` 19 项、`SignalPersistenceTest` 20 项、`RoadJunctionsTest` 11 项、`TJoinRouteTest` 3 项、`AngleJoinTest` 7 项、`NavAnchorTest` 4 项、`JunctionLinksTest` 21 项、`StopMarkTest` 32 项、`LaneRolesTest` 6 项全部通过；中英文 lang JSON 校验通过。
+当前状态：`compileJava` / `build` 通过（产物 `build/libs/cines-1.1.0.jar`）；`LaneChangeWidthTest` 7 项、`ArrowStyleTest` 10 项、`TrafficNetworkTest` 19 项、`TrafficEngineTest` 1420 项、`LaneGuidanceTest` 8 项、`HeadingSmoothingTest` 4 项、`TrafficSignalsTest` 19 项、`SignalPersistenceTest` 20 项、`RoadJunctionsTest` 11 项、`TJoinRouteTest` 3 项、`AngleJoinTest` 7 项、`NavAnchorTest` 4 项、`JunctionLinksTest` 21 项、`StopMarkTest` 32 项、`LaneRolesTest` 6 项、`JunctionPresetTest` 18 项、`IntercityTest` 3 项、`LaneShiftTest` 3 项、`OvertakeMarginTest` 6 项全部通过；中英文 lang JSON 校验通过。
 
 ### 本机实测（2026-12-06）
 

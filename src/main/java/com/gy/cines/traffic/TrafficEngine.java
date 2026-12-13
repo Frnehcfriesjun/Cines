@@ -51,6 +51,21 @@ final class TrafficEngine {
     /** 最小车距：再近就完全停住 */
     static final double MIN_GAP = 3.6D;
 
+    /** Inter-city cars only use roads with this speed limit or higher. */
+    static final double INTERCITY_FAST_SPEED = 16.0D;
+
+    /** Inter-city trips must span at least this distance (blocks). */
+    static final double INTERCITY_MIN_DISTANCE = 200.0D;
+
+    /** Upper bound of inter-city cars per dimension. */
+    static final int MAX_INTERCITY = 32;
+
+    /** One inter-city car per this many blocks of highway. */
+    static final double INTERCITY_SPACING = 260.0D;
+
+    /** Pause (steps) when an inter-city car turns around. */
+    static final int INTERCITY_TURNAROUND_STEPS = 30;
+
     /** 加速度 / 减速度（格 / 秒²） */
     static final double MAX_ACCEL = 2.8D;
     static final double MAX_DECEL = 6.0D;
@@ -393,6 +408,9 @@ final class TrafficEngine {
         /** 当前已经出门、还在路上的居民 key */
         private final java.util.Set<String> residentsAway = new java.util.HashSet<>();
 
+        /** Length of highway-only roads, used to size inter-city traffic. */
+        private final double fastLength;
+
         private Dimension(
                 ResourceLocation id,
                 TrafficNetwork network,
@@ -403,6 +421,17 @@ final class TrafficEngine {
             this.network = network;
             this.junctions.putAll(junctions);
             this.totalLength = network.totalLength();
+            java.util.Set<java.util.UUID> fastLines = new java.util.HashSet<>();
+            double fast = 0.0D;
+
+            for (TrafficNetwork.Lane fastLane : network.lanes()) {
+                if (fastLane.line().speedLimit() >= INTERCITY_FAST_SPEED && fastLines.add(fastLane.line().id())) {
+                    fast += fastLane.line().length();
+                }
+            }
+
+            this.fastLength = fast;
+
 
             List<Poi> homeList = new ArrayList<>();
             List<Poi> destinationList = new ArrayList<>();
@@ -615,15 +644,31 @@ final class TrafficEngine {
 
         private void tick(double seconds, double clock) {
             int target = targetVehicles();
+            int totalTarget = target + intercityTarget();
 
             // 密度调低或者关掉交通时，多出来的车逐步清掉，不会一下子全消失
-            while (vehicles.size() > target) {
-                releaseResident(vehicles.remove(vehicles.size() - 1));
+            while (vehicles.size() > totalTarget) {
+                Vehicle extra = null;
+
+                for (int i = vehicles.size() - 1; i >= 0; i--) {
+                    if (!vehicles.get(i).intercity) {
+                        extra = vehicles.remove(i);
+                        break;
+                    }
+                }
+
+                if (extra == null) {
+                    extra = vehicles.remove(vehicles.size() - 1);
+                }
+
+                releaseResident(extra);
             }
 
             for (int i = 0; i < MAX_SPAWNS_PER_STEP; i++) {
                 spawn(target);
             }
+
+            maintainIntercity();
 
             for (int i = vehicles.size() - 1; i >= 0; i--) {
                 Vehicle vehicle = vehicles.get(i);
@@ -647,62 +692,218 @@ final class TrafficEngine {
          * 这一步很便宜（每维度最多几十辆车），但能彻底避免排队时前后穿模。
          */
         private void separateVehicles() {
-            for (int i = 0; i < vehicles.size(); i++) {
-                Vehicle trailing = vehicles.get(i);
+            if (vehicles.size() < 2) {
+                return;
+            }
 
-                if (trailing.parkedPoi != null) {
+            // Bucket by lane: only compare cars inside the same lane, so this stays cheap when a city has many cars.
+            Map<String, List<Vehicle>> byLane = new HashMap<>();
+
+            for (Vehicle vehicle : vehicles) {
+                if (vehicle.parkedPoi != null) {
                     continue;
                 }
 
-                Vec3 trailingPosition = trailing.lane.pointAt(trailing.t);
-                Vec3 forward = trailing.lane.directionAt(trailing.t);
+                byLane.computeIfAbsent(
+                        laneKey(vehicle.lane.line(), vehicle.lane.forward(), vehicle.lane.laneIndex()),
+                        key -> new ArrayList<>()
+                ).add(vehicle);
+            }
 
-                if (forward.lengthSqr() < 1.0E-8D) {
+            for (List<Vehicle> group : byLane.values()) {
+                if (group.size() < 2) {
                     continue;
                 }
 
-                for (int j = 0; j < vehicles.size(); j++) {
-                    if (i == j) {
+                for (int i = 0; i < group.size(); i++) {
+                    Vehicle trailing = group.get(i);
+                    Vec3 trailingPosition = trailing.lane.pointAt(trailing.t);
+                    Vec3 forward = trailing.lane.directionAt(trailing.t);
+
+                    if (forward.lengthSqr() < 1.0E-8D) {
                         continue;
                     }
 
-                    Vehicle other = vehicles.get(j);
+                    for (int j = 0; j < group.size(); j++) {
+                        if (i == j) {
+                            continue;
+                        }
 
-                    if (other.parkedPoi != null) {
-                        continue;
+                        Vehicle other = group.get(j);
+                        Vec3 delta = other.lane.pointAt(other.t).subtract(trailingPosition);
+                        double along = delta.dot(forward);
+
+                        if (along < 0.0D || along >= MIN_GAP) {
+                            continue;
+                        }
+
+                        double lateral = delta.subtract(forward.scale(along)).length();
+
+                        if (lateral >= 1.2D) {
+                            continue;
+                        }
+
+                        double pushBack = (MIN_GAP - along) / trailing.lane.length();
+
+                        trailing.t = Math.max(0.0D, trailing.t - pushBack);
+                        trailing.speed = Math.min(trailing.speed, Math.max(0.0D, other.speed));
                     }
-
-                    // 只处理同一条车道上的前后车：弯道上对向车道可能离得很近，
-                    // 按世界坐标投影会把它误判成“前车”，车就会莫名刹车
-                    if (!sameLane(other, trailing)) {
-                        continue;
-                    }
-
-                    Vec3 delta = other.lane.pointAt(other.t).subtract(trailingPosition);
-                    double along = delta.dot(forward);
-
-                    if (along < 0.0D || along >= MIN_GAP) {
-                        continue;
-                    }
-
-                    double lateral = delta.subtract(forward.scale(along)).length();
-
-                    if (lateral >= 1.2D) {
-                        continue;
-                    }
-
-                    // other 在正前方且太近：把 trailing 往后退，速度也压到不高于前车
-                    double pushBack = (MIN_GAP - along) / trailing.lane.length();
-
-                    trailing.t = Math.max(0.0D, trailing.t - pushBack);
-                    trailing.speed = Math.min(trailing.speed, Math.max(0.0D, other.speed));
                 }
             }
         }
 
         /** 生成一辆车：只有居民会出门，没有居民就没有车（不再随机刷车） */
+        /** How many cars currently belong to residents (inter-city cars are extra). */
+        private int residentVehicles() {
+            int count = 0;
+
+            for (Vehicle vehicle : vehicles) {
+                if (!vehicle.intercity) {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        /** Inter-city budget: driven by highway length only, so small towns get no traffic. */
+        private int intercityTarget() {
+            if (!enabled || densityPercent <= 0 || fastLength <= 0.0D) {
+                return 0;
+            }
+
+            double spacing = INTERCITY_SPACING * 100.0D / densityPercent;
+            double raw = fastLength / spacing;
+
+            if (raw < 1.0D) {
+                return 0;
+            }
+
+            return (int) Math.min(MAX_INTERCITY, raw);
+        }
+
+        /** Add or remove inter-city cars until the budget is met. */
+        private void maintainIntercity() {
+            int target = intercityTarget();
+            int current = 0;
+
+            for (Vehicle vehicle : vehicles) {
+                if (vehicle.intercity) {
+                    current++;
+                }
+            }
+
+            while (current > target) {
+                int index = -1;
+
+                for (int i = vehicles.size() - 1; i >= 0; i--) {
+                    if (vehicles.get(i).intercity) {
+                        index = i;
+                        break;
+                    }
+                }
+
+                if (index < 0) {
+                    break;
+                }
+
+                releaseResident(vehicles.remove(index));
+                current--;
+            }
+
+            if (current < target) {
+                spawnIntercity();
+            }
+        }
+
+        /**
+         * Spawn one inter-city car: pick two POIs far apart, drive there, turn around, drive back.
+         * These cars do not consume residents, so highways between cities stay busy.
+         */
+        private void spawnIntercity() {
+            if (poisById.size() < 2) {
+                return;
+            }
+
+            List<Poi> all = new ArrayList<>(poisById.values());
+
+            for (int attempt = 0; attempt < 16; attempt++) {
+                Poi from = all.get(random.nextInt(all.size()));
+                Poi to = all.get(random.nextInt(all.size()));
+
+                if (from.id().equals(to.id())) {
+                    continue;
+                }
+
+                if (from.position().distanceTo(to.position()) < INTERCITY_MIN_DISTANCE) {
+                    continue;
+                }
+
+                int fromNode = network.nearestNode(from.position());
+                int toNode = network.nearestNode(to.position());
+
+                if (fromNode < 0 || toNode < 0 || fromNode == toNode) {
+                    continue;
+                }
+
+                List<TrafficNetwork.Lane> route = network.route(fromNode, toNode);
+
+                if (route.isEmpty()) {
+                    continue;
+                }
+
+                TrafficNetwork.Lane lane = route.get(0);
+
+                if (tooClose(lane.pointAt(0.05D))) {
+                    continue;
+                }
+
+                UUID id = UUID.randomUUID();
+                Vehicle vehicle = new Vehicle(id, lane, 0.05D, cruiseSpeed(id));
+
+                vehicle.route = new ArrayDeque<>(route.subList(1, route.size()));
+                vehicle.trip = true;
+                vehicle.intercity = true;
+                vehicle.intercityFrom = from.id();
+                vehicle.intercityTo = to.id();
+                vehicle.targetPoi = to.id();
+
+                vehicles.add(vehicle);
+                return;
+            }
+        }
+
+        /** Inter-city car reached one end: pause briefly, then head to the other end. */
+        private boolean arriveIntercity(Vehicle vehicle, int node) {
+            UUID nextId = vehicle.targetPoi != null && vehicle.targetPoi.equals(vehicle.intercityTo)
+                    ? vehicle.intercityFrom
+                    : vehicle.intercityTo;
+
+            Poi nextPoi = nextId == null ? null : poisById.get(nextId);
+
+            if (nextPoi == null) {
+                return false;
+            }
+
+            int nextNode = network.nearestNode(nextPoi.position());
+            List<TrafficNetwork.Lane> route = nextNode == node ? List.of() : network.route(node, nextNode);
+
+            vehicle.targetPoi = nextId;
+            vehicle.pauseSteps = INTERCITY_TURNAROUND_STEPS;
+            vehicle.speed = 0.0D;
+
+            if (route.isEmpty()) {
+                return true;
+            }
+
+            vehicle.lane = route.get(0);
+            vehicle.t = 0.0D;
+            vehicle.route = new ArrayDeque<>(route.subList(1, route.size()));
+
+            return true;
+        }
         private void spawn(int target) {
-            if (vehicles.size() >= target || residents.isEmpty()) {
+            if (residentVehicles() >= target || residents.isEmpty()) {
                 return;
             }
 
@@ -2093,6 +2294,10 @@ final class TrafficEngine {
          * 再规划去下一站的路线；所有站都走完了就回家，居民进屋、车消失。
          */
         private boolean arriveAtStop(Vehicle vehicle, int node) {
+            if (vehicle.intercity) {
+                return arriveIntercity(vehicle, node);
+            }
+
             vehicle.parkedPoi = vehicle.targetPoi;
 
             while (!vehicle.remainingStops.isEmpty()) {
@@ -2709,6 +2914,11 @@ final class TrafficEngine {
 
         /** 这辆车是不是居民出门的行程车 */
         private boolean trip;
+
+        /** Inter-city car: not owned by a resident, ping-pongs between two far POIs. */
+        private boolean intercity;
+        private UUID intercityFrom;
+        private UUID intercityTo;
 
         /** 行程车对应哪个居民（到家后要把“出门”标记清掉） */
         private String residentKey;
