@@ -18,6 +18,9 @@ public final class CinesConfig {
     /** 车辆密度百分比：100 = 默认（约每 45 格一辆），0 = 没有车，上限 400 */
     public static final ModConfigSpec.IntValue TRAFFIC_DENSITY_PERCENT;
 
+    /** Per-dimension vehicle cap (residents + intercity). Clamped to 8..4000. */
+    public static final ModConfigSpec.IntValue TRAFFIC_MAX_VEHICLES;
+
     /** 红绿灯：绿灯、黄灯各亮多久（秒） */
     public static final ModConfigSpec.IntValue SIGNAL_GREEN_SECONDS;
     public static final ModConfigSpec.IntValue SIGNAL_YELLOW_SECONDS;
@@ -36,7 +39,15 @@ public final class CinesConfig {
                         "Vehicle density in percent. 100 means roughly one vehicle per 45 blocks of road.",
                         "0 disables spawning; values above 100 pack the roads tighter (capped per dimension)."
                 )
-                .defineInRange("densityPercent", 100, 0, 400);
+                .defineInRange("densityPercent", 100, 0, 800);
+
+        TRAFFIC_MAX_VEHICLES = builder
+                .comment(
+                        "Hard cap on simulated vehicles per dimension (residents + intercity).",
+                        "Raise it for big servers, lower it if the simulation thread or bandwidth becomes the bottleneck.",
+                        "Range 8 ~ 4000; default 400."
+                )
+                .defineInRange("maxVehicles", 400, 8, 4000);
 
         SIGNAL_GREEN_SECONDS = builder
                 .comment("How long the green phase of every traffic light lasts, in seconds.")

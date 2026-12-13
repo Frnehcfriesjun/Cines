@@ -92,6 +92,11 @@ public final class TrafficSimulation {
         ENGINE.setDensityPercent(percent);
     }
 
+    /** 由服务端主线程调用：按配置调整每维度车辆上限 */
+    public static void setMaxVehicles(int maxVehicles) {
+        ENGINE.setMaxVehicles(maxVehicles);
+    }
+
     /** 由服务端主线程调用：同步游戏内时间，用来做早晚高峰 */
     public static void setTimeOfDay(long dayTime) {
         ENGINE.setTimeOfDay(dayTime);
@@ -108,6 +113,10 @@ public final class TrafficSimulation {
 
     public static int densityPercent() {
         return ENGINE.densityPercent();
+    }
+
+    public static int maxVehicles() {
+        return ENGINE.maxVehicles();
     }
 
     /** 最新的一帧结果；还没有模拟数据时返回空帧 */

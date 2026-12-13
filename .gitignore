@@ -33,3 +33,6 @@ logs/
 **/src/generated/**/.cache/
 repo/
 !**/src/**/repo/
+
+# 开发文档（不进仓库）
+PROJECT_SUMMARY.md

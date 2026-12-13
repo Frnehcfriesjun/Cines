@@ -6,6 +6,8 @@ import com.gy.cines.network.payload.TrafficStatePayload;
 import com.gy.cines.server.data.CinesDataManager;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.server.level.ServerLevel;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -14,6 +16,7 @@ import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -77,6 +80,7 @@ public final class TrafficManager {
         // 配置改了下一 tick 就生效：交通总开关 + 密度
         TrafficSimulation.setEnabled(CinesConfig.TRAFFIC_ENABLED.get());
         TrafficSimulation.setDensityPercent(CinesConfig.TRAFFIC_DENSITY_PERCENT.get());
+        TrafficSimulation.setMaxVehicles(CinesConfig.TRAFFIC_MAX_VEHICLES.get());
 
         // 游戏内时间：早晚高峰车多、深夜车少
         TrafficSimulation.setTimeOfDay(server.overworld().getDayTime());
@@ -157,19 +161,94 @@ public final class TrafficManager {
                 continue;
             }
 
-            PacketDistributor.sendToPlayersInDimension(
-                    level,
-                    new TrafficStatePayload(
-                            dimension,
-                            frame.elapsedSeconds(),
-                            vehicles,
-                            frame.occupanciesIn(dimension),
-                            CinesConfig.SIGNAL_GREEN_SECONDS.get(),
-                            CinesConfig.SIGNAL_YELLOW_SECONDS.get()
-                    )
-            );
+            List<PoiOccupancy> occupancies = frame.occupanciesIn(dimension);
+
+            // 车多时不把整张地图的车发给每个人：只发玩家附近的，远处的连预测路径都省掉
+            for (ServerPlayer player : level.players()) {
+                List<TrafficVehicle> visible = visibleVehicles(vehicles, player.position());
+
+                PacketDistributor.sendToPlayer(
+                        player,
+                        new TrafficStatePayload(
+                                dimension,
+                                frame.elapsedSeconds(),
+                                visible,
+                                occupancies,
+                                CinesConfig.SIGNAL_GREEN_SECONDS.get(),
+                                CinesConfig.SIGNAL_YELLOW_SECONDS.get()
+                        )
+                );
+            }
         }
 
         lastSentCounts.keySet().retainAll(present);
+    }
+
+    /** 只把这么远（格）以内的车发给玩家 */
+    private static final double SYNC_RADIUS = 256.0D;
+
+    /** 超过这个距离就不带预测路径（路径只给调试轨迹和探测线用） */
+    private static final double PATH_RADIUS = 64.0D;
+
+    /** 单个玩家一次最多收这么多辆车 */
+    private static final int MAX_SYNCED = 160;
+
+    /** 过滤出某个玩家应该看到的车：按距离裁剪，远处的截掉预测路径 */
+    private static List<TrafficVehicle> visibleVehicles(List<TrafficVehicle> vehicles, Vec3 eye) {
+        if (vehicles.isEmpty()) {
+            return vehicles;
+        }
+
+        double radiusSqr = SYNC_RADIUS * SYNC_RADIUS;
+        double pathRadiusSqr = PATH_RADIUS * PATH_RADIUS;
+        List<TrafficVehicle> nearby = new ArrayList<>();
+        List<Double> distances = new ArrayList<>();
+
+        for (TrafficVehicle vehicle : vehicles) {
+            double distanceSqr = vehicle.position().distanceToSqr(eye);
+
+            if (distanceSqr > radiusSqr) {
+                continue;
+            }
+
+            int insertAt = distances.size();
+
+            while (insertAt > 0 && distances.get(insertAt - 1) > distanceSqr) {
+                insertAt--;
+            }
+
+            if (insertAt >= MAX_SYNCED) {
+                continue;
+            }
+
+            nearby.add(insertAt, vehicle);
+            distances.add(insertAt, distanceSqr);
+
+            if (nearby.size() > MAX_SYNCED) {
+                nearby.remove(nearby.size() - 1);
+                distances.remove(distances.size() - 1);
+            }
+        }
+
+        List<TrafficVehicle> visible = new ArrayList<>(nearby.size());
+
+        for (int i = 0; i < nearby.size(); i++) {
+            TrafficVehicle vehicle = nearby.get(i);
+
+            visible.add(distances.get(i) > pathRadiusSqr
+                    ? new TrafficVehicle(
+                            vehicle.id(),
+                            vehicle.dimension(),
+                            vehicle.position(),
+                            vehicle.speed(),
+                            vehicle.heading(),
+                            vehicle.reason(),
+                            vehicle.linkCount(),
+                            List.of()
+                    )
+                    : vehicle);
+        }
+
+        return visible;
     }
 }
